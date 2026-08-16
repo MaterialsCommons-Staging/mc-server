@@ -1,0 +1,114 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mc-dsp-server"
+version = "0.1.0"
+description = "Materials Commons prototype DSP server"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Rickard Armiento", email = "rickard-gpg@armiento.net" }]
+dependencies = [
+  "httk-serve>=0.2.0,<1",
+  "httk-store[db]>=0.2.0,<1",
+  "PyYAML>=6.0",
+]
+keywords = [
+  "Materials Discovery",
+  "Materials Informatics",
+  "Materials Science",
+  "Machine Learning",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Chemistry",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+
+[project.urls]
+Homepage = "https://httk.org"
+Documentation = "https://docs.httk.org/mc-dsp-server/"
+Repository = "https://github.com/rartino/mc-dsp-server"
+Issues = "https://github.com/rartino/mc-dsp-server/issues"
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-xdist>=3.6",
+  "ruff>=0.16,<0.17",
+  "pydoclint>=0.9,<1",
+  "pyright",
+  "mypy",
+  "rdflib>=7,<8",
+  "pyshacl>=0.30,<1",
+]
+docs = [
+  "sphinx",
+  "furo",
+  "myst-parser",
+  "myst-nb",
+  "sphinx-autodoc-typehints",
+  "sphinx-copybutton",
+  "sphinx-autoapi"
+]
+
+[project.scripts]
+mc-dsp-server = "mc_server.server:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["mc_server*"]
+
+[tool.setuptools.package-data]
+mc_server = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-n 4 --dist loadgroup -m 'not extended'"
+markers = [
+  "extended: full-depth test case; selected only by the extended test profile",
+]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src"]
+line-length = 120
+
+[tool.ruff.lint]
+# TRY002: raising plain Exception is accepted httk style.
+# TRY004: the ValueError/TypeError choice is public API; do not churn it.
+# BLE001: broad excepts deliberately isolate plugin/loader/handler failures.
+ignore = ["TRY002", "TRY004", "BLE001"]
+
+[tool.ruff.format]
+# preserve replaces black's skip-string-normalization: existing quote styles are kept.
+quote-style = "preserve"
+
+[tool.pydoclint]
+style = "sphinx"
+arg-type-hints-in-docstring = false
+check-return-types = false
+check-yield-types = false
+check-class-attributes = false
+skip-checking-raises = true
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+mypy_path = ["src"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# PyYAML (a hard runtime dependency) ships no inline type information here; treat
+# its imports as untyped rather than vendoring the optional third-party stubs.
+module = "yaml"
+ignore_missing_imports = true

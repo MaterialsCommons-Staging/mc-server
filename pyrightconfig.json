@@ -1,0 +1,6 @@
+{
+  "venvPath": "..",
+  "venv": ".venv",
+  "extraPaths": ["src", "../httk-core/src", "../httk-serve/src", "../httk-store/src"],
+  "include": ["src", "tests"]
+}
