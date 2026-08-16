@@ -113,23 +113,12 @@ nitpick_ignore = [
     ("py:class", "typing.Optional"),
     ("py:class", "typing.Union"),
     ("py:class", "Ellipsis"),
-    # The committed intersphinx inventories intentionally describe *released*
-    # versions of httk-core/httk-store, so they cannot resolve the sibling
-    # workspace contracts these packages already build against until those
-    # releases exist. (Same rationale as httk-serve/docs/conf.py.)
-    ("py:class", "httk.core.Dataset"),
-    ("py:class", "httk.core.DatasetDistribution"),
-    ("py:class", "httk.core.ServiceRecord"),
-    ("py:class", "httk.store.EntryStore"),
     # AutoAPI shortens a few annotations to bare names the external inventories
     # only expose under their fully qualified paths (stdlib UUID/datetime) or,
     # for MCDSPProvider, only under the package's own module path.
     ("py:class", "UUID"),
     ("py:class", "datetime"),
     ("py:class", "MCDSPProvider"),
-    # Private connector seam: excluded from AutoAPI's public inventory but still
-    # named in a public callable signature.
-    ("py:class", "_AutomaticCallback"),
 ]
 copybutton_prompt_text = r">>> |\.\.\. |\$ "
 copybutton_prompt_is_regexp = True

@@ -46,7 +46,7 @@ from .state import DspState
 
 type UuidFactory = Callable[[], UUID | str]
 type UtcClock = Callable[[], datetime]
-type _AutomaticCallback = Callable[[], Awaitable[None]]
+type AutomaticCallback = Callable[[], Awaitable[None]]
 
 _NEGOTIATION_TERMINAL = frozenset({"FINALIZED", "TERMINATED"})
 _TRANSFER_TERMINAL = frozenset({"COMPLETED", "TERMINATED"})
@@ -61,7 +61,7 @@ _LOGGER = logging.getLogger(__name__)
 class AutomaticBatch:
     """Hold callback actions reserved for one response's post-send hook."""
 
-    actions: list[_AutomaticCallback] = field(default_factory=list)
+    actions: list[AutomaticCallback] = field(default_factory=list)
 
 
 def _required_string(message: Mapping[str, object], name: str, kind: ErrorKind) -> str:
@@ -804,14 +804,14 @@ class ConnectorService:
         if not await self._state.commit_transfer(provider_pid, token, state=target_state):
             raise DspTransitionSuperseded("callback transition was superseded")
 
-    def _queue_automatic(self, batch: AutomaticBatch | None, action: _AutomaticCallback) -> None:
+    def _queue_automatic(self, batch: AutomaticBatch | None, action: AutomaticCallback) -> None:
         """Queue an automatic callback for one response or manage it directly."""
         if batch is None:
             self._start_automatic(action)
         else:
             batch.actions.append(action)
 
-    def _start_automatic(self, action: _AutomaticCallback) -> None:
+    def _start_automatic(self, action: AutomaticCallback) -> None:
         """Create one tracked callback task after its initiating handler returns."""
         task = asyncio.create_task(self._run_automatic(action()))
         self._automatic_tasks.add(task)
@@ -982,4 +982,4 @@ class ConnectorService:
         return DspProtocolError(kind, 400, str(error), code="invalid-transition", provider_pid=provider_pid)
 
 
-__all__ = ["AutomaticBatch", "ConnectorService", "UtcClock", "UuidFactory"]
+__all__ = ["AutomaticBatch", "AutomaticCallback", "ConnectorService", "UtcClock", "UuidFactory"]
