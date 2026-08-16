@@ -1,0 +1,327 @@
+"""Pin the hand-written DSP code against the bundled OpenAPI contract.
+
+``mc_server.dsp_tier1`` writes a few facts in Python that the bundled contract
+(``src/mc_server/dsp_tier1/schemas/openapi.yaml``) also declares: which DSP error
+document ``@type`` an operation produces, which media types each catalogue
+policy can select, and which ``(kind, status)`` pairs a protocol error can
+carry. The hand-written code stays, but these tests make it verifiable: they
+fail if the code and the contract are ever allowed to drift apart.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+from httk.core import Dataset, DatasetDistribution
+from starlette.testclient import TestClient
+
+import mc_server.dsp_tier1
+from mc_server.dsp_tier1 import (
+    DSP_CONTEXT,
+    MCDSPDatasetPublication,
+    MCDSPProvider,
+    MCDSPProviderConfig,
+    MCDSPPublicationRecord,
+    create_dsp_app,
+)
+from mc_server.dsp_tier1.catalog.tier1 import (
+    DCAT_AP_MEDIA_TYPE,
+    MaterialsCommonsTier1CataloguePolicy,
+)
+from mc_server.dsp_tier1.errors import DspProtocolError, error_kind
+from mc_server.dsp_tier1.validation import mcdsp_contract
+
+_EXPECTED_FULLY_SKIPPED = 0
+"""Measured count of `DspProtocolError(...)` calls under `src/mc_server/dsp_tier1/` whose
+status argument is not itself a literal int, so neither part of the pair can be
+checked against the contract. Currently every call site under `src/mc_server/dsp_tier1/`
+uses a literal status, even where the kind is a variable, so this is 0 today;
+pinned exactly so a newly introduced fully-unchecked call site is caught."""
+
+
+def _config(**changes: object) -> MCDSPProviderConfig:
+    """Build valid global service configuration."""
+    values: dict[str, object] = {
+        "public_base_url": "https://provider.example",
+        "dsp_mount": "/connector",
+        "service_id": "https://provider.example/services/one",
+        "service_title": "Data download one",
+        "participant_id": "https://provider.example/participant",
+        "catalog_id": "https://provider.example/catalog",
+        "catalog_title": "A catalogue",
+        "catalog_description": "A useful catalogue",
+    }
+    values.update(changes)
+    return MCDSPProviderConfig(**values)  # type: ignore[arg-type]
+
+
+def _schema_kind(schema_id: str) -> str:
+    """Derive the DSP area implied by a bundled error schema's ``$id``.
+
+    Every bundled DSP error schema is published under a path segment naming
+    its area, e.g. ``.../catalog/catalog-error-schema.json``. That segment is
+    exactly one of the ``ErrorKind`` values used throughout the DSP code.
+    """
+    return schema_id.split("/")[-2]
+
+
+def test_error_kind_is_derived_from_every_contract_declared_error_schema() -> None:
+    """`error_kind` returns exactly the kind named by each operation's declared error schema."""
+    contract = mcdsp_contract()
+    schema_kinds: set[str] = set()
+    assertions = 0
+    for operation in contract.operations:
+        for status, contracts in operation.responses.items():
+            if status < 400:
+                continue
+            for _media_type, schema_id in contracts:
+                if schema_id is None:
+                    continue
+                kind = _schema_kind(schema_id)
+                schema_kinds.add(kind)
+                assert error_kind(operation.operation_id) == kind, (
+                    f"{operation.operation_id} status {status} declares a {kind!r} error schema "
+                    f"but error_kind returns {error_kind(operation.operation_id)!r}"
+                )
+                assertions += 1
+    # Exhaustiveness: the contract must not reference an error schema kind that this
+    # test never checked. If a fourth kind is ever added, this assertion breaks and
+    # forces the mapping (and this test) to be extended, rather than silently
+    # covering only a subset of the kinds that exist.
+    assert schema_kinds == {"catalog", "negotiation", "transfer"}
+    assert assertions == 27  # non-trivial and exact: pins the contract's declared error-status count too
+
+    # version_discovery declares NO error response at all, so it never enters the derived
+    # mapping and no DSP error document is ever emitted for it: GET /.well-known/dspace-version
+    # takes no body and no parameters, so the adapter can never raise an OpenAPIRequestError
+    # for it and schema_error() is never called with operation_id="version_discovery". The
+    # derivation therefore assigns it the documented "catalog" fallback rather than any
+    # contract-declared kind. Pinned so an error response added to version_discovery, or a
+    # changed fallback, forces this test to be revisited.
+    version_discovery = contract.operation("version_discovery")
+    declared_error_statuses = [status for status in version_discovery.responses if status >= 400]
+    assert declared_error_statuses == []
+    assert error_kind("version_discovery") == "catalog"
+
+
+@pytest.mark.parametrize(
+    ("policy", "alternate_media_type"),
+    [
+        (MaterialsCommonsTier1CataloguePolicy(), DCAT_AP_MEDIA_TYPE),
+    ],
+    ids=["tier1"],
+)
+def test_catalogue_policy_media_types_and_406_are_declared_by_the_contract(
+    policy: MaterialsCommonsTier1CataloguePolicy,
+    alternate_media_type: str,
+) -> None:
+    """Every media type `select_catalogue_representation` can return is declared, and so is 406."""
+    contract = mcdsp_contract()
+    operation = contract.operation("catalog_request")
+    provider_config = _config(dcat_ap_content_negotiation=True)
+
+    plain = policy.select_catalogue_representation(provider_config, "application/json")
+    alternate = policy.select_catalogue_representation(provider_config, alternate_media_type)
+    assert plain.media_type == "application/json"
+    assert alternate.media_type == alternate_media_type
+
+    declared_media_types = {media_type for media_type, _schema_id in operation.success_contracts}
+    assert plain.media_type in declared_media_types
+    assert alternate.media_type in declared_media_types
+
+    with pytest.raises(DspProtocolError):
+        policy.select_catalogue_representation(_config(), alternate_media_type)
+    assert operation.response_contracts(406) != ()
+
+
+def test_success_status_is_declared_and_enforced_at_http_level() -> None:
+    """The contract's per-operation success status is the sole source of the 2xx code
+    since `_success_status()` was deleted; pin the whole derived mapping, and prove one
+    201 actually reaches an HTTP client through the composed app.
+    """
+    contract = mcdsp_contract()
+    success_statuses = {operation.operation_id: operation.success_status for operation in contract.operations}
+    # Written out in full rather than derived from the contract's own operation ids:
+    # a mapping built from `success_statuses`' keys can only check the values, so it
+    # could not detect an operation being added, removed, or swapped for another.
+    assert success_statuses == {
+        "version_discovery": 200,
+        "catalog_request": 200,
+        "dataset_request": 200,
+        "negotiation_state": 200,
+        "negotiation_request": 201,
+        "negotiation_counter_request": 200,
+        "negotiation_event": 200,
+        "agreement_verification": 200,
+        "negotiation_termination": 200,
+        "transfer_state": 200,
+        "transfer_request": 201,
+        "transfer_start": 200,
+        "transfer_suspension": 200,
+        "transfer_completion": 200,
+        "transfer_termination": 200,
+    }
+
+    publication = MCDSPDatasetPublication(
+        Dataset(
+            "https://provider.example/datasets/one",
+            "One",
+            "One dataset",
+            "https://provider.example/participants/one",
+            "Provider",
+            (DatasetDistribution(access_url="https://provider.example/files/one.json"),),
+        )
+    )
+    provider = MCDSPProvider(
+        _config(),
+        publications=(MCDSPPublicationRecord(dataset=publication),),
+    )
+    offer = {
+        "@id": publication.offer_id,
+        "@type": "Offer",
+        "target": publication.dataset.id,
+        "permission": [{"action": "use"}],
+    }
+    with TestClient(create_dsp_app(provider)) as client:
+        response = client.post(
+            "/2025-1/negotiations/request",
+            json={
+                "@context": [DSP_CONTEXT],
+                "@type": "ContractRequestMessage",
+                "consumerPid": "consumer",
+                "callbackAddress": "https://consumer.example/callback",
+                "offer": offer,
+            },
+        )
+    assert response.status_code == 201
+
+
+def _package_source_files() -> tuple[Path, ...]:
+    """Return every Python module bundled in the ``mc_server.dsp_tier1`` package."""
+    assert mc_server.dsp_tier1.__file__ is not None
+    return tuple(sorted(Path(mc_server.dsp_tier1.__file__).parent.rglob("*.py")))
+
+
+def _literal_argument[T](node: ast.Call, position: int, keyword: str, kind: type[T]) -> T | None:
+    """Read one call argument positionally or by keyword when it is a literal.
+
+    :param node: The call being inspected.
+    :param position: Positional index the argument may occupy.
+    :param keyword: Keyword name the argument may be passed under instead.
+    :param kind: Python type the literal must have.
+    :return: The literal value, or ``None`` when it is absent or not a literal.
+    """
+    if len(node.args) > position:
+        argument = node.args[position]
+    else:
+        argument = next((item.value for item in node.keywords if item.arg == keyword), None)
+    if isinstance(argument, ast.Constant) and isinstance(argument.value, kind):
+        return argument.value
+    return None
+
+
+def _protocol_error_calls(source: str) -> tuple[list[tuple[str, int]], list[int], int]:
+    """Statically collect ``DspProtocolError(...)`` call argument shapes.
+
+    A call is fully checkable when both its ``kind`` and ``status_code``
+    arguments are literal constants: it contributes a ``(kind, status)`` pair.
+    A call whose status is a literal int but whose ``kind`` is not (e.g. a
+    ``kind`` variable) is still partially checkable: its status is collected
+    separately so the caller can confirm that status is at least one the
+    contract declares somewhere. Only a call whose status argument is itself
+    not a literal int is fully skipped, since neither part of the pair can be
+    checked against the contract.
+
+    Both arguments are read positionally or by keyword, so a call written as
+    ``DspProtocolError(kind="catalog", status_code=400, ...)`` is checked
+    exactly like the positional form rather than counted as unchecked.
+
+    :param source: Python source to scan.
+    :return: Literal ``(kind, status)`` pairs, statuses from calls with a
+        literal status but a non-literal kind, and a count of calls fully
+        skipped because even the status argument was not a literal int.
+    """
+    tree = ast.parse(source)
+    pairs: list[tuple[str, int]] = []
+    status_only: list[int] = []
+    fully_skipped = 0
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name):
+            name = func.id
+        elif isinstance(func, ast.Attribute):
+            name = func.attr
+        else:
+            continue
+        if name != "DspProtocolError":
+            continue
+        kind = _literal_argument(node, 0, "kind", str)
+        status = _literal_argument(node, 1, "status_code", int)
+        if status is None:
+            fully_skipped += 1
+        elif kind is None:
+            status_only.append(status)
+        else:
+            pairs.append((kind, status))
+    return pairs, status_only, fully_skipped
+
+
+def test_every_raisable_protocol_error_pair_is_declared() -> None:
+    """Every statically-literal `DspProtocolError(kind, status, ...)` pair anywhere under
+    `src/mc_server/dsp_tier1/` must be declared by the contract. Calls with a literal status but a
+    non-literal kind are checked against the union of every status the contract declares
+    anywhere.
+    """
+    pairs: list[tuple[str, int]] = []
+    status_only: list[int] = []
+    fully_skipped = 0
+    for path in _package_source_files():
+        file_pairs, file_status_only, file_fully_skipped = _protocol_error_calls(path.read_text(encoding="utf-8"))
+        pairs.extend(file_pairs)
+        status_only.extend(file_status_only)
+        fully_skipped += file_fully_skipped
+
+    assert pairs, "expected to find at least one literal (kind, status) DspProtocolError construction"
+
+    contract = mcdsp_contract()
+    declared: set[tuple[str, int]] = set()
+    for operation in contract.operations:
+        for status, contracts in operation.responses.items():
+            if status < 400:
+                continue
+            for _media_type, schema_id in contracts:
+                if schema_id is None:
+                    continue
+                declared.add((_schema_kind(schema_id), status))
+    declared_statuses = {status for _kind, status in declared}
+
+    assert status_only, (
+        "expected at least one DspProtocolError(...) call with a literal status but a "
+        "non-literal kind, confirming the status-only branch is exercised"
+    )
+    for status in status_only:
+        assert status in declared_statuses, (
+            f"DspProtocolError(..., {status}, ...) with a non-literal kind is not among "
+            f"the contract's declared error statuses {sorted(declared_statuses)}"
+        )
+
+    undeclared = {pair for pair in pairs if pair not in declared}
+    # Every statically-literal DspProtocolError(kind, status, ...) construction under
+    # src/mc_server/dsp_tier1/ names a (kind, status) pair the contract declares as an error
+    # response. There is no gap: the former "callback transition was superseded" race on
+    # the automatic-callback delivery paths no longer raises a DspProtocolError at all --
+    # it raises DspTransitionSuperseded, which carries no wire status precisely because,
+    # by the time it fires, the peer callback has already been delivered and only the
+    # local commit lost a race. This set-equality assertion is what keeps it that way: if
+    # any call site ever introduces a (kind, status) pair the contract does not declare,
+    # undeclared grows non-empty and this test fails, forcing a decision (declare the
+    # status in the contract, or stop modelling it as a protocol error), rather than
+    # letting an undeclared status slip toward an OpenAPIContractError at runtime.
+    assert undeclared == set()
+    # Pins the exact count of calls the scan could not check at all (neither part of
+    # the pair was literal), mirroring the `assertions == 27` discipline above: if a
+    # new fully-unchecked call site appears, this test forces a decision rather than
+    # silently letting coverage shrink.
+    assert fully_skipped == _EXPECTED_FULLY_SKIPPED

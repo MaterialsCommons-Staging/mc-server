@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/http-pull-profile",
+  "title": "Materials Commons HTTPS-pull DataAddress configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "dataAddress"],
+  "properties": {
+    "format": {"const": "tag:materialscommons.eu,2026:dsp/prototype-tier-1/transfer/HttpData-PULL"},
+    "dataAddress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["@type", "endpointType", "endpoint"],
+      "properties": {
+        "@type": {"const": "DataAddress"},
+        "endpointType": {"const": "https://w3id.org/idsa/v4.1/HTTP"},
+        "endpoint": {"type": "string", "format": "uri", "pattern": "^https://"}
+      }
+    }
+  }
+}
