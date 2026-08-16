@@ -5,7 +5,21 @@ DIST_DIR ?= dist
 # between httk repositories (read by docs/conf.py via HTTK_DOCS_BASE_URL).
 DOCS_BASE_URL ?= https://docs.httk.org
 
-.PHONY: docs docs-live docs-clean docs-inventories docs-lock docs-lock-check clean dist-clean format format-check typecheck typecheck_pyright lint test test_fastfail test-extended test-extended-fastfail
+.PHONY: docs docs-live docs-clean docs-inventories docs-lock docs-lock-check clean dist-clean format format-check typecheck typecheck_pyright lint test test_fastfail test-extended test-extended-fastfail validate
+
+# --- Eclipse Dataspace Protocol TCK validation ----------------------------
+TCK_IMAGE ?= eclipsedataspacetck/dsp-tck-runtime:latest
+# TCK_PORT/SERVER_PORT overrides must match tck.properties (dataspacetck.port and
+# the ports in dataspacetck.dsp.connector.http.{url,base.url}).
+TCK_PORT ?= 8083
+SERVER_PORT ?= 8000
+# public_base_url MUST be an absolute HTTPS origin (MCDSPProviderConfig rejects
+# http); host.docker.internal makes emitted IRIs point back at the host the TCK
+# container reaches. The server itself listens on plain HTTP at SERVER_PORT (run
+# behind an HTTPS-terminating proxy in production), so the metadata it emits
+# advertises https IRIs / HTTPS binding while the TCK reaches it over http --
+# the known gap the validate target runs against.
+SERVER_BASE_URL ?= https://host.docker.internal:$(SERVER_PORT)
 
 docs: docs-clean
 	HTTK_DOCS_BASE_URL=$(DOCS_BASE_URL) $(PYTHON) -m sphinx -E -a -b html -W --keep-going docs docs/_build/html
@@ -83,3 +97,31 @@ test-extended-fastfail:
 check: format-check typecheck typecheck_pyright test
 
 ci: format-check typecheck typecheck_pyright test_fastfail
+
+# Run the DSP TCK docker image against a locally started mc-dsp-server for the
+# provider test groups (MET/CAT/CN/TP). Requires docker; the server is started
+# in the background, polled for readiness, and always stopped via the EXIT trap.
+validate:
+	@set -u; \
+	docker pull "$(TCK_IMAGE)"; \
+	echo "starting mc-dsp-server on 0.0.0.0:$(SERVER_PORT) (base $(SERVER_BASE_URL))"; \
+	MC_SERVER_BASE_URL="$(SERVER_BASE_URL)" MC_DSP_HOST=0.0.0.0 MC_DSP_PORT="$(SERVER_PORT)" \
+		$(PYTHON) -c 'from mc_server.server import main; main()' & \
+	server_pid=$$!; \
+	trap 'kill "$$server_pid" 2>/dev/null || true' EXIT; \
+	echo "waiting for readiness at /dsp/.well-known/dspace-version ..."; \
+	ready=0; \
+	for _ in $$(seq 1 60); do \
+		if curl -fsS -o /dev/null "http://127.0.0.1:$(SERVER_PORT)/dsp/.well-known/dspace-version"; then ready=1; break; fi; \
+		kill -0 "$$server_pid" 2>/dev/null || { echo "mc-dsp-server exited before readiness" >&2; exit 1; }; \
+		sleep 1; \
+	done; \
+	[ "$$ready" = 1 ] || { echo "mc-dsp-server did not become ready" >&2; exit 1; }; \
+	echo "running DSP TCK ..."; \
+	if docker run --rm \
+		--add-host "host.docker.internal:host-gateway" \
+		-p "$(TCK_PORT):$(TCK_PORT)" \
+		--mount type=bind,source="$(CURDIR)/tck.properties",target=/etc/tck/config.properties \
+		"$(TCK_IMAGE)"; then status=0; else status=$$?; fi; \
+	echo "TCK exit status: $$status"; \
+	exit $$status
