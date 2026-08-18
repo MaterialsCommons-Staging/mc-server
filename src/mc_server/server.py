@@ -7,7 +7,7 @@ from pathlib import Path
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
-from httk.store.db import Database, SqlStore
+from httk.store import Backend, SqlStore
 
 from mc_server.dcat_ap_get_tier1 import (
     DCAT_AP_3_0_1_PROFILE,
@@ -96,7 +96,7 @@ def create_app(public_base_url: str = "https://localhost:8000"):
             )
         ),
     )
-    store = SqlStore(Database.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
     for publication in publications:
         store.save(MCDSPPublicationRecord(dataset=publication))
     store.save(
