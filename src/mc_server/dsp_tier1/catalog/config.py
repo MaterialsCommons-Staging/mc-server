@@ -102,8 +102,8 @@ class MCDSPDatasetPublication:
     """
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(
-        storage_name="mc_dsp_dataset_publication_v1",
-        identity_name="mc_dsp_dataset_publication_v1",
+        storage_name="mc_dsp_dataset_publication",
+        identity_name="mc_dsp_dataset_publication",
     )
 
     dataset: DatasetRecord
@@ -214,8 +214,8 @@ class MCDSPPublicationRecord:
     """Store exactly one dataset publication or catalogue service envelope."""
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(
-        storage_name="mc_dsp_publication_envelope_v1",
-        identity_name="mc_dsp_publication_envelope_v1",
+        storage_name="mc_dsp_publication_envelope",
+        identity_name="mc_dsp_publication_envelope",
     )
 
     dataset: MCDSPDatasetPublication | None = None
