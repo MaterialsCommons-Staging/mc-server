@@ -110,12 +110,12 @@ class MCDSPDatasetPublication:
     offer_id: str | None = None
 
     def __init__(self, dataset: Dataset | DatasetRecord, offer_id: str | None = None) -> None:
-        object.__setattr__(self, "dataset", DatasetRecord.create(dataset))
+        object.__setattr__(self, "dataset", DatasetRecord.from_obj(dataset))
         object.__setattr__(self, "offer_id", offer_id)
         self.__post_init__()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "dataset", DatasetRecord.create(self.dataset))
+        object.__setattr__(self, "dataset", DatasetRecord.from_obj(self.dataset))
         if len(self.dataset.distributions) != 1:
             raise ValueError("DSP minimal publications must contain exactly one dataset distribution")
         distribution = self.dataset.distributions[0]
@@ -236,7 +236,7 @@ class MCDSPPublicationRecord:
         if self.dataset is not None:
             object.__setattr__(self, "dataset", MCDSPDatasetPublication.create(self.dataset))
         if self.service is not None:
-            object.__setattr__(self, "service", ServiceRecord.create(self.service))
+            object.__setattr__(self, "service", ServiceRecord.from_obj(self.service))
 
     @classmethod
     def create(cls, obj: Self | Mapping[str, Any]) -> Self:
