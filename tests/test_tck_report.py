@@ -1,0 +1,90 @@
+"""Pin the CI gate against Eclipse's zero-exit-on-failure launcher."""
+
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+
+def test_tck_external_connector_configuration() -> None:
+    """Supply all launcher-required URLs so provider tests can actually start."""
+    config = Path(__file__).resolve().parents[1] / "tck.properties"
+    properties = dict(
+        line.split("=", 1) for line in config.read_text().splitlines() if line and not line.startswith("#")
+    )
+    assert properties["dataspacetck.dsp.local.connector"] == "false"
+    for suffix in (
+        "agent.id",
+        "http.url",
+        "http.base.url",
+        "negotiation.initiate.url",
+        "transfer.initiate.url",
+    ):
+        assert properties[f"dataspacetck.dsp.connector.{suffix}"]
+    assert properties["CAT_01_01_DATASETID"] == properties["CAT_01_02_DATASETID"]
+    assert properties["CAT_01_03_DATASETID"] != properties["CAT_01_01_DATASETID"]
+
+
+@pytest.mark.parametrize(
+    ("report", "success"),
+    [
+        ("Passed tests: 12\nFailed tests: 0\nAll tests passed\nTest run complete", True),
+        ("Passed tests: 12\nFailed tests: 1\nFailures:\nTest run complete", False),
+        ("Passed tests: 0\nFailed tests: 0\nAll tests passed\nTest run complete", False),
+        ("Passed tests: 12\nFailed tests: 0\nAll tests passed", False),
+        ("Passed tests: 12\nFailed tests: 0\nFailures:\nTest run complete", False),
+        ("Test run complete", False),
+        ("", False),
+    ],
+)
+def test_tck_report_exit_status(tmp_path: Path, report: str, success: bool) -> None:
+    """A Docker exit code of zero alone cannot pass the TCK gate."""
+    log = tmp_path / "validator.log"
+    log.write_text(report, encoding="utf-8")
+    checker = Path(__file__).resolve().parents[1] / "tools" / "check_tck_report.py"
+    result = subprocess.run([sys.executable, str(checker), str(log)], capture_output=True, text=True, check=False)
+    assert (result.returncode == 0) is success
+
+
+@pytest.mark.parametrize(
+    ("pull_status", "run_status", "failed", "success"),
+    [(0, 0, 0, True), (0, 0, 1, False), (0, 7, 0, False), (7, 0, 0, False)],
+)
+def test_validate_target(tmp_path: Path, pull_status: int, run_status: int, failed: int, success: bool) -> None:
+    """Exercise shell failure propagation and cleanup without a container daemon."""
+    commands = tmp_path / "commands.log"
+    scripts = {
+        "docker": (
+            '#!/bin/sh\necho "$1" >> "$COMMAND_LOG"\n'
+            'case "$1" in\n'
+            f"pull) exit {pull_status};;\n"
+            'image) echo "test-digest";;\n'
+            f"run) printf 'Passed tests: 1\\nFailed tests: {failed}\\nAll tests passed\\nTest run complete\\n'; "
+            f"exit {run_status};;\n"
+            "esac\n"
+        ),
+        "curl": "#!/bin/sh\nexit 0\n",
+        "server-python": (
+            f'#!/bin/sh\nif [ "$1" = -c ]; then exec sleep 300; fi\nexec {shlex.quote(sys.executable)} "$@"\n'
+        ),
+    }
+    for name, content in scripts.items():
+        script = tmp_path / name
+        script.write_text(content, encoding="utf-8")
+        script.chmod(0o755)
+    result = subprocess.run(
+        ["make", "validate", f"PYTHON={tmp_path / 'server-python'}", f"TCK_LOG_DIR={tmp_path / 'logs'}"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "COMMAND_LOG": str(commands)},
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert (result.returncode == 0) is success, result.stdout + result.stderr
+    calls = commands.read_text(encoding="utf-8").splitlines()
+    assert calls[-1] == "rm"
+    assert ("run" in calls) is (pull_status == 0)

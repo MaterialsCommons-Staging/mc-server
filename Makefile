@@ -9,6 +9,9 @@ DOCS_BASE_URL ?= https://docs.httk.org
 
 # --- Eclipse Dataspace Protocol TCK validation ----------------------------
 TCK_IMAGE ?= eclipsedataspacetck/dsp-tck-runtime:latest
+TCK_CONFIG ?= $(CURDIR)/tck.properties
+TCK_LOG_DIR ?= $(CURDIR)/build/tck
+TCK_TIMEOUT ?= 15m
 # TCK_PORT/SERVER_PORT overrides must match tck.properties (dataspacetck.port and
 # the ports in dataspacetck.dsp.connector.http.{url,base.url}).
 TCK_PORT ?= 8083
@@ -98,30 +101,44 @@ check: format-check typecheck typecheck_pyright test
 
 ci: format-check typecheck typecheck_pyright test_fastfail
 
-# Run the DSP TCK docker image against a locally started mc-dsp-server for the
-# provider test groups (MET/CAT/CN/TP). Requires docker; the server is started
-# in the background, polled for readiness, and always stopped via the EXIT trap.
+# Run every test packaged in the upstream image (including consumer scenarios).
+# Eclipse's launcher can exit zero on test failures: also check its summary.
 validate:
-	@set -u; \
+	@set -eu; \
+	mkdir -p "$(TCK_LOG_DIR)"; \
+	container_name=mc-dsp-tck-$$$$; \
+	server_pid=; \
+	cleanup() { \
+		docker rm -f "$$container_name" >/dev/null 2>&1 || true; \
+		if [ -n "$$server_pid" ]; then \
+			kill "$$server_pid" 2>/dev/null || true; \
+			wait "$$server_pid" 2>/dev/null || true; \
+		fi; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
 	docker pull "$(TCK_IMAGE)"; \
+	docker image inspect --format '{{json .RepoDigests}}' "$(TCK_IMAGE)" >"$(TCK_LOG_DIR)/image.log"; \
 	echo "starting mc-dsp-server on 0.0.0.0:$(SERVER_PORT) (base $(SERVER_BASE_URL))"; \
 	MC_SERVER_BASE_URL="$(SERVER_BASE_URL)" MC_DSP_HOST=0.0.0.0 MC_DSP_PORT="$(SERVER_PORT)" \
-		$(PYTHON) -c 'from mc_server.server import main; main()' & \
+		$(PYTHON) -c 'from mc_server.server import main; main()' >"$(TCK_LOG_DIR)/server.log" 2>&1 & \
 	server_pid=$$!; \
-	trap 'kill "$$server_pid" 2>/dev/null || true' EXIT; \
 	echo "waiting for readiness at /dsp/.well-known/dspace-version ..."; \
 	ready=0; \
 	for _ in $$(seq 1 60); do \
-		if curl -fsS -o /dev/null "http://127.0.0.1:$(SERVER_PORT)/dsp/.well-known/dspace-version"; then ready=1; break; fi; \
+		if curl --max-time 2 -fsS -o /dev/null "http://127.0.0.1:$(SERVER_PORT)/dsp/.well-known/dspace-version"; then ready=1; break; fi; \
 		kill -0 "$$server_pid" 2>/dev/null || { echo "mc-dsp-server exited before readiness" >&2; exit 1; }; \
 		sleep 1; \
 	done; \
 	[ "$$ready" = 1 ] || { echo "mc-dsp-server did not become ready" >&2; exit 1; }; \
 	echo "running DSP TCK ..."; \
-	if docker run --rm \
+	if timeout --kill-after=10s "$(TCK_TIMEOUT)" docker run --rm --name "$$container_name" \
 		--add-host "host.docker.internal:host-gateway" \
 		-p "$(TCK_PORT):$(TCK_PORT)" \
-		--mount type=bind,source="$(CURDIR)/tck.properties",target=/etc/tck/config.properties \
-		"$(TCK_IMAGE)"; then status=0; else status=$$?; fi; \
+		--mount type=bind,source="$(TCK_CONFIG)",target=/etc/tck/config.properties,readonly \
+		"$(TCK_IMAGE)" >"$(TCK_LOG_DIR)/validator.log" 2>&1; then status=0; else status=$$?; fi; \
+	cat "$(TCK_LOG_DIR)/validator.log"; \
 	echo "TCK exit status: $$status"; \
-	exit $$status
+	[ "$$status" -eq 0 ] || exit "$$status"; \
+	$(PYTHON) tools/check_tck_report.py "$(TCK_LOG_DIR)/validator.log"

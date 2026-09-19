@@ -1,8 +1,11 @@
 name: DSP TCK validation
 
-# Manual only: pulls and runs the Eclipse Dataspace Protocol TCK docker image
-# against a locally started mc-dsp-server (see `make validate`).
+# Runs the real Eclipse container against this checkout; no simulated validator.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -20,25 +23,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install runtime deps (unreleased httk deps from workspace mains)
+      - name: Install released runtime dependencies
         run: |
-          # The httk-core/httk-store/httk-serve contracts this server imports are
-          # unpublished, so a plain PyPI install cannot resolve them. Clone the
-          # mains and install them editable with --no-deps (mirrors docs.yml), then
-          # install this package WITH deps: the three internal dists are already
-          # satisfied by the editable installs, so pip only fetches the missing
-          # third-party runtime libraries (starlette, uvicorn, sqlalchemy, PyYAML).
-          for dependency in httk-core httk-store httk-serve; do
-            git clone --depth 1 --branch main "https://github.com/httk/$dependency" "$RUNNER_TEMP/dep-$dependency"
-          done
-          for dependency in httk-core httk-store httk-serve; do
-            pip install -e "$RUNNER_TEMP/dep-$dependency" --no-deps
-          done
-          pip install -e .
-          pip check
+          python -m pip install -e .
+          python -m pip check
 
       - name: Run DSP TCK
-        run: make validate PYTHON=python 2>&1 | tee "$RUNNER_TEMP/tck.log"
+        shell: bash
+        run: |
+          set -o pipefail
+          make validate PYTHON=python 2>&1 | tee "$RUNNER_TEMP/tck.log"
 
       - name: Upload TCK log
         # The TCK runtime reports to stdout only (no documented report directory
@@ -47,5 +41,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dsp-tck-log
-          path: ${{ runner.temp }}/tck.log
+          path: |
+            ${{ runner.temp }}/tck.log
+            build/tck/*.log
           if-no-files-found: warn
