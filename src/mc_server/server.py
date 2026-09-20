@@ -7,6 +7,7 @@ from pathlib import Path
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
+from httk.serve.http.webhook import WebhookSender
 from httk.store import Backend, SqlStore
 
 from mc_server.dcat_ap_get_tier1 import (
@@ -71,8 +72,13 @@ def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
     )
 
 
-def create_app(public_base_url: str = "https://localhost:8000"):
-    """Create the file, DSP, DCAT-AP GET, and discovery applications."""
+def create_app(public_base_url: str = "https://localhost:8000", *, callback_sender: WebhookSender | None = None):
+    """Create the file, DSP, DCAT-AP GET, and discovery applications.
+
+    :param public_base_url: Public HTTPS origin.
+    :param callback_sender: Optional callback transport for controlled deployments or tests.
+    :return: Composed ASGI application.
+    """
     base = public_base_url.rstrip("/")
     publications = (
         MCDSPDatasetPublication(
@@ -126,6 +132,7 @@ def create_app(public_base_url: str = "https://localhost:8000"):
         ),
         store=store,
         catalogue_policy=MaterialsCommonsTier1CataloguePolicy(),
+        callback_sender=callback_sender,
     )
     app = compose_asgi_apps(
         [

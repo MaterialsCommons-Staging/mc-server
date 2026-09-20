@@ -1,0 +1,22 @@
+# Eclipse scenarios applicable to the Tier-1 direct-agreement provider.
+# Metadata and catalogue: sections 6 and 7.
+MET:01-01
+CAT:01-01
+CAT:01-02
+CAT:01-03
+# Negotiation: direct agreement, consumer termination, terminal-state guard (section 11).
+CN:01-04
+CN:02-02
+CN:02-03
+CN:03-01
+# Transfer: consumer-driven transitions and invalid transitions (section 12).
+TP:02-01
+TP:02-02
+TP:02-03
+TP:02-05
+TP:03-01
+TP:03-02
+TP:03-03
+TP:03-04
+TP:03-05
+TP:03-06

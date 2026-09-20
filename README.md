@@ -35,42 +35,32 @@ export PYTHONPATH=src:../httk-core/src:../httk-serve/src:../httk-store/src
 
 ## Eclipse DSP TCK
 
-The `DSP TCK validation` GitHub workflow runs on pushes to `main`, pull requests
-targeting `main` or `develop`, and manual dispatch. It installs released runtime
-dependencies, starts this checkout's server, and runs `make validate` on an Ubuntu
-runner with Docker. The ordinary Python CI remains a separate job.
+The `DSP TCK validation` GitHub workflow runs `make validate` on pushes to
+`main`, pull requests targeting `main` or `develop`, and manual dispatch.
+It runs **18 reviewed provider scenarios** from a pinned Eclipse image:
+metadata/catalogue, direct-agreement negotiation, consumer-driven transfers,
+and invalid-state checks. Consumer-role and optional offer-branch tests are
+excluded during discovery, not suppressed after execution.
 
-To reproduce on a Linux host with Docker, GNU `timeout`, and the package installed:
+See [the scenario mapping and fixture design](tools/tck/README.md) for the exact
+scope and coverage limitations. A pass is not a claim of full DSP certification
+or exhaustive Materials Commons Tier-1 conformance.
+
+On Linux with Docker, JDK 21, OpenSSL, curl, GNU timeout, and this package installed:
 
 ```bash
 make validate PYTHON=python
 ```
 
-The target pulls `eclipsedataspacetck/dsp-tck-runtime:latest`, waits for DSP
-discovery readiness, and mounts `tck.properties` read-only. Port 8000 exposes
-the server to the container; port 8083 exposes the TCK callback listener to the
-host. The container addresses the host as `host.docker.internal`; host-side
-callbacks use `localhost:8083`. Keep configuration URLs and ports in sync when
-overriding `SERVER_PORT`, `SERVER_BASE_URL`, `TCK_PORT`, or `TCK_CONFIG`.
+The harness uses verified TLS for both the provider and callbacks, prepares a
+real finalized agreement fixture, and uses Linux host networking on loopback
+ports 8000, 8083 and 8443. No production HTTPS or callback restrictions are
+weakened. The CI-only control routes are absent from the normal server.
 
-Validation is bounded by `TCK_TIMEOUT` (default 15 minutes), with a 30-minute
-workflow limit. The target cleans up its server and container on exit. It retains
-server output, validator output, and the image digest under `build/tck/`; GitHub
-uploads these and the target's combined output even on failure. `TCK_IMAGE` can
-be overridden with a tag or digest to reproduce a particular run.
+The target has a 15-minute validator timeout and cleans up its processes and
+container. GitHub retains server/validator output and the image digest as the
+`dsp-tck-log` artifact even on failure. Missing, skipped, aborted, or failed
+selected tests fail the gate. The Python checks remain independent of Docker.
 
-Eclipse's launcher can exit successfully despite failing tests, so the target
-also requires a completed console summary with at least one passed test, zero
-failed tests, and the explicit success marker. Missing or changed report formats
-fail the gate rather than silently passing.
-
-This is a compatibility gate, not a claim of conformance. The upstream image
-runs its entire suite, including consumer scenarios unsupported by this
-provider-only prototype. Negotiation/transfer scenario fixtures still need
-alignment, and the HTTP callback in the supplied configuration conflicts with
-the server's HTTPS-only callback policy. These failures are deliberately visible
-in CI; the validator is not mocked or marked `continue-on-error`. The sample
-server also advertises HTTPS identifiers while listening on plain HTTP here.
-Passing the Python tests does not establish that the external TCK passes.
-
-Upstream: [Eclipse DSP TCK configuration and Docker instructions](https://github.com/eclipse-dataspacetck/dsp-tck).
+Upstream: [Eclipse DSP TCK](https://github.com/eclipse-dataspacetck/dsp-tck) and
+[TCK discovery filters](https://github.com/eclipse-dataspacetck/tck-common).

@@ -23,6 +23,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Install released runtime dependencies
         run: |
           python -m pip install -e .
@@ -44,4 +49,6 @@ jobs:
           path: |
             ${{ runner.temp }}/tck.log
             build/tck/*.log
+            build/tck/tck.properties
+            tools/tck/scenarios.txt
           if-no-files-found: warn

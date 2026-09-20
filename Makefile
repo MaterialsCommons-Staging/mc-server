@@ -7,22 +7,9 @@ DOCS_BASE_URL ?= https://docs.httk.org
 
 .PHONY: docs docs-live docs-clean docs-inventories docs-lock docs-lock-check clean dist-clean format format-check typecheck typecheck_pyright lint test test_fastfail test-extended test-extended-fastfail validate
 
-# --- Eclipse Dataspace Protocol TCK validation ----------------------------
-TCK_IMAGE ?= eclipsedataspacetck/dsp-tck-runtime:latest
-TCK_CONFIG ?= $(CURDIR)/tck.properties
+# Pinned Eclipse image and reviewed scenarios are configured in tools/tck/.
 TCK_LOG_DIR ?= $(CURDIR)/build/tck
 TCK_TIMEOUT ?= 15m
-# TCK_PORT/SERVER_PORT overrides must match tck.properties (dataspacetck.port and
-# the ports in dataspacetck.dsp.connector.http.{url,base.url}).
-TCK_PORT ?= 8083
-SERVER_PORT ?= 8000
-# public_base_url MUST be an absolute HTTPS origin (MCDSPProviderConfig rejects
-# http); host.docker.internal makes emitted IRIs point back at the host the TCK
-# container reaches. The server itself listens on plain HTTP at SERVER_PORT (run
-# behind an HTTPS-terminating proxy in production), so the metadata it emits
-# advertises https IRIs / HTTPS binding while the TCK reaches it over http --
-# the known gap the validate target runs against.
-SERVER_BASE_URL ?= https://host.docker.internal:$(SERVER_PORT)
 
 docs: docs-clean
 	HTTK_DOCS_BASE_URL=$(DOCS_BASE_URL) $(PYTHON) -m sphinx -E -a -b html -W --keep-going docs docs/_build/html
@@ -67,14 +54,14 @@ clean: docs-clean dist-clean
 	find . -name "__pycache__" -print0 | xargs -0 rm -rf
 
 format:
-	$(PYTHON) -m ruff check src tests --fix
-	$(PYTHON) -m ruff format src tests
+	$(PYTHON) -m ruff check src tests tools --fix
+	$(PYTHON) -m ruff format src tests tools
 
 format-check: lint
-	$(PYTHON) -m ruff format --check src tests
+	$(PYTHON) -m ruff format --check src tests tools
 
 lint:
-	$(PYTHON) -m ruff check src tests
+	$(PYTHON) -m ruff check src tests tools
 	pydoclint --quiet src
 
 typecheck_pyright:
@@ -101,44 +88,6 @@ check: format-check typecheck typecheck_pyright test
 
 ci: format-check typecheck typecheck_pyright test_fastfail
 
-# Run every test packaged in the upstream image (including consumer scenarios).
-# Eclipse's launcher can exit zero on test failures: also check its summary.
+# Run the reviewed provider scenarios against the TLS-enabled CI fixtures.
 validate:
-	@set -eu; \
-	mkdir -p "$(TCK_LOG_DIR)"; \
-	container_name=mc-dsp-tck-$$$$; \
-	server_pid=; \
-	cleanup() { \
-		docker rm -f "$$container_name" >/dev/null 2>&1 || true; \
-		if [ -n "$$server_pid" ]; then \
-			kill "$$server_pid" 2>/dev/null || true; \
-			wait "$$server_pid" 2>/dev/null || true; \
-		fi; \
-	}; \
-	trap cleanup EXIT; \
-	trap 'exit 130' INT; \
-	trap 'exit 143' TERM; \
-	docker pull "$(TCK_IMAGE)"; \
-	docker image inspect --format '{{json .RepoDigests}}' "$(TCK_IMAGE)" >"$(TCK_LOG_DIR)/image.log"; \
-	echo "starting mc-dsp-server on 0.0.0.0:$(SERVER_PORT) (base $(SERVER_BASE_URL))"; \
-	MC_SERVER_BASE_URL="$(SERVER_BASE_URL)" MC_DSP_HOST=0.0.0.0 MC_DSP_PORT="$(SERVER_PORT)" \
-		$(PYTHON) -c 'from mc_server.server import main; main()' >"$(TCK_LOG_DIR)/server.log" 2>&1 & \
-	server_pid=$$!; \
-	echo "waiting for readiness at /dsp/.well-known/dspace-version ..."; \
-	ready=0; \
-	for _ in $$(seq 1 60); do \
-		if curl --max-time 2 -fsS -o /dev/null "http://127.0.0.1:$(SERVER_PORT)/dsp/.well-known/dspace-version"; then ready=1; break; fi; \
-		kill -0 "$$server_pid" 2>/dev/null || { echo "mc-dsp-server exited before readiness" >&2; exit 1; }; \
-		sleep 1; \
-	done; \
-	[ "$$ready" = 1 ] || { echo "mc-dsp-server did not become ready" >&2; exit 1; }; \
-	echo "running DSP TCK ..."; \
-	if timeout --kill-after=10s "$(TCK_TIMEOUT)" docker run --rm --name "$$container_name" \
-		--add-host "host.docker.internal:host-gateway" \
-		-p "$(TCK_PORT):$(TCK_PORT)" \
-		--mount type=bind,source="$(TCK_CONFIG)",target=/etc/tck/config.properties,readonly \
-		"$(TCK_IMAGE)" >"$(TCK_LOG_DIR)/validator.log" 2>&1; then status=0; else status=$$?; fi; \
-	cat "$(TCK_LOG_DIR)/validator.log"; \
-	echo "TCK exit status: $$status"; \
-	[ "$$status" -eq 0 ] || exit "$$status"; \
-	$(PYTHON) tools/check_tck_report.py "$(TCK_LOG_DIR)/validator.log"
+	PYTHON="$(PYTHON)" TCK_LOG_DIR="$(TCK_LOG_DIR)" TCK_TIMEOUT="$(TCK_TIMEOUT)" bash tools/tck/run.sh

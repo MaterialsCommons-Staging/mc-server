@@ -1,12 +1,15 @@
 """Pin the CI gate against Eclipse's zero-exit-on-failure launcher."""
 
+import asyncio
 import os
+import runpy
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient
 
 
 def test_tck_external_connector_configuration() -> None:
@@ -68,9 +71,16 @@ def test_validate_target(tmp_path: Path, pull_status: int, run_status: int, fail
         ),
         "curl": "#!/bin/sh\nexit 0\n",
         "server-python": (
-            f'#!/bin/sh\nif [ "$1" = -c ]; then exec sleep 300; fi\nexec {shlex.quote(sys.executable)} "$@"\n'
+            '#!/bin/sh\nif [ "$1" = -c ]; then exit 0; fi\n'
+            'if [ "$1" = tools/tck/server.py ]; then exec sleep 300; fi\n'
+            f'exec {shlex.quote(sys.executable)} "$@"\n'
         ),
+        "openssl": "#!/bin/sh\nexit 0\n",
+        "keytool": "#!/bin/sh\nexit 0\n",
+        "javac": "#!/bin/sh\nexit 0\n",
     }
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "tls.p12").touch()
     for name, content in scripts.items():
         script = tmp_path / name
         script.write_text(content, encoding="utf-8")
@@ -88,3 +98,47 @@ def test_validate_target(tmp_path: Path, pull_status: int, run_status: int, fail
     calls = commands.read_text(encoding="utf-8").splitlines()
     assert calls[-1] == "rm"
     assert ("run" in calls) is (pull_status == 0)
+
+
+def test_tck_fixtures_and_scenario_controls(tmp_path: Path) -> None:
+    """Transfer scenarios receive real finalized state and controlled start timing."""
+    harness = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tools" / "tck" / "server.py"))
+    app = asyncio.run(harness["prepare_app"](tmp_path))
+    properties = dict(
+        line.split("=", 1)
+        for line in (tmp_path / "tck.properties").read_text().splitlines()
+        if line and not line.startswith("#")
+    )
+    scenarios = harness["SCENARIOS"]
+    assert len(set(scenarios)) == len(scenarios) == 18
+    assert not any("_C:" in scenario for scenario in scenarios)
+    for scenario in scenarios:
+        key = scenario.replace(":", "_").replace("-", "_")
+        if scenario.startswith("CN:"):
+            assert properties[f"{key}_OFFERID"] == properties[f"{key}_DATASETID"] + "#offer"
+        if scenario.startswith("TP:"):
+            assert properties[f"{key}_AGREEMENTID"].startswith("urn:uuid:")
+    with TestClient(app) as client:
+        assert client.post("/_tck/scenario/CN_C:01-01").status_code == 404
+        assert client.get("/_tck/scenario/TP:03-01").status_code == 404
+        assert client.post("/_tck/scenario/TP:03-01").status_code == 204
+        message = {
+            "@context": ["https://w3id.org/dspace/2025/1/context.jsonld"],
+            "@type": "TransferRequestMessage",
+            "consumerPid": "fixture-check",
+            "agreementId": properties["TP_03_01_AGREEMENTID"],
+            "format": properties["TP_03_01_FORMAT"],
+            "callbackAddress": harness["CALLBACK"],
+        }
+        response = client.post("/dsp/2025-1/transfers/request", json=message)
+        assert response.status_code == 201, response.text
+        assert response.json()["state"] == "REQUESTED"
+        message["consumerPid"] = "invalid-callback"
+        message["callbackAddress"] = "http://localhost:8083"
+        assert client.post("/dsp/2025-1/transfers/request", json=message).status_code == 400
+
+    # Test-only control routes must never become part of the distributed server.
+    from mc_server.server import create_app
+
+    with TestClient(create_app()) as client:
+        assert client.post("/_tck/scenario/TP:03-01").status_code == 404
