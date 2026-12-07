@@ -2,8 +2,9 @@
 
 from collections.abc import Mapping
 
-from httk.core.validation.iris import is_https_url
 from httk.serve.jsondata import JsonValue
+
+from mc_server.publications import https_url, nonempty
 
 from .errors import DSP_CONTEXT, DspProtocolError, ErrorKind
 
@@ -11,19 +12,6 @@ from .errors import DSP_CONTEXT, DspProtocolError, ErrorKind
 def dsp_context() -> list[JsonValue]:
     """Return a fresh official DSP context array for a response document."""
     return [DSP_CONTEXT]
-
-
-def nonempty(field_name: str, value: object) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{field_name} must be a non-empty string")
-    return value
-
-
-def https_url(field_name: str, value: object, *, reject_query: bool = False) -> str:
-    text = nonempty(field_name, value)
-    if not is_https_url(text, allow_query=not reject_query):
-        raise ValueError(f"{field_name} must be an absolute HTTPS URL")
-    return text
 
 
 def message_object(message: object, kind: ErrorKind) -> dict[str, object]:

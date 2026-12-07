@@ -1,4 +1,4 @@
-# Eclipse scenarios applicable to the Tier-1 direct-agreement provider.
+# Eclipse scenarios applicable to the Tier 2 direct-agreement provider.
 # Metadata and catalogue: sections 6 and 7.
 MET:01-01
 CAT:01-01

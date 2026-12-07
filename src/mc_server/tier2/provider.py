@@ -6,7 +6,9 @@ from uuid import uuid4
 from httk.serve.http.webhook import WebhookSender
 from httk.store import EntryStore
 
-from .catalog.config import MCDSPProviderConfig, MCDSPPublicationRecord
+from mc_server.publications import MCDSPPublicationRecord
+
+from .catalog.config import MCDSPProviderConfig
 from .catalog.policy import DspCataloguePolicy
 from .catalog.service import CatalogService
 from .connector.service import (
@@ -20,10 +22,10 @@ class MCDSPProvider:
     """Compose the two cohesive services one DSP provider is built from.
 
     The provider is only a composition root. A
-    :class:`~mc_server.dsp_tier1.catalog.service.CatalogService` (:attr:`catalog`) owns
+    :class:`~mc_server.tier2.catalog.service.CatalogService` (:attr:`catalog`) owns
     discovery: the version document, the catalogue, its datasets, and the
     DCAT-AP projection. A
-    :class:`~mc_server.dsp_tier1.connector.service.ConnectorService` (:attr:`connector`)
+    :class:`~mc_server.tier2.connector.service.ConnectorService` (:attr:`connector`)
     owns the stateful contract-negotiation and transfer-process control plane
     and reads the catalog's profiles as its one-way dependency. Callers reach
     every operation through :attr:`catalog` or :attr:`connector` directly; the

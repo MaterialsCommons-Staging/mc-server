@@ -17,8 +17,8 @@ import org.eclipse.dataspacetck.core.system.ConsoleMonitor;
 import org.eclipse.dataspacetck.runtime.TckRuntime;
 import org.junit.platform.engine.FilterResult;
 
-/** Run unchanged Eclipse tests selected by the reviewed Tier-1 scenario manifest. */
-public class Tier1Tck {
+/** Run unchanged Eclipse tests selected by the reviewed Tier 2 scenario manifest. */
+public class Tier2Tck {
     public static void main(String[] args) throws Exception {
         var directory = Path.of(args[0]);
         var properties = new Properties();
@@ -69,7 +69,7 @@ public class Tier1Tck {
         int failed = 0;
         try {
             for (var id : scenarios) {
-                System.out.println("Tier-1 selected: " + id);
+                System.out.println("Tier 2 selected: " + id);
                 var setup = client.send(HttpRequest.newBuilder(URI.create("https://localhost:8000/_tck/scenario/" + id))
                         .timeout(Duration.ofSeconds(10)).POST(HttpRequest.BodyPublishers.noBody()).build(),
                         HttpResponse.BodyHandlers.ofString());
@@ -88,7 +88,7 @@ public class Tier1Tck {
                     passed++;
                 } else {
                     failed++;
-                    System.out.println("Tier-1 failed or not executed: " + id);
+                    System.out.println("Tier 2 failed or not executed: " + id);
                     result.getFailures().forEach(failure -> failure.getException().printStackTrace());
                 }
             }

@@ -1,4 +1,4 @@
-"""CI-only fixtures and timing controls around the real Tier-1 application."""
+"""CI-only fixtures and timing controls around the real Tier 2 application."""
 
 import asyncio
 import os
@@ -10,8 +10,8 @@ from httk.serve.http.webhook import PinnedHttpsJsonPoster
 from starlette.responses import Response
 from starlette.types import ASGIApp
 
-from mc_server.dsp_tier1 import DSP_CONTEXT
 from mc_server.server import create_app
+from mc_server.tier2 import DSP_CONTEXT
 
 BASE = "https://localhost:8000"
 CALLBACK = "https://localhost:8443"

@@ -1,4 +1,4 @@
-"""Serve the Materials Commons DCAT-AP GET Protocol Tier 1."""
+"""Serve the Materials Commons DCAT-AP GET Protocol Tier 0."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,8 +14,8 @@ from httk.serve.http import (
 
 DCAT_AP_3_0_1_PROFILE = "https://semiceu.github.io/DCAT-AP/releases/3.0.1/"
 # Provisional prototype identifier: RFC 4151 tag URI, pending the DSP/DCAT-AP working-group
-# decision; see the mc-dsp-tiers specs (materials-commons-dcat-ap-get-protocol-tier-1.md).
-MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE = "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-1"
+# decision; see the mc-dsp-tiers specs (materials-commons-dcat-ap-get-protocol-tier-0.md).
+MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE = "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0"
 DCAT_AP_MEDIA_TYPE = f'application/ld+json; profile="{DCAT_AP_3_0_1_PROFILE}"'
 
 
@@ -34,7 +34,7 @@ def _https_url(field_name: str, value: object) -> str:
 
 @dataclass(frozen=True, slots=True)
 class DcatAPDiscoveryService:
-    """Declare one Tier 1 catalogue in the well-known discovery document.
+    """Declare one Tier 0 catalogue in the well-known discovery document.
 
     :param endpoint: Absolute HTTPS catalogue retrieval URL.
     :param catalogue_id: Absolute IRI of the retrieved ``dcat:Catalog``.
@@ -60,11 +60,11 @@ class DcatAPDiscoveryService:
     def as_entry(self) -> dict[str, str]:
         """Return this declaration's discovery service entry.
 
-        :return: JSON-compatible Tier 1 discovery service entry.
+        :return: JSON-compatible Tier 0 discovery service entry.
         """
         value = {
             "version": "3.0.1",
-            "profile": MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
+            "profile": MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
             "endpoint": self.endpoint,
             "catalogueId": self.catalogue_id,
             "serviceId": self.service_id,
@@ -86,14 +86,14 @@ def create_dcat_ap_get_app(document: JsonDocument | JsonDocumentFactory) -> Serv
     return jsonld_get_app(
         document,
         media_type=DCAT_AP_MEDIA_TYPE,
-        profile=MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
+        profile=MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     )
 
 
 def create_discovery_app(
     service: DcatAPDiscoveryService | DcatAPDiscoveryServiceFactory,
 ) -> ServeApp:
-    """Expose one Tier 1 catalogue through origin-level discovery.
+    """Expose one Tier 0 catalogue through origin-level discovery.
 
     :param service: Fixed discovery declaration or live zero-argument factory.
     :return: Mountable well-known JSON discovery application.
@@ -111,7 +111,7 @@ def create_discovery_app(
 __all__ = [
     "DCAT_AP_3_0_1_PROFILE",
     "DCAT_AP_MEDIA_TYPE",
-    "MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE",
+    "MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE",
     "DcatAPDiscoveryService",
     "DcatAPDiscoveryServiceFactory",
     "create_dcat_ap_get_app",

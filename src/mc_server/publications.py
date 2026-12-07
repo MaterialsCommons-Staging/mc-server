@@ -1,4 +1,4 @@
-"""Validated configuration and durable publication records for DSP serving."""
+"""Shared durable publication model for the Materials Commons tier implementations."""
 
 from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, fields
@@ -16,61 +16,49 @@ from httk.core import (
 from httk.core.validation.iris import (
     has_valid_percent_escapes,
     is_absolute_iri,
+    is_https_url,
 )
+from httk.store import EntryFamilyDeclaration, EntryRecordDeclaration
 
-from mc_server.dcat_ap_get_tier1 import (
-    DCAT_AP_3_0_1_PROFILE,
-    MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
-)
 
-from ..messages import https_url, nonempty
+def nonempty(field_name: str, value: object) -> str:
+    """Return ``value`` if it is a non-blank string.
 
-DSP_VERSION = "2025-1"
-"""Implemented Data Space Protocol version."""
+    :param field_name: Field name used in the error message.
+    :param value: Value to check.
+    :return: The unchanged string.
+    :raises ValueError: If ``value`` is not a non-blank string.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a non-empty string")
+    return value
 
-HTTP_ENDPOINT_TYPE = "https://w3id.org/idsa/v4.1/HTTP"
-"""Official DSP endpoint type used by HTTPS-pull data addresses."""
 
-DSP_2025_1_SPECIFICATION = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err1/"
-# Provisional prototype identifiers: RFC 4151 tag URIs, pending the DSP/DCAT-AP
-# working-group decision; see the mc-dsp-tiers specs (materials-commons-dsp-tier1.md).
-MATERIALS_COMMONS_DSP_TIER1_PROFILE = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
-MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION = f"{MATERIALS_COMMONS_DSP_TIER1_PROFILE}#dcat-ap-content-negotiation"
+def https_url(field_name: str, value: object, *, reject_query: bool = False) -> str:
+    """Return ``value`` if it is an absolute HTTPS URL.
+
+    :param field_name: Field name used in the error message.
+    :param value: Value to check.
+    :param reject_query: Whether a query component is rejected.
+    :return: The unchanged URL.
+    :raises ValueError: If ``value`` is not an absolute HTTPS URL.
+    """
+    text = nonempty(field_name, value)
+    if not is_https_url(text, allow_query=not reject_query):
+        raise ValueError(f"{field_name} must be an absolute HTTPS URL")
+    return text
+
 
 EU_FILE_TYPE_CSV = "http://publications.europa.eu/resource/authority/file-type/CSV"
 EU_FILE_TYPE_JSON = "http://publications.europa.eu/resource/authority/file-type/JSON"
 IANA_MEDIA_TYPE_CSV = "https://www.iana.org/assignments/media-types/text/csv"
 IANA_MEDIA_TYPE_JSON = "https://www.iana.org/assignments/media-types/application/json"
-SPDX_SHA256 = "https://spdx.org/rdf/terms#checksumAlgorithm_sha256"
 
 
 def _absolute_iri(field_name: str, value: object) -> str:
     text = nonempty(field_name, value)
     if not is_absolute_iri(text):
         raise ValueError(f"{field_name} must be an absolute IRI")
-    return text
-
-
-def _https_origin(field_name: str, value: object) -> str:
-    text = https_url(field_name, value, reject_query=True)
-    if urlsplit(text).path not in {"", "/"}:
-        raise ValueError(f"{field_name} must be an absolute HTTPS origin")
-    return text.rstrip("/")
-
-
-def _mount_path(value: object) -> str:
-    text = nonempty("dsp_mount", value)
-    if (
-        not text.startswith("/")
-        or text == "/"
-        or text.endswith("/")
-        or "//" in text
-        or "?" in text
-        or "#" in text
-        or "%" in text
-        or any(part in {"", ".", ".."} for part in text[1:].split("/"))
-    ):
-        raise ValueError("dsp_mount must be a canonical root-relative mount path")
     return text
 
 
@@ -99,6 +87,11 @@ class MCDSPDatasetPublication:
     format/media-type IRIs only when either is absent.  Other representations
     must provide both IRIs in the neutral distribution.  No file is opened,
     measured, or hashed by this envelope.
+
+    :param dataset: Neutral dataset (or record) to publish.
+    :param offer_id: Optional absolute IRI of the offer; defaults to ``<dataset id>#offer``.
+    :param license: IRI of the distribution's licence; required for Tier 1 catalogue
+        publication, not yet serialized.
     """
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(
@@ -108,10 +101,18 @@ class MCDSPDatasetPublication:
 
     dataset: DatasetRecord
     offer_id: str | None = None
+    license: str | None = None
 
-    def __init__(self, dataset: Dataset | DatasetRecord, offer_id: str | None = None) -> None:
+    def __init__(
+        self,
+        dataset: Dataset | DatasetRecord,
+        offer_id: str | None = None,
+        *,
+        license: str | None = None,
+    ) -> None:
         object.__setattr__(self, "dataset", DatasetRecord.from_obj(dataset))
         object.__setattr__(self, "offer_id", offer_id)
+        object.__setattr__(self, "license", license)
         self.__post_init__()
 
     def __post_init__(self) -> None:
@@ -137,6 +138,8 @@ class MCDSPDatasetPublication:
             "offer_id",
             _absolute_iri("offer_id", self.offer_id or f"{self.dataset.id}#offer"),
         )
+        if self.license is not None:
+            object.__setattr__(self, "license", _absolute_iri("license", self.license))
 
     @property
     def distribution(self) -> DatasetDistribution:
@@ -263,77 +266,27 @@ class MCDSPPublicationEntry:
         raise TypeError("MCDSPPublicationEntry is a logical entry family; store MCDSPPublicationRecord directly")
 
 
-@dataclass(frozen=True, slots=True)
-class MCDSPProviderConfig:
-    """Configure global DSP minimal service and catalogue metadata."""
-
-    public_base_url: str
-    service_id: str
-    service_title: str
-    participant_id: str
-    catalog_id: str
-    catalog_title: str
-    catalog_description: str
-    dsp_mount: str = "/dsp"
-    automatic_progression: bool = True
-    dcat_ap_content_negotiation: bool = False
-    dsp_profile: str = MATERIALS_COMMONS_DSP_TIER1_PROFILE
-    dcat_ap_profile: str = MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE
-    dcat_ap_content_negotiation_profile: str = MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "public_base_url",
-            _https_origin("public_base_url", self.public_base_url),
-        )
-        object.__setattr__(self, "dsp_mount", _mount_path(self.dsp_mount))
-        for name in ("service_id", "participant_id", "catalog_id"):
-            object.__setattr__(self, name, _absolute_iri(name, getattr(self, name)))
-        for name in ("service_title", "catalog_title", "catalog_description"):
-            object.__setattr__(self, name, nonempty(name, getattr(self, name)))
-        for name in (
-            "dsp_profile",
-            "dcat_ap_profile",
-            "dcat_ap_content_negotiation_profile",
-        ):
-            object.__setattr__(self, name, _absolute_iri(name, getattr(self, name)))
-        if not isinstance(self.automatic_progression, bool):
-            raise TypeError("automatic_progression must be a bool")
-        if not isinstance(self.dcat_ap_content_negotiation, bool):
-            raise TypeError("dcat_ap_content_negotiation must be a bool")
-
-    @property
-    def connector_root_url(self) -> str:
-        """Return the externally visible DSP connector root."""
-        return f"{self.public_base_url}{self.dsp_mount}"
-
-    @property
-    def service_endpoint_url(self) -> str:
-        """Return the externally visible versioned DSP endpoint."""
-        return f"{self.connector_root_url}/{DSP_VERSION}"
-
-    def resolve_access_url(self, access_url: str) -> str:
-        """Resolve one validated publication URL against the public origin."""
-        value = _publication_url(access_url)
-        return f"{self.public_base_url}{value}" if value.startswith("/") else value
-
+MCDSP_PUBLICATION_DECLARATION = EntryFamilyDeclaration(
+    name="mc-dsp-publications",
+    family=MCDSPPublicationEntry,
+    records=(
+        EntryRecordDeclaration(
+            name="mc-dsp-publication",
+            record=MCDSPPublicationRecord,
+        ),
+    ),
+)
+"""Application-local store declaration for the prototype publication envelope."""
 
 __all__ = [
-    "DCAT_AP_3_0_1_PROFILE",
-    "DSP_2025_1_SPECIFICATION",
-    "DSP_VERSION",
     "EU_FILE_TYPE_CSV",
     "EU_FILE_TYPE_JSON",
-    "HTTP_ENDPOINT_TYPE",
     "IANA_MEDIA_TYPE_CSV",
     "IANA_MEDIA_TYPE_JSON",
-    "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
-    "MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE",
-    "MATERIALS_COMMONS_DSP_TIER1_PROFILE",
-    "SPDX_SHA256",
+    "MCDSP_PUBLICATION_DECLARATION",
     "MCDSPDatasetPublication",
-    "MCDSPProviderConfig",
     "MCDSPPublicationEntry",
     "MCDSPPublicationRecord",
+    "https_url",
+    "nonempty",
 ]

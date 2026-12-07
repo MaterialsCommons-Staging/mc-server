@@ -2,7 +2,7 @@
 
 This subpackage owns the DSP discovery side (version document, catalog request,
 dataset request) and its DCAT-AP projection. It depends only on
-:mod:`mc_server.dsp_tier1.errors` and :mod:`mc_server.dsp_tier1.messages`; it never imports the
+:mod:`mc_server.tier2.errors` and :mod:`mc_server.tier2.messages`; it never imports the
 connector subpackage.
 """
 

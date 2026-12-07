@@ -1,12 +1,12 @@
-# Tier-1 Eclipse TCK selection
+# Tier 2 Eclipse TCK selection
 
 `make validate` runs unchanged tests from the Eclipse image pinned in `run.sh`.
-`Tier1Tck.java` uses the TCK's JUnit discovery filter to select the IDs in
+`Tier2Tck.java` uses the TCK's JUnit discovery filter to select the IDs in
 `scenarios.txt` **before execution**. Failures are never removed from a report.
 Each selected ID must discover exactly one test and pass it; missing, disabled,
 aborted, and failed tests all fail validation.
 
-The selection follows Materials Commons DSP Tier 1 sections 6, 7, 11, and 12
+The selection follows Materials Commons DSP Tier 2 sections 6, 7, 11, and 12
 in `mc-dsp-tiers/docs/materials-commons-dsp-tier1.md`:
 
 | Scenarios | Required behavior |
@@ -25,15 +25,15 @@ Excluded scenarios and reasons:
   permits the initial implementation to use direct agreement instead.
 - `CN:02-01`, `CN:02-07`, and `TP:01-*`: require the provider to spontaneously
   choose termination, suspension or completion at specific test-script moments.
-  Tier 1 requires correct transition handling but does not require this business
+  Tier 2 requires correct transition handling but does not require this business
   policy. These scenarios do not apply to the automatic public-data happy path.
 - `TP:02-04`: upstream disables its consumer-resume scenario in the pinned image.
-  Resume remains a Tier-1 requirement; this selection does not claim coverage of
+  Resume remains a Tier 2 requirement; this selection does not claim coverage of
   it. Likewise, profile-specific offer validation, data downloads, idempotency,
   callback failures, and DCAT-AP constraints need the project's own tests.
 
 This is a reviewed subset of Eclipse DSP tests, not full DSP certification or
-an exhaustive Tier-1 conformance suite. Review this manifest when the profile or
+an exhaustive Tier 2 conformance suite. Review this manifest when the profile or
 the pinned image changes; do not drop scenarios to accommodate failures.
 
 ## Fixtures and transport

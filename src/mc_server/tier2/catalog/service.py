@@ -5,13 +5,11 @@ from collections.abc import Iterable
 from httk.serve.jsondata import JsonValue
 from httk.store import EntryStore
 
+from mc_server.publications import MCDSPPublicationEntry, MCDSPPublicationRecord
+
 from ..errors import DspProtocolError
 from ..messages import message_object, validate_common_message
-from .config import (
-    MCDSPProviderConfig,
-    MCDSPPublicationEntry,
-    MCDSPPublicationRecord,
-)
+from .config import MCDSPProviderConfig
 from .models import CatalogueProfile, DatasetProfile
 from .policy import DspCataloguePolicy, DspCatalogueRepresentation
 from .serializers import version_document

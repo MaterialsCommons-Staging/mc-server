@@ -7,7 +7,9 @@ from typing import Protocol, runtime_checkable
 from httk.serve.http.fields import validated_headers
 from httk.serve.jsondata import JsonValue
 
-from .config import MCDSPProviderConfig, MCDSPPublicationRecord
+from mc_server.publications import MCDSPPublicationRecord
+
+from .config import MCDSPProviderConfig
 from .models import CatalogueProfile, DatasetProfile, OfferProfile
 
 

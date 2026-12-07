@@ -33,7 +33,7 @@ docker image inspect --format '{{json .RepoDigests}}' "$TCK_IMAGE" >"$TCK_LOG_DI
 docker create --name "$container_name" "$TCK_IMAGE" >/dev/null
 docker cp "$container_name:/app/tck-runtime.jar" "$TCK_LOG_DIR/tck-runtime.jar"
 docker rm "$container_name" >/dev/null
-javac --release 17 -cp "$TCK_LOG_DIR/tck-runtime.jar" -d "$TCK_LOG_DIR" tools/tck/Tier1Tck.java
+javac --release 17 -cp "$TCK_LOG_DIR/tck-runtime.jar" -d "$TCK_LOG_DIR" tools/tck/Tier2Tck.java
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost \
     -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
     -keyout "$TCK_LOG_DIR/tls.key" -out "$TCK_LOG_DIR/tls.crt" >"$TCK_LOG_DIR/tls.log" 2>&1
@@ -59,7 +59,7 @@ timeout --kill-after=10s "$TCK_TIMEOUT" docker run --rm --name "$container_name"
     --mount "type=bind,source=$PWD/tools/tck/scenarios.txt,target=/tck-scenarios.txt,readonly" \
     --entrypoint java "$TCK_IMAGE" \
     -Djavax.net.ssl.trustStore="/tck/trust-$$.p12" -Djavax.net.ssl.trustStorePassword=changeit \
-    -cp /app/tck-runtime.jar:/tck Tier1Tck /tck /tck-scenarios.txt \
+    -cp /app/tck-runtime.jar:/tck Tier2Tck /tck /tck-scenarios.txt \
     >"$TCK_LOG_DIR/validator.log" 2>&1 || status=$?
 cat "$TCK_LOG_DIR/validator.log"
 [[ "$status" == 0 ]] || exit "$status"

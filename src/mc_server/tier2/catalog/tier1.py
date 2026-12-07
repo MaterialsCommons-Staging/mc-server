@@ -2,9 +2,9 @@
 
 This module is the prototype's authoritative implementation of the decisions
 described under ``docs/``. It reuses the package's DSP-invariant serialization
-(from :mod:`mc_server.dsp_tier1.catalog.serializers`) and defines only the Tier 1
+(from :mod:`mc_server.tier2.catalog.serializers`) and defines only the Tier 1
 narrowings itself, so proposed requirements can evolve here without changing the
-built-in minimal policy in :mod:`mc_server.dsp_tier1.catalog.policy`.
+built-in minimal policy in :mod:`mc_server.tier2.catalog.policy`.
 """
 
 from collections.abc import Mapping
@@ -16,9 +16,9 @@ from httk.serve.http.accept import (
     split_http_list,
 )
 from httk.serve.jsondata import JsonValue
-from httk.store import EntryFamilyDeclaration, EntryRecordDeclaration
 
-from mc_server.dcat_ap_get_tier1 import DCAT_AP_MEDIA_TYPE
+from mc_server.publications import MCDSPPublicationRecord
+from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
 
 from ..errors import DspProtocolError
 from .config import (
@@ -30,12 +30,9 @@ from .config import (
     IANA_MEDIA_TYPE_CSV,
     IANA_MEDIA_TYPE_JSON,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
-    MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-    MCDSPDatasetPublication,
     MCDSPProviderConfig,
-    MCDSPPublicationEntry,
-    MCDSPPublicationRecord,
 )
 from .models import (
     CatalogueProfile,
@@ -53,18 +50,6 @@ from .serializers import (
     serialize_dsp_catalogue,
     serialize_dsp_dataset_document,
 )
-
-MCDSP_PUBLICATION_DECLARATION = EntryFamilyDeclaration(
-    name="mc-dsp-publications",
-    family=MCDSPPublicationEntry,
-    records=(
-        EntryRecordDeclaration(
-            name="mc-dsp-publication",
-            record=MCDSPPublicationRecord,
-        ),
-    ),
-)
-"""Application-local store declaration for the prototype publication envelope."""
 
 
 def _https_service_url(value: str) -> str:
@@ -104,7 +89,7 @@ class MaterialsCommonsTier1CataloguePolicy:
         """Build and validate one Tier 1 catalogue snapshot."""
         if config.dsp_profile != MATERIALS_COMMONS_DSP_TIER1_PROFILE:
             raise ValueError("dsp_profile must identify Materials Commons DSP Tier 1")
-        if config.dcat_ap_profile != MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE:
+        if config.dcat_ap_profile != MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE:
             raise ValueError("dcat_ap_profile must identify Materials Commons DCAT-AP GET Protocol Tier 1")
         if (
             config.dcat_ap_content_negotiation
@@ -204,7 +189,7 @@ class MaterialsCommonsTier1CataloguePolicy:
             if service.id == config.service_id:
                 raise ValueError("catalogue and DSP access services must have distinct IDs")
             if (
-                MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE in service.conforms_to
+                MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
                 and DCAT_AP_3_0_1_PROFILE in service.conforms_to
                 and set(served_ids) == dataset_id_set
             ):
@@ -229,7 +214,7 @@ class MaterialsCommonsTier1CataloguePolicy:
             config.catalog_title,
             config.catalog_description,
             config.participant_id,
-            MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
+            MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
             tuple(datasets),
             tuple(companion_services),
         )
@@ -277,7 +262,7 @@ class MaterialsCommonsTier1CataloguePolicy:
                             ("Vary", "Accept"),
                             (
                                 "Link",
-                                f'<{MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE}>; rel="profile"',
+                                f'<{MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE}>; rel="profile"',
                             ),
                         ),
                     )
@@ -306,7 +291,7 @@ class MaterialsCommonsTier1CataloguePolicy:
         """Serialize the common catalogue value under the requested context.
 
         The catalogue structure and its selected context are DSP-invariant and
-        reused from :mod:`mc_server.dsp_tier1.catalog.serializers`; Tier 1 only re-applies
+        reused from :mod:`mc_server.tier2.catalog.serializers`; Tier 1 only re-applies
         its checksum-algorithm narrowing to each embedded distribution.
         """
         document = serialize_dcat_catalogue(profile) if alternate else serialize_dsp_catalogue(profile)
@@ -333,12 +318,8 @@ class MaterialsCommonsTier1CataloguePolicy:
 __all__ = [
     "DCAT_AP_MEDIA_TYPE",
     "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
-    "MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE",
+    "MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE",
     "MATERIALS_COMMONS_DSP_TIER1_PROFILE",
-    "MCDSP_PUBLICATION_DECLARATION",
-    "MCDSPDatasetPublication",
     "MCDSPProviderConfig",
-    "MCDSPPublicationEntry",
-    "MCDSPPublicationRecord",
     "MaterialsCommonsTier1CataloguePolicy",
 ]

@@ -2,7 +2,7 @@
 
 This subpackage owns the stateful DSP control plane. It reads the catalog's
 offer and dataset profiles (its one-way dependency on
-:mod:`mc_server.dsp_tier1.catalog`) to validate message offers and resolve transfer data
+:mod:`mc_server.tier2.catalog`) to validate message offers and resolve transfer data
 addresses; the catalog never imports the connector.
 """
 

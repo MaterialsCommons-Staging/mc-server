@@ -1,8 +1,8 @@
 # mc-dsp-server
 Prototype simplified DSP server in Python
 
-Prototype implementation of the Materials Commons DSP Tier-1 and DCAT-AP GET
-Tier-1 protocols. The protocol specifications themselves live in the
+Prototype implementation of the Materials Commons DSP Tier 2 and DCAT-AP GET
+Tier 2 protocols. The protocol specifications themselves live in the
 [`mc-dsp-tiers`](https://github.com/MaterialsCommons/mc-dsp-tiers) repository;
 this repository is the runnable server built on top of `httk-serve` and
 `httk-store`.
@@ -19,7 +19,7 @@ Common tasks are driven through `make`:
 
 - `make lint` / `make format-check` — ruff (lint + format) and pydoclint.
 - `make typecheck` / `make typecheck_pyright` — mypy and pyright.
-- `make test` — the Tier-1 test suite.
+- `make test` — the Tier 2 test suite.
 - `make check` — the full local gate (format-check, typecheck, test).
 - `make docs` — build the documentation site strictly (`-W`).
 - `make validate` — run the real Eclipse DSP TCK Docker image against the server.
@@ -44,7 +44,7 @@ excluded during discovery, not suppressed after execution.
 
 See [the scenario mapping and fixture design](tools/tck/README.md) for the exact
 scope and coverage limitations. A pass is not a claim of full DSP certification
-or exhaustive Materials Commons Tier-1 conformance.
+or exhaustive Materials Commons Tier 2 conformance.
 
 On Linux with Docker, JDK 21, OpenSSL, curl, GNU timeout, and this package installed:
 

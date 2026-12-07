@@ -4,7 +4,7 @@ This site documents the *mc-dsp-server* package. For the full documentation of
 *httk₂* as a whole, see [docs.httk.org](https://docs.httk.org).
 
 *mc-dsp-server* is the Materials Commons prototype DSP server: a runnable
-implementation of the Materials Commons DSP Tier-1 and DCAT-AP GET Tier-1
+implementation of the Materials Commons DSP Tier 2 and DCAT-AP GET Tier 0
 protocols, built on top of *httk-serve* and *httk-store*.
 
 ```{admonition} Quick links

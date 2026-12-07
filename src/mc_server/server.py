@@ -1,4 +1,4 @@
-"""Run the complete Materials Commons DSP/DCAT-AP Tier 1 prototype."""
+"""Run the complete Materials Commons DSP/DCAT-AP Tier 2 prototype."""
 
 import hashlib
 import os
@@ -10,25 +10,24 @@ from httk.serve.http import create_file_map_app
 from httk.serve.http.webhook import WebhookSender
 from httk.store import Backend, SqlStore
 
-from mc_server.dcat_ap_get_tier1 import (
+from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.tier0 import (
     DCAT_AP_3_0_1_PROFILE,
-    MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     DcatAPDiscoveryService,
     create_dcat_ap_get_app,
     create_discovery_app,
 )
-from mc_server.dsp_tier1 import (
+from mc_server.tier2 import (
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-    MCDSP_PUBLICATION_DECLARATION,
     MaterialsCommonsTier1CataloguePolicy,
-    MCDSPDatasetPublication,
     MCDSPProvider,
     MCDSPProviderConfig,
-    MCDSPPublicationRecord,
     create_dsp_app,
 )
 
+LICENSE = "http://creativecommons.org/licenses/by/4.0/"
 PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 DATASET1 = PACKAGE_DIRECTORY / "dataset1.csv"
 DATASET2 = PACKAGE_DIRECTORY / "dataset2.json"
@@ -58,7 +57,7 @@ def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
     matching = [
         service
         for service in profile.dcat_data_services
-        if MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE in service.conforms_to
+        if MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
         and DCAT_AP_3_0_1_PROFILE in service.conforms_to
     ]
     if len(matching) != 1:
@@ -89,7 +88,8 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
                 "A small public CSV dataset.",
                 "dataset1.csv",
                 DATASET1,
-            )
+            ),
+            license=LICENSE,
         ),
         MCDSPDatasetPublication(
             _dataset(
@@ -99,7 +99,8 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
                 "A small public JSON dataset.",
                 "dataset2.json",
                 DATASET2,
-            )
+            ),
+            license=LICENSE,
         ),
     )
     store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
@@ -111,7 +112,7 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
                 f"{base}/services/mc-dcat-ap",
                 "Materials Commons public DCAT-AP catalogue",
                 f"{base}/mc-dcat-ap/prototype/",
-                (MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE, DCAT_AP_3_0_1_PROFILE),
+                (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
             )
         )
     )
@@ -120,14 +121,14 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
             public_base_url=base,
             dsp_mount="/dsp",
             service_id=f"{base}/services/dsp",
-            service_title="Materials Commons DSP Tier 1 prototype service",
+            service_title="Materials Commons DSP Tier 2 prototype service",
             participant_id=f"{base}/participants/example",
             catalog_id=f"{base}/catalogues/prototype",
-            catalog_title="Materials Commons Tier 1 prototype catalogue",
-            catalog_description="Two public files exposed through DSP and DCAT-AP Tier 1.",
+            catalog_title="Materials Commons Tier 2 prototype catalogue",
+            catalog_description="Two public files exposed through DSP and DCAT-AP Tier 2.",
             dcat_ap_content_negotiation=True,
             dsp_profile=MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-            dcat_ap_profile=MATERIALS_COMMONS_DCAT_AP_TIER1_PROFILE,
+            dcat_ap_profile=MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
             dcat_ap_content_negotiation_profile=MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
         ),
         store=store,

@@ -1,7 +1,7 @@
 """Pin the hand-written DSP code against the bundled OpenAPI contract.
 
-``mc_server.dsp_tier1`` writes a few facts in Python that the bundled contract
-(``src/mc_server/dsp_tier1/schemas/openapi.yaml``) also declares: which DSP error
+``mc_server.tier2`` writes a few facts in Python that the bundled contract
+(``src/mc_server/tier2/openapi.yaml``) also declares: which DSP error
 document ``@type`` an operation produces, which media types each catalogue
 policy can select, and which ``(kind, status)`` pairs a protocol error can
 carry. The hand-written code stays, but these tests make it verifiable: they
@@ -15,8 +15,8 @@ import pytest
 from httk.core import Dataset, DatasetDistribution
 from starlette.testclient import TestClient
 
-import mc_server.dsp_tier1
-from mc_server.dsp_tier1 import (
+import mc_server.tier2
+from mc_server.tier2 import (
     DSP_CONTEXT,
     MCDSPDatasetPublication,
     MCDSPProvider,
@@ -24,17 +24,17 @@ from mc_server.dsp_tier1 import (
     MCDSPPublicationRecord,
     create_dsp_app,
 )
-from mc_server.dsp_tier1.catalog.tier1 import (
+from mc_server.tier2.catalog.tier1 import (
     DCAT_AP_MEDIA_TYPE,
     MaterialsCommonsTier1CataloguePolicy,
 )
-from mc_server.dsp_tier1.errors import DspProtocolError, error_kind
-from mc_server.dsp_tier1.validation import mcdsp_contract
+from mc_server.tier2.errors import DspProtocolError, error_kind
+from mc_server.tier2.validation import mcdsp_contract
 
 _EXPECTED_FULLY_SKIPPED = 0
-"""Measured count of `DspProtocolError(...)` calls under `src/mc_server/dsp_tier1/` whose
+"""Measured count of `DspProtocolError(...)` calls under `src/mc_server/tier2/` whose
 status argument is not itself a literal int, so neither part of the pair can be
-checked against the contract. Currently every call site under `src/mc_server/dsp_tier1/`
+checked against the contract. Currently every call site under `src/mc_server/tier2/`
 uses a literal status, even where the kind is a variable, so this is 0 today;
 pinned exactly so a newly introduced fully-unchecked call site is caught."""
 
@@ -197,9 +197,9 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
 
 
 def _package_source_files() -> tuple[Path, ...]:
-    """Return every Python module bundled in the ``mc_server.dsp_tier1`` package."""
-    assert mc_server.dsp_tier1.__file__ is not None
-    return tuple(sorted(Path(mc_server.dsp_tier1.__file__).parent.rglob("*.py")))
+    """Return every Python module bundled in the ``mc_server.tier2`` package."""
+    assert mc_server.tier2.__file__ is not None
+    return tuple(sorted(Path(mc_server.tier2.__file__).parent.rglob("*.py")))
 
 
 def _literal_argument[T](node: ast.Call, position: int, keyword: str, kind: type[T]) -> T | None:
@@ -270,7 +270,7 @@ def _protocol_error_calls(source: str) -> tuple[list[tuple[str, int]], list[int]
 
 def test_every_raisable_protocol_error_pair_is_declared() -> None:
     """Every statically-literal `DspProtocolError(kind, status, ...)` pair anywhere under
-    `src/mc_server/dsp_tier1/` must be declared by the contract. Calls with a literal status but a
+    `src/mc_server/tier2/` must be declared by the contract. Calls with a literal status but a
     non-literal kind are checked against the union of every status the contract declares
     anywhere.
     """
@@ -309,7 +309,7 @@ def test_every_raisable_protocol_error_pair_is_declared() -> None:
 
     undeclared = {pair for pair in pairs if pair not in declared}
     # Every statically-literal DspProtocolError(kind, status, ...) construction under
-    # src/mc_server/dsp_tier1/ names a (kind, status) pair the contract declares as an error
+    # src/mc_server/tier2/ names a (kind, status) pair the contract declares as an error
     # response. There is no gap: the former "callback transition was superseded" race on
     # the automatic-callback delivery paths no longer raises a DspProtocolError at all --
     # it raises DspTransitionSuperseded, which carries no wire status precisely because,
