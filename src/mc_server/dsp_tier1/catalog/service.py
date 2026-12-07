@@ -80,8 +80,9 @@ class CatalogService:
         assert self._store is not None
         searcher = self._store.searcher()
         publication = searcher.variable(MCDSPPublicationRecord)
-        searcher.output(publication, "publication")
-        return tuple(MCDSPPublicationRecord.create(row.values[0]) for row in searcher)
+        return tuple(
+            MCDSPPublicationRecord.create(row.publication) for row in searcher.results(publication=publication)
+        )
 
     @property
     def profile(self) -> CatalogueProfile:
