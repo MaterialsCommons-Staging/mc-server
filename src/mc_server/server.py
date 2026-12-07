@@ -1,4 +1,12 @@
-"""Run the complete Materials Commons DSP/DCAT-AP Tier 2 prototype."""
+"""Run the composed Materials Commons tiers prototype.
+
+The application serves the two data files under ``/files``; the Tier 2 DSP
+provider under ``/dsp``, whose catalogue is the Tier 1 catalogue endpoint
+(paginated, with DCAT-AP profile selection) and which adds contract negotiation
+and transfer; the Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the same
+complete catalogue under the DCAT-AP context, under ``/mc-dcat-ap/prototype/``;
+and the Tier 0 well-known discovery document at the root.
+"""
 
 import hashlib
 import os
@@ -18,14 +26,8 @@ from mc_server.tier0 import (
     create_dcat_ap_get_app,
     create_discovery_app,
 )
-from mc_server.tier2 import (
-    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
-    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-    MaterialsCommonsTier1CataloguePolicy,
-    MCDSPProvider,
-    MCDSPProviderConfig,
-    create_dsp_app,
-)
+from mc_server.tier1 import Tier1Config
+from mc_server.tier2 import MCDSPProvider, create_dsp_app
 
 LICENSE = "http://creativecommons.org/licenses/by/4.0/"
 PACKAGE_DIRECTORY = Path(__file__).resolve().parent
@@ -52,7 +54,7 @@ def _dataset(base: str, identity: str, title: str, description: str, filename: s
 
 
 def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
-    """Adapt the live DSP catalogue service to the companion GET protocol."""
+    """Declare the Tier 0 companion catalogue, pointing at the ``/dsp`` version discovery."""
     profile = provider.catalog.profile
     matching = [
         service
@@ -72,7 +74,7 @@ def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
 
 
 def create_app(public_base_url: str = "https://localhost:8000", *, callback_sender: WebhookSender | None = None):
-    """Create the file, DSP, DCAT-AP GET, and discovery applications.
+    """Create the file, Tier 2 DSP, Tier 0 DCAT-AP GET, and discovery applications.
 
     :param public_base_url: Public HTTPS origin.
     :param callback_sender: Optional callback transport for controlled deployments or tests.
@@ -110,29 +112,28 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
         MCDSPPublicationRecord(
             service=Service(
                 f"{base}/services/mc-dcat-ap",
-                "Materials Commons public DCAT-AP catalogue",
+                "Materials Commons Tier 0 DCAT-AP catalogue",
                 f"{base}/mc-dcat-ap/prototype/",
                 (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
             )
         )
     )
     provider = MCDSPProvider(
-        MCDSPProviderConfig(
+        Tier1Config(
             public_base_url=base,
             dsp_mount="/dsp",
             service_id=f"{base}/services/dsp",
-            service_title="Materials Commons DSP Tier 2 prototype service",
+            service_title="Materials Commons Tier 2 DSP service",
             participant_id=f"{base}/participants/example",
             catalog_id=f"{base}/catalogues/prototype",
-            catalog_title="Materials Commons Tier 2 prototype catalogue",
-            catalog_description="Two public files exposed through DSP and DCAT-AP Tier 2.",
+            catalog_title="Materials Commons prototype catalogue",
+            catalog_description=(
+                "Two public files, catalogued by the Tier 1 catalogue endpoint of a Tier 2 DSP provider"
+                " and published as a Tier 0 DCAT-AP catalogue."
+            ),
             dcat_ap_content_negotiation=True,
-            dsp_profile=MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-            dcat_ap_profile=MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-            dcat_ap_content_negotiation_profile=MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
         ),
         store=store,
-        catalogue_policy=MaterialsCommonsTier1CataloguePolicy(),
         callback_sender=callback_sender,
     )
     app = compose_asgi_apps(

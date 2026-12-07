@@ -5,15 +5,16 @@ from typing import Final
 
 from httk.serve.jsondata import JsonValue
 
-from ..messages import dsp_context
-from .config import DCAT_AP_3_0_1_PROFILE, DSP_VERSION, SPDX_SHA256
+from mc_server.tier0 import DCAT_AP_3_0_1_PROFILE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+
+from .config import DSP_VERSION, SPDX_SHA256
+from .messages import dsp_context
 from .models import (
     CatalogueProfile,
     DataServiceProfile,
     DatasetProfile,
     DcatDataServiceProfile,
     DistributionProfile,
-    OfferProfile,
 )
 
 _DCAT_CONTEXT: Final[dict[str, JsonValue]] = {
@@ -53,26 +54,27 @@ _DCAT_CONTEXT: Final[dict[str, JsonValue]] = {
 }
 
 
-def _dcat_context() -> dict[str, JsonValue]:
-    """Return a fresh owned DCAT-AP-compatible JSON-LD context."""
+def dcat_context() -> dict[str, JsonValue]:
+    """Return a fresh owned DCAT-AP JSON-LD context that replaces the DSP context.
+
+    :return: Context coercing every ``endpointURL`` to an RDF IRI.
+    """
     return deepcopy(_DCAT_CONTEXT)
 
 
-def offer_policy(offer: OfferProfile, *, include_target: bool) -> dict[str, JsonValue]:
-    """Serialize the unconditional ODRL ``use`` offer.
+def offer_policy(profile: DatasetProfile) -> dict[str, JsonValue]:
+    """Serialize a dataset's unconditional ODRL ``use`` offer as catalogued.
 
-    :param offer: Fixed offer profile to serialize.
-    :param include_target: Whether to add the message-only dataset target.
+    The catalogue form carries no ``target``: the enclosing dataset is the target.
+
+    :param profile: Dataset whose offer is serialized.
     :return: Fresh JSON policy object.
     """
-    policy: dict[str, JsonValue] = {
-        "@id": offer.id,
+    return {
+        "@id": profile.offer_id,
         "@type": "Offer",
         "permission": [{"action": "use"}],
     }
-    if include_target:
-        policy["target"] = offer.target
-    return policy
 
 
 def serialize_data_service(service: DataServiceProfile) -> dict[str, JsonValue]:
@@ -94,13 +96,17 @@ def serialize_data_service(service: DataServiceProfile) -> dict[str, JsonValue]:
 def serialize_distribution(distribution: DistributionProfile) -> dict[str, JsonValue]:
     """Serialize the DSP distribution with its embedded service and access URL.
 
+    The SPDX checksum algorithm node carries its ``spdx:ChecksumAlgorithm``
+    ``@type`` so the graph validates against the pinned DCAT-AP SHACL shapes;
+    that is a DCAT-AP conformance choice, not part of DSP.
+
     :param distribution: Distribution profile to serialize.
     :return: Fresh DSP distribution object.
     """
     document: dict[str, JsonValue] = {
         "@id": distribution.id,
         "@type": "Distribution",
-        "format": distribution.format,
+        "format": distribution.file_format,
         "dct:format": {
             "@id": distribution.file_format,
             "@type": "dct:MediaTypeOrExtent",
@@ -108,6 +114,7 @@ def serialize_distribution(distribution: DistributionProfile) -> dict[str, JsonV
         "dcat:accessURL": {"@id": distribution.access_url},
         "dcat:downloadURL": {"@id": distribution.access_url},
         "dcat:mediaType": {"@id": distribution.media_type, "@type": "dct:MediaType"},
+        "dct:license": {"@id": distribution.license, "@type": "dct:LicenseDocument"},
         "accessService": serialize_data_service(distribution.data_service),
     }
     if distribution.byte_size is not None:
@@ -118,7 +125,10 @@ def serialize_distribution(distribution: DistributionProfile) -> dict[str, JsonV
     if distribution.sha256 is not None:
         document["http://spdx.org/rdf/terms#checksum"] = {
             "@type": "http://spdx.org/rdf/terms#Checksum",
-            "http://spdx.org/rdf/terms#algorithm": {"@id": SPDX_SHA256},
+            "http://spdx.org/rdf/terms#algorithm": {
+                "@id": SPDX_SHA256,
+                "@type": "http://spdx.org/rdf/terms#ChecksumAlgorithm",
+            },
             "http://spdx.org/rdf/terms#checksumValue": {
                 "@value": distribution.sha256,
                 "@type": "http://www.w3.org/2001/XMLSchema#hexBinary",
@@ -130,7 +140,7 @@ def serialize_distribution(distribution: DistributionProfile) -> dict[str, JsonV
 def serialize_dsp_dataset(profile: DatasetProfile) -> dict[str, JsonValue]:
     """Serialize one dataset in its DSP catalogue projection.
 
-    :param profile: Fixed provider catalogue profile.
+    :param profile: Dataset profile.
     :return: Fresh DSP dataset object.
     """
     dataset = profile.dataset
@@ -144,22 +154,23 @@ def serialize_dsp_dataset(profile: DatasetProfile) -> dict[str, JsonValue]:
             "@type": "http://xmlns.com/foaf/0.1/Agent",
             "http://xmlns.com/foaf/0.1/name": dataset.publisher_name,
         },
-        "hasPolicy": [offer_policy(profile.offer, include_target=False)],
+        "hasPolicy": [offer_policy(profile)],
         "distribution": [serialize_distribution(profile.distribution)],
     }
 
 
-def serialize_dsp_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
-    """Serialize the fixed catalogue under the protected official DSP context.
+def serialize_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
+    """Serialize the complete catalogue under the official DSP context.
 
-    :param profile: Fixed provider catalogue profile.
-    :return: Fresh DSP catalogue document.
+    The DCAT-AP representation carries the same value with only the top-level
+    context replaced by :func:`dcat_context`.
+
+    :param profile: Catalogue snapshot.
+    :return: Fresh complete DSP catalogue document.
     """
     first = profile.datasets[0].dataset
-    services: list[JsonValue] = [serialize_data_service(profile.datasets[0].data_service)]
-    services.extend(
-        _serialize_dcat_data_service(service, endpoint_as_iri=False) for service in profile.dcat_data_services
-    )
+    services: list[JsonValue] = [serialize_data_service(profile.data_service)]
+    services.extend(_serialize_companion_service(service) for service in profile.dcat_data_services)
     return {
         "@context": dsp_context(),
         "@id": profile.id,
@@ -168,7 +179,7 @@ def serialize_dsp_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
         "dct:title": profile.title,
         "dct:description": profile.description,
         "dct:conformsTo": [
-            {"@id": profile.dcat_ap_profile, "@type": "dct:Standard"},
+            {"@id": MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, "@type": "dct:Standard"},
             {"@id": DCAT_AP_3_0_1_PROFILE, "@type": "dct:Standard"},
         ],
         "dct:publisher": {
@@ -184,7 +195,7 @@ def serialize_dsp_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
 def serialize_dsp_dataset_document(profile: DatasetProfile) -> dict[str, JsonValue]:
     """Serialize one dataset as a DSP root response document.
 
-    :param profile: Fixed provider catalogue profile.
+    :param profile: Dataset profile.
     :return: Fresh DSP dataset document.
     """
     document = serialize_dsp_dataset(profile)
@@ -192,33 +203,18 @@ def serialize_dsp_dataset_document(profile: DatasetProfile) -> dict[str, JsonVal
     return document
 
 
-def _serialize_dcat_data_service(service: DcatDataServiceProfile, *, endpoint_as_iri: bool) -> dict[str, JsonValue]:
-    """Serialize one companion public API in a catalogue projection."""
+def _serialize_companion_service(service: DcatDataServiceProfile) -> dict[str, JsonValue]:
+    """Serialize one companion public API listed in the catalogue."""
     document: dict[str, JsonValue] = {
         "@id": service.id,
         "@type": "DataService",
         "dct:title": service.title,
-        "endpointURL": {"@id": service.endpoint_url} if endpoint_as_iri else service.endpoint_url,
+        "endpointURL": service.endpoint_url,
         "dcat:servesDataset": [{"@id": dataset_id} for dataset_id in service.serves_dataset_ids],
         "dct:conformsTo": [{"@id": standard, "@type": "dct:Standard"} for standard in service.conforms_to],
     }
     if service.endpoint_description is not None:
         document["endpointDescription"] = {"@id": service.endpoint_description}
-    return document
-
-
-def serialize_dcat_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
-    """Serialize the context-substituted DCAT-AP projection.
-
-    The common catalogue value is byte-for-byte derived from the DSP value;
-    only the top-level context is replaced. The owned context changes every
-    ``endpointURL`` string from an RDF literal to an RDF IRI.
-
-    :param profile: Fixed provider catalogue profile.
-    :return: Fresh DCAT-AP-compatible JSON-LD catalogue document.
-    """
-    document = serialize_dsp_catalogue(profile)
-    document["@context"] = _dcat_context()
     return document
 
 
@@ -241,11 +237,11 @@ def version_document(service_id: str) -> dict[str, JsonValue]:
 
 
 __all__ = [
+    "dcat_context",
     "offer_policy",
+    "serialize_catalogue",
     "serialize_data_service",
-    "serialize_dcat_catalogue",
     "serialize_distribution",
-    "serialize_dsp_catalogue",
     "serialize_dsp_dataset",
     "serialize_dsp_dataset_document",
     "version_document",

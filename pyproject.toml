@@ -71,6 +71,7 @@ include = ["mc_server*"]
 [tool.setuptools.package-data]
 mc_server = ["py.typed", "dataset1.csv", "dataset2.json"]
 "mc_server.dsp_schemas" = ["**/*"]
+"mc_server.tier1" = ["openapi.yaml", "profile/**/*"]
 "mc_server.tier2" = ["openapi.yaml", "profile/**/*"]
 
 [tool.pytest.ini_options]

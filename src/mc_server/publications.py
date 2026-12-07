@@ -91,7 +91,7 @@ class MCDSPDatasetPublication:
     :param dataset: Neutral dataset (or record) to publish.
     :param offer_id: Optional absolute IRI of the offer; defaults to ``<dataset id>#offer``.
     :param license: IRI of the distribution's licence; required for Tier 1 catalogue
-        publication, not yet serialized.
+        publication, where it is serialized as the distribution's ``dct:license``.
     """
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(

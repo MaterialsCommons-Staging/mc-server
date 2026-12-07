@@ -1,10 +1,8 @@
-"""Generic DSP message and URL validators shared by the catalog and connector sides."""
+"""Generic DSP message validators shared by the catalogue and the connector."""
 
 from collections.abc import Mapping
 
 from httk.serve.jsondata import JsonValue
-
-from mc_server.publications import https_url, nonempty
 
 from .errors import DSP_CONTEXT, DspProtocolError, ErrorKind
 
@@ -39,8 +37,6 @@ def validate_common_message(message: Mapping[str, object], type_name: str, kind:
 
 __all__ = [
     "dsp_context",
-    "https_url",
     "message_object",
-    "nonempty",
     "validate_common_message",
 ]

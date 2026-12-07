@@ -1,11 +1,36 @@
 # mc-dsp-server
-Prototype simplified DSP server in Python
+Prototype server for the Materials Commons tiers, in Python.
 
-Prototype implementation of the Materials Commons DSP Tier 2 and DCAT-AP GET
-Tier 2 protocols. The protocol specifications themselves live in the
+The Materials Commons tiers are publication levels of the Materials Commons data
+space: Tier 0 is a static DCAT-AP catalogue with well-known discovery, Tier 1 is
+a catalogue endpoint (the DSP catalogue schema and catalogue interaction, with
+pagination and DCAT-AP on request by profile, but no negotiation or transfer),
+and Tier 2 is the required DSP feature set. The specifications live in the
 [`mc-dsp-tiers`](https://github.com/MaterialsCommons/mc-dsp-tiers) repository;
-this repository is the runnable server built on top of `httk-serve` and
-`httk-store`.
+this server follows the branch `docs/tier-model-after-2026-11-06`. It is built
+on `httk-serve` and `httk-store`.
+
+## Packages
+
+- `mc_server.tier0`: the DCAT-AP `GET` catalogue application (static-capable)
+  and the `/.well-known/mc-dcat-ap` discovery document.
+- `mc_server.tier1`: the catalogue endpoint: version discovery, the paginated
+  catalogue request and the dataset request, with the DCAT-AP representation
+  selected by an `Accept` profile parameter. `create_tier1_app` serves it
+  standalone; a standalone Tier 1 makes no DSP conformance claim and has no
+  negotiation or transfer routes.
+- `mc_server.tier2`: the DSP provider: the Tier 1 catalogue plus contract
+  negotiation and the transfer process (`MCDSPProvider`, `create_dsp_app`).
+
+Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
+`tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
+
+`mc_server.create_app` composes one deployment: the data files under `/files`,
+a Tier 2 provider at the single DSP root `/dsp` (its catalogue is the Tier 1
+catalogue endpoint), the complete catalogue under the DCAT-AP context at
+`/mc-dcat-ap/prototype/` as the Tier 0 companion, and Tier 0 discovery at the
+root pointing at `/dsp/.well-known/dspace-version`. Run it with `mc-dsp-server`
+behind an HTTPS-terminating proxy.
 
 ## Development
 
@@ -19,7 +44,7 @@ Common tasks are driven through `make`:
 
 - `make lint` / `make format-check` — ruff (lint + format) and pydoclint.
 - `make typecheck` / `make typecheck_pyright` — mypy and pyright.
-- `make test` — the Tier 2 test suite.
+- `make test` — the test suite for all tiers and the composed server.
 - `make check` — the full local gate (format-check, typecheck, test).
 - `make docs` — build the documentation site strictly (`-W`).
 - `make validate` — run the real Eclipse DSP TCK Docker image against the server.
@@ -37,9 +62,10 @@ export PYTHONPATH=src:../httk-core/src:../httk-serve/src:../httk-store/src
 
 The `DSP TCK validation` GitHub workflow runs `make validate` on pushes to
 `main`, pull requests targeting `main` or `develop`, and manual dispatch.
-It runs **18 reviewed provider scenarios** from a pinned Eclipse image:
-metadata/catalogue, direct-agreement negotiation, consumer-driven transfers,
-and invalid-state checks. Consumer-role and optional offer-branch tests are
+It validates the Tier 2 provider with **18 reviewed provider scenarios** from a
+pinned Eclipse image: metadata/catalogue (the Tier 1 catalogue as served by
+Tier 2), direct-agreement negotiation, consumer-driven transfers, and
+invalid-state checks. Consumer-role and optional offer-branch tests are
 excluded during discovery, not suppressed after execution.
 
 See [the scenario mapping and fixture design](tools/tck/README.md) for the exact

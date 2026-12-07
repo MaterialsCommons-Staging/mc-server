@@ -1,0 +1,31 @@
+"""Materials Commons DSP Tier 1: the DSP catalogue endpoint only.
+
+Tier 1 serves version discovery, the catalogue request and the dataset request,
+with an optional DCAT-AP representation selected through ``Accept``. It has no
+negotiation or transfer. Tier 2 composes this catalogue with its connector, so
+it never depends on :mod:`mc_server.tier2`.
+"""
+
+from .api import adapt_protocol_error, catalogue_operations, create_tier1_app, request_error
+from .catalogue import CatalogService, CatalogueRepresentation
+from .config import (
+    DSP_VERSION,
+    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    Tier1Config,
+)
+from .errors import DSP_CONTEXT
+
+__all__ = [
+    "DSP_CONTEXT",
+    "DSP_VERSION",
+    "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
+    "MATERIALS_COMMONS_DSP_TIER1_PROFILE",
+    "CatalogService",
+    "CatalogueRepresentation",
+    "Tier1Config",
+    "adapt_protocol_error",
+    "catalogue_operations",
+    "create_tier1_app",
+    "request_error",
+]

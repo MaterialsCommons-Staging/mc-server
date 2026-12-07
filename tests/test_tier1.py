@@ -1,0 +1,366 @@
+"""Checks for the Materials Commons DSP Tier 1 catalogue, standalone and inside Tier 2."""
+
+import ast
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from httk.core import Dataset, DatasetDistribution, DatasetRecord, Service
+from starlette.testclient import TestClient
+
+import mc_server.tier1
+from mc_server import create_app
+from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.tier0 import (
+    DCAT_AP_3_0_1_PROFILE,
+    DCAT_AP_MEDIA_TYPE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+)
+from mc_server.tier1 import (
+    DSP_CONTEXT,
+    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    CatalogService,
+    Tier1Config,
+    create_tier1_app,
+)
+from mc_server.tier1.catalogue import catalogue_fingerprint
+from mc_server.tier1.serializers import serialize_catalogue
+from mc_server.tier1.validation import tier1_contract
+from mc_server.tier2 import MCDSPProvider, create_dsp_app
+
+BASE = "https://provider.example"
+DATASET = f"{BASE}/datasets/one"
+SERVICE = f"{BASE}/services/dsp"
+LICENSE = "http://creativecommons.org/licenses/by/4.0/"
+PROFILED = f'application/ld+json;profile="{DCAT_AP_3_0_1_PROFILE}"'
+DSP_SPECIFICATION = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err2/"
+
+
+def _catalog_request(**members: object) -> dict[str, object]:
+    return {"@context": [DSP_CONTEXT], "@type": "CatalogRequestMessage", **members}
+
+
+def _publication(identity: str, *, license: str | None = LICENSE) -> MCDSPDatasetPublication:
+    return MCDSPDatasetPublication(
+        Dataset(
+            f"{BASE}/datasets/{identity}",
+            identity.title(),
+            f"Dataset {identity}",
+            f"{BASE}/participants/example",
+            "Materials Commons prototype publisher",
+            (DatasetDistribution(access_url=f"/files/{identity}.json"),),
+        ),
+        license=license,
+    )
+
+
+def _catalogue(*, dcat_ap_content_negotiation: bool = False, companion: bool = True) -> CatalogService:
+    """Build a standalone one-dataset catalogue, optionally with a DCAT-AP companion service."""
+    publications = [MCDSPPublicationRecord(dataset=_publication("one"))]
+    if companion:
+        service = Service(
+            f"{BASE}/services/mc-dcat-ap",
+            "Public DCAT-AP catalogue",
+            f"{BASE}/mc-dcat-ap/",
+            (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
+        )
+        publications.append(MCDSPPublicationRecord(service=service))
+    return CatalogService(
+        Tier1Config(
+            public_base_url=BASE,
+            service_id=SERVICE,
+            service_title="Catalogue service",
+            participant_id=f"{BASE}/participants/one",
+            catalog_id=f"{BASE}/catalogues/one",
+            catalog_title="A catalogue",
+            catalog_description="A useful catalogue",
+            dcat_ap_content_negotiation=dcat_ap_content_negotiation,
+        ),
+        publications=publications,
+    )
+
+
+def _standards(values: object) -> list[str]:
+    assert isinstance(values, list)
+    assert all(value["@type"] == "dct:Standard" for value in values)
+    return [value["@id"] for value in values]
+
+
+def test_standalone_tier1_app_serves_only_the_catalogue_endpoint() -> None:
+    assert {(operation.method, operation.path) for operation in tier1_contract().operations} == {
+        ("get", "/.well-known/dspace-version"),
+        ("post", "/2025-1/catalog/request"),
+        ("get", "/2025-1/catalog/datasets/{id}"),
+    }
+    with TestClient(create_tier1_app(_catalogue())) as client:
+        version = client.get("/.well-known/dspace-version")
+        catalogue = client.post("/2025-1/catalog/request", json=_catalog_request())
+        dataset = client.get(f"/2025-1/catalog/datasets/{DATASET}")
+        assert version.status_code == catalogue.status_code == dataset.status_code == 200
+        assert version.json() == {
+            "protocolVersions": [{"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": SERVICE}]
+        }
+        assert catalogue.json()["dataset"][0]["@id"] == dataset.json()["@id"] == DATASET
+        assert client.get("/2025-1/catalog/datasets/unknown").json()["@type"] == "CatalogError"
+        for flow in ("negotiations", "transfers"):
+            assert client.post(f"/2025-1/{flow}/request", json={}).status_code == 404
+
+
+def test_tier1_package_never_imports_tier2() -> None:
+    """The dependency direction is tier2 -> tier1 -> tier0, never back."""
+    assert mc_server.tier1.__file__ is not None
+    for path in Path(mc_server.tier1.__file__).parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                modules = [("." * node.level) + (node.module or "")]
+            elif isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            else:
+                continue
+            for module in modules:
+                assert "tier2" not in module, f"{path.name} imports {module}"
+
+
+@pytest.mark.parametrize("deployment", ["tier1", "tier1-negotiating", "tier2"])
+def test_service_and_catalogue_conformance(deployment: str) -> None:
+    """Section 7.2/8.6/9.3 conformance sets; the DSP specification IRI is never claimed."""
+    if deployment == "tier2":
+        with TestClient(create_app(BASE)) as client:
+            catalogue = client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json()
+        negotiating = True
+    else:
+        negotiating = deployment == "tier1-negotiating"
+        with TestClient(create_tier1_app(_catalogue(dcat_ap_content_negotiation=negotiating))) as client:
+            catalogue = client.post("/2025-1/catalog/request", json=_catalog_request()).json()
+    expected = [MATERIALS_COMMONS_DSP_TIER1_PROFILE]
+    if negotiating:
+        expected += [MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE]
+    access_service = next(service for service in catalogue["service"] if service["@id"] == SERVICE)
+    assert _standards(access_service["dct:conformsTo"]) == expected
+    assert DSP_SPECIFICATION not in str(catalogue)
+    assert "DataspaceProtocol/2025-1-err1" not in str(catalogue)
+    for dataset in catalogue["dataset"]:
+        assert dataset["distribution"][0]["accessService"] == access_service
+    assert _standards(catalogue["dct:conformsTo"]) == [MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE]
+
+
+def test_profile_selection_needs_no_companion_service() -> None:
+    catalogue = _catalogue(dcat_ap_content_negotiation=True, companion=False)
+    with TestClient(create_tier1_app(catalogue)) as client:
+        response = client.post("/2025-1/catalog/request", json=_catalog_request(), headers={"Accept": PROFILED})
+    assert response.status_code == 200
+    assert [service["@id"] for service in response.json()["service"]] == [SERVICE]
+
+
+@pytest.mark.parametrize(
+    ("negotiating", "accept", "expected"),
+    [
+        (True, None, "application/json"),
+        (True, "*/*", "application/json"),
+        (True, "application/*", "application/json"),
+        (True, "application/json", "application/json"),
+        (True, "application/ld+json", 406),
+        (True, PROFILED, DCAT_AP_MEDIA_TYPE),
+        (True, DCAT_AP_MEDIA_TYPE, DCAT_AP_MEDIA_TYPE),
+        (True, f"{PROFILED};q=1", DCAT_AP_MEDIA_TYPE),
+        (True, 'application/ld+json;profile="https://example.org/other-profile"', 406),
+        (True, f"application/json, {PROFILED}", "application/json"),
+        (True, f"{PROFILED};q=0.5", 406),
+        (True, f'{PROFILED};version="1"', 406),
+        (True, "application/json;q=0", 406),
+        (True, "text/plain", 406),
+        (False, PROFILED, 406),
+        (False, "application/ld+json", 406),
+        (False, f"application/json, {PROFILED}", "application/json"),
+    ],
+)
+def test_catalogue_accept_selection(negotiating: bool, accept: str | None, expected: str | int) -> None:
+    """Section 9.4: only a single profiled ld+json range selects DCAT-AP."""
+    headers = {} if accept is None else {"Accept": accept}
+    with TestClient(create_tier1_app(_catalogue(dcat_ap_content_negotiation=negotiating))) as client:
+        response = client.post("/2025-1/catalog/request", json=_catalog_request(), headers=headers)
+    if expected == 406:
+        assert response.status_code == 406
+        assert response.headers["content-type"] == "application/json"
+        assert response.json()["@type"] == "CatalogError"
+        return
+    assert response.status_code == 200
+    assert response.headers["content-type"] == expected
+    assert ("vary" in response.headers) is negotiating
+    if negotiating:
+        assert response.headers["vary"] == "Accept"
+    if expected == DCAT_AP_MEDIA_TYPE:
+        assert response.headers["link"] == f'<{DCAT_AP_3_0_1_PROFILE}>; rel="profile"'
+        assert isinstance(response.json()["@context"], dict)
+    else:
+        assert "link" not in response.headers
+        assert response.json()["@context"] == [DSP_CONTEXT]
+
+
+@pytest.mark.parametrize(
+    ("members", "status", "code"),
+    [
+        ({}, 200, None),
+        ({"filter": []}, 200, None),
+        ({"filter": ["x"]}, 400, "unsupported-filter"),
+        ({"filter": [{}]}, 400, "unsupported-filter"),
+        ({"filter": ""}, 400, "invalid-message"),
+    ],
+)
+def test_only_an_absent_or_empty_filter_is_accepted(members: dict[str, object], status: int, code: str | None) -> None:
+    """Section 7.1; a non-array filter already fails the DSP schema."""
+    with TestClient(create_tier1_app(_catalogue())) as client:
+        response = client.post("/2025-1/catalog/request", json=_catalog_request(**members))
+    assert response.status_code == status
+    if code is not None:
+        assert response.json()["@type"] == "CatalogError"
+        assert response.json()["code"] == code
+
+
+def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
+    """Section 7.5/9.5 over the two demo datasets with one dataset per page."""
+    app = create_app(BASE)
+    composed, store = app.state.prototype_provider, app.state.prototype_store
+    provider = MCDSPProvider(replace(composed.config, page_size=1), store=store)
+    root = provider.config.connector_root_url
+    fingerprint = catalogue_fingerprint(serialize_catalogue(provider.catalog.profile))
+
+    def links(response) -> dict[str, str]:
+        found = {}
+        for item in response.headers.get("link", "").split(", "):
+            if item:
+                target, relation = item.split("; rel=")
+                found[relation.strip('"')] = target.strip("<>")
+        return found
+
+    with TestClient(create_dsp_app(provider)) as client:
+        first = client.post("/2025-1/catalog/request", json=_catalog_request())
+        assert first.status_code == 200
+        assert first.headers["etag"] == f'W/"{fingerprint}"'
+        assert set(links(first)) == {"next"}
+        next_url = links(first)["next"]
+        assert next_url == f"{root}/2025-1/catalog/request?page=1&snapshot={fingerprint}"
+        second = client.post(next_url.removeprefix(root), json=_catalog_request())
+        assert second.status_code == 200
+        assert second.headers["etag"] == f'W/"{fingerprint}"'
+        assert set(links(second)) == {"previous"}
+        assert links(second)["previous"] == f"{root}/2025-1/catalog/request?page=0&snapshot={fingerprint}"
+        previous = client.post(links(second)["previous"].removeprefix(root), json=_catalog_request())
+        assert previous.status_code == 200
+        assert previous.json() == first.json()
+        pages = [first.json(), second.json()]
+        identities = [dataset["@id"] for page in pages for dataset in page["dataset"]]
+        assert sorted(identities) == sorted(f"{BASE}/datasets/dataset{index}" for index in (1, 2))
+        assert [len(page["dataset"]) for page in pages] == [1, 1]
+        common = [{key: value for key, value in page.items() if key != "dataset"} for page in pages]
+        assert common[0] == common[1]
+        assert len(common[0]["service"][0]["dcat:servesDataset"]) == 2
+
+        profiled = client.post(next_url.removeprefix(root), json=_catalog_request(), headers={"Accept": PROFILED})
+        assert profiled.status_code == 200
+        assert profiled.headers["content-type"] == DCAT_AP_MEDIA_TYPE
+        assert profiled.headers["vary"] == "Accept"
+        assert profiled.headers["etag"] == second.headers["etag"]
+        assert links(profiled) == {**links(second), "profile": DCAT_AP_3_0_1_PROFILE}
+        assert {key: value for key, value in profiled.json().items() if key != "@context"} == {
+            key: value for key, value in second.json().items() if key != "@context"
+        }
+
+        page_path = "/2025-1/catalog/request"
+        for query in (
+            "?page=1",
+            f"?snapshot={fingerprint}",
+            f"?page=99&snapshot={fingerprint}",
+            f"?page=2&snapshot={fingerprint}",
+            f"?page=-1&snapshot={fingerprint}",
+            f"?page=01&snapshot={fingerprint}",
+            f"?page=1&snapshot={'0' * 32}",
+        ):
+            stale = client.post(page_path + query, json=_catalog_request())
+            assert stale.status_code == 404, query
+            assert stale.json()["@type"] == "CatalogError"
+
+        store.save(MCDSPPublicationRecord(dataset=_publication("late")))
+        expired = client.post(next_url.removeprefix(root), json=_catalog_request())
+        assert expired.status_code == 404
+        assert expired.json()["@type"] == "CatalogError"
+
+        collected: list[str] = []
+        path: str | None = "/2025-1/catalog/request"
+        while path is not None:
+            response = client.post(path, json=_catalog_request())
+            assert response.status_code == 200
+            collected.extend(dataset["@id"] for dataset in response.json()["dataset"])
+            path = links(response).get("next")
+            path = None if path is None else path.removeprefix(root)
+        stored = {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None}
+        assert len(collected) == len(set(collected)) == len(stored) == 3
+        assert set(collected) == stored
+
+    with TestClient(app) as client:
+        single = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
+    assert single.status_code == 200
+    assert len(single.json()["dataset"]) == 3
+    assert "link" not in single.headers
+    assert single.headers["etag"] == f'W/"{catalogue_fingerprint(single.json())}"'
+
+
+def test_every_distribution_states_its_licence() -> None:
+    with TestClient(create_app(BASE)) as client:
+        catalogue = client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json()
+    for dataset in catalogue["dataset"]:
+        assert dataset["distribution"][0]["dct:license"] == {"@id": LICENSE, "@type": "dct:LicenseDocument"}
+    unlicensed = CatalogService(
+        _catalogue().config,
+        publications=(MCDSPPublicationRecord(dataset=_publication("one", license=None)),),
+    )
+    with pytest.raises(ValueError, match="licence"):
+        unlicensed.dataset_maps()
+
+
+def test_neutral_publications_hydrate_from_sql_and_catalogue_is_live() -> None:
+    app = create_app("https://provider.example")
+    provider, store = app.state.prototype_provider, app.state.prototype_store
+    publication = MCDSPDatasetPublication(
+        Dataset(
+            "https://provider.example/datasets/late",
+            "Late dataset",
+            "Inserted after provider construction.",
+            "https://provider.example/participants/example",
+            "Materials Commons prototype publisher",
+            (DatasetDistribution(access_url="https://provider.example/files/late.json"),),
+        ),
+        license=LICENSE,
+    )
+    assert isinstance(publication.dataset, DatasetRecord)
+    store.save(MCDSPPublicationRecord(dataset=publication))
+    store.save(
+        MCDSPPublicationRecord(
+            service=Service(
+                "https://provider.example/services/extra",
+                "Extra service",
+                "https://provider.example/extra/",
+                (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,),
+            )
+        )
+    )
+    assert {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None} >= {
+        publication.dataset.id
+    }
+    assert {item.dataset.id for item in provider.catalog.profile.datasets} >= {publication.dataset.id}
+
+
+def test_root_relative_distribution_urls_resolve_at_the_protocol_boundary() -> None:
+    """Neutral file paths remain relative until projected into a public catalogue."""
+    app = create_app("https://provider.example")
+    provider = app.state.prototype_provider
+    publications = tuple(item.dataset for item in provider.catalog._publications() if item.dataset is not None)
+    assert {publication.access_url for publication in publications} == {
+        "/files/dataset1.csv",
+        "/files/dataset2.json",
+    }
+    assert {dataset.distribution.access_url for dataset in provider.catalog.profile.datasets} == {
+        "https://provider.example/files/dataset1.csv",
+        "https://provider.example/files/dataset2.json",
+    }

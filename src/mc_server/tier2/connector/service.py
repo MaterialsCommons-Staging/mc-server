@@ -27,15 +27,13 @@ from httk.serve.jsondata import (
     thaw_json,
 )
 
-from ..catalog.config import MCDSPProviderConfig
-from ..catalog.service import CatalogService
-from ..errors import (
-    DSP_CONTEXT,
-    DspProtocolError,
-    DspTransitionSuperseded,
-    ErrorKind,
-)
-from ..messages import https_url, message_object, validate_common_message
+from mc_server.publications import https_url
+from mc_server.tier1.catalogue import CatalogService
+from mc_server.tier1.errors import DSP_CONTEXT, DspProtocolError, ErrorKind
+from mc_server.tier1.messages import message_object, validate_common_message
+from mc_server.tier1.models import DatasetProfile
+from mc_server.tier1.serializers import offer_policy
+
 from .models import AgreementRecord, NegotiationRecord, TransferRecord
 from .serializers import (
     serialize_agreement,
@@ -54,7 +52,21 @@ _TRANSFER_TERMINAL = frozenset({"COMPLETED", "TERMINATED"})
 _CALLBACK_ATTEMPTS = 2
 """Maximum provider callback delivery attempts, also recorded on a failed callback."""
 
+HTTP_ENDPOINT_TYPE = "https://w3id.org/idsa/v4.1/HTTP"
+"""Official DSP endpoint type used by HTTPS-pull data addresses."""
+
 _LOGGER = logging.getLogger(__name__)
+
+
+class DspTransitionSuperseded(RuntimeError):
+    """Report that a callback was delivered but a concurrent transition won the commit.
+
+    This is not a protocol error: by the time it is raised the peer callback has
+    already been delivered successfully, and only the local commit lost a race
+    with a concurrent state transition. There is nothing to report on the wire
+    and no HTTP status to carry, so it deliberately does not subclass
+    :class:`~mc_server.tier1.errors.DspProtocolError`.
+    """
 
 
 @dataclass(slots=True)
@@ -88,11 +100,13 @@ class ConnectorService:
     HTTP adapter is responsible for route and response-code presentation. All
     process state is in memory and is lost on restart. Callback transitions are
     never committed until a peer acknowledges a 2xx response. The connector
-    reads the catalog's offer and dataset profiles (its one-way dependency) to
-    validate message offers and resolve transfer data addresses.
+    reads the catalogue snapshot (its one-way dependency) to validate message
+    offers and to build the pull data address of an authorized transfer.
 
-    :param config: Validated fixed provider configuration.
-    :param catalog: Catalog service providing offer and dataset profiles.
+    :param catalog: Tier 1 catalogue service providing the dataset snapshot.
+    :param automatic_progression: Whether provider transitions run
+        automatically after each accepted request. The public
+        :attr:`automatic_progression` attribute may be changed between requests.
     :param callback_sender: Optional asynchronous callback transport. Supplying
         one bypasses default network policy and is useful for deterministic tests.
     :param uuid_factory: Optional source for provider and agreement identifiers.
@@ -101,14 +115,20 @@ class ConnectorService:
 
     def __init__(
         self,
-        config: MCDSPProviderConfig,
-        *,
         catalog: CatalogService,
+        *,
+        automatic_progression: bool = True,
         callback_sender: WebhookSender | None = None,
         uuid_factory: UuidFactory = uuid4,
         utc_clock: UtcClock | None = None,
     ) -> None:
-        self.config = config
+        if not isinstance(automatic_progression, bool):
+            raise TypeError("automatic_progression must be a bool")
+        if not callable(uuid_factory):
+            raise TypeError("uuid_factory must be callable")
+        if utc_clock is not None and not callable(utc_clock):
+            raise TypeError("utc_clock must be callable")
+        self.automatic_progression = automatic_progression
         self._catalog = catalog
         self._state = DspState()
         self._sender = callback_sender if callback_sender is not None else PinnedHttpsJsonPoster()
@@ -209,7 +229,7 @@ class ConnectorService:
             await self._state.create_negotiation(record)
         except ValueError as error:
             raise DspProtocolError("negotiation", 400, str(error), code="duplicate-process") from error
-        if self.config.automatic_progression:
+        if self.automatic_progression:
             self._queue_automatic(_automatic_batch, lambda: self.send_agreement(record.provider_pid))
         return serialize_negotiation(record)
 
@@ -285,7 +305,7 @@ class ConnectorService:
             "negotiation",
         )
         await self._receive_negotiation(provider_pid, frozenset({"AGREED"}), "VERIFIED")
-        if self.config.automatic_progression:
+        if self.automatic_progression:
             self._queue_automatic(_automatic_batch, lambda: self.finalize_negotiation(provider_pid))
 
     async def receive_negotiation_termination(self, provider_pid: str, message: dict[str, object]) -> None:
@@ -362,7 +382,7 @@ class ConnectorService:
                 code="invalid-agreement",
             )
         requested_format = request.get("format")
-        if requested_format != publication.distribution.format:
+        if requested_format != publication.distribution.file_format:
             raise DspProtocolError(
                 "transfer",
                 400,
@@ -377,7 +397,7 @@ class ConnectorService:
                     consumer_pid=consumer_pid,
                     callback_address=callback,
                     agreement_id=agreement_id,
-                    format=publication.distribution.format,
+                    format=publication.distribution.file_format,
                     state="REQUESTED",
                 ),
             )
@@ -387,7 +407,7 @@ class ConnectorService:
             if (
                 stored.callback_address != callback
                 or stored.agreement_id != agreement_id
-                or stored.format != publication.distribution.format
+                or stored.format != publication.distribution.file_format
             ):
                 raise DspProtocolError(
                     "transfer",
@@ -395,10 +415,10 @@ class ConnectorService:
                     "consumerPid is already used by a conflicting transfer",
                     code="duplicate-process",
                 )
-            if self.config.automatic_progression and stored.state == "REQUESTED" and not stored.delivery.out_of_sync:
+            if self.automatic_progression and stored.state == "REQUESTED" and not stored.delivery.out_of_sync:
                 self._queue_automatic(_automatic_batch, lambda: self.start_transfer(stored.provider_pid))
             return serialize_transfer(stored)
-        if self.config.automatic_progression:
+        if self.automatic_progression:
             self._queue_automatic(_automatic_batch, lambda: self.start_transfer(stored.provider_pid))
         return serialize_transfer(stored)
 
@@ -601,9 +621,11 @@ class ConnectorService:
                 "a finalized agreement for a catalogue dataset is required",
                 code="invalid-agreement",
             )
-        data_address = thaw_json(publication.data_address)
-        if not isinstance(data_address, dict):
-            raise TypeError("configured data_address must be a JSON object")
+        data_address: dict[str, JsonValue] = {
+            "@type": "DataAddress",
+            "endpointType": HTTP_ENDPOINT_TYPE,
+            "endpoint": publication.distribution.access_url,
+        }
         await self._send_transfer(
             provider_pid,
             expected_states=frozenset({"REQUESTED", "SUSPENDED"}),
@@ -901,7 +923,7 @@ class ConnectorService:
                 code="invalid-target",
             )
         self._reject_contained_targets(policy)
-        expected = self._catalog.catalogue_policy.serialize_offer(profile.offer, include_target=True)
+        expected = self._offer_with_target(profile)
         if policy != expected:
             raise DspProtocolError(
                 kind,
@@ -910,6 +932,13 @@ class ConnectorService:
                 code="invalid-offer",
             )
         return frozen
+
+    @staticmethod
+    def _offer_with_target(profile: DatasetProfile) -> dict[str, JsonValue]:
+        """Serialize a catalogued offer in its message form, targeting its dataset."""
+        policy = offer_policy(profile)
+        policy["target"] = profile.dataset.id
+        return policy
 
     @staticmethod
     def _reject_contained_targets(policy: Mapping[str, object]) -> None:
@@ -943,7 +972,8 @@ class ConnectorService:
         if not isinstance(target, str) or target not in datasets_by_id:
             raise TypeError("negotiation policy must target a catalogue dataset")
         policy["target"] = target
-        policy["assigner"] = self.config.participant_id
+        participant_id = self._catalog.config.participant_id
+        policy["assigner"] = participant_id
         policy["assignee"] = record.consumer_pid
         policy["timestamp"] = xsd_utc_timestamp(self._utc_clock())
         agreement_id = policy["@id"]
@@ -957,7 +987,7 @@ class ConnectorService:
             id=agreement_id,
             policy=frozen,
             target=target,
-            assigner=self.config.participant_id,
+            assigner=participant_id,
             assignee=record.consumer_pid,
             timestamp=timestamp,
         )
@@ -982,4 +1012,12 @@ class ConnectorService:
         return DspProtocolError(kind, 400, str(error), code="invalid-transition", provider_pid=provider_pid)
 
 
-__all__ = ["AutomaticBatch", "AutomaticCallback", "ConnectorService", "UtcClock", "UuidFactory"]
+__all__ = [
+    "HTTP_ENDPOINT_TYPE",
+    "AutomaticBatch",
+    "AutomaticCallback",
+    "ConnectorService",
+    "DspTransitionSuperseded",
+    "UtcClock",
+    "UuidFactory",
+]

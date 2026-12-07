@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-from dataclasses import replace
 from pathlib import Path
 
 import uvicorn
@@ -11,7 +10,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp
 
 from mc_server.server import create_app
-from mc_server.tier2 import DSP_CONTEXT
+from mc_server.tier1 import DSP_CONTEXT
 
 BASE = "https://localhost:8000"
 CALLBACK = "https://localhost:8443"
@@ -82,7 +81,7 @@ async def prepare_app(directory: Path) -> ASGIApp:
                 await Response(status_code=404)(scope, receive, send)
                 return
             await connector.drain_automatic()
-            connector.config = replace(connector.config, automatic_progression=scenario not in HELD_REQUESTS)
+            connector.automatic_progression = scenario not in HELD_REQUESTS
             await Response(status_code=204)(scope, receive, send)
             return
         await app(scope, receive, send)

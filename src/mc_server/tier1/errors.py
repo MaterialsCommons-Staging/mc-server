@@ -1,12 +1,9 @@
-"""DSP protocol error model and contract-driven error-kind classification."""
+"""DSP protocol error model shared by the catalogue and the connector."""
 
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from httk.serve.http.openapi import OpenAPIContract
 from httk.serve.jsondata import JsonValue
-
-from .validation import DspSchemaError, mcdsp_contract
 
 type ErrorKind = Literal["catalog", "negotiation", "transfer"]
 
@@ -67,66 +64,23 @@ class DspProtocolError(Exception):
         return document
 
 
-class DspTransitionSuperseded(RuntimeError):
-    """Report that a callback was delivered but a concurrent transition won the commit.
-
-    This is not a protocol error: by the time it is raised the peer callback has
-    already been delivered successfully, and only the local commit lost a race
-    with a concurrent state transition. There is nothing to report on the wire
-    and no HTTP status to carry, so it deliberately does not subclass
-    :class:`DspProtocolError`.
-    """
-
-
-_ERROR_KIND_BY_AREA: Mapping[str, ErrorKind] = {
-    "catalog": "catalog",
-    "negotiation": "negotiation",
-    "transfer": "transfer",
-}
-"""DSP error areas named by bundled error-schema ``$id`` paths, keyed to their kind."""
-
-
-def _derive_error_kinds(contract: OpenAPIContract) -> Mapping[str, ErrorKind]:
-    """Derive each operation's DSP error kind from its declared error-schema ids.
-
-    Every bundled DSP error schema is published under a path segment naming its
-    area, e.g. ``.../catalog/catalog-error-schema.json``; that segment is exactly
-    one of the :data:`ErrorKind` values.
-
-    :param contract: Parsed DSP OpenAPI contract.
-    :return: Error kind keyed by operation id, only for operations declaring a
-        non-2xx error-response schema.
-    :raises DspSchemaError: If an error schema names an unknown DSP area.
-    """
-    kinds: dict[str, ErrorKind] = {}
-    for declared in contract.operations:
-        for status, contracts in declared.responses.items():
-            if status < 400:
-                continue
-            for _media_type, schema_id in contracts:
-                if schema_id is None:
-                    continue
-                area = schema_id.split("/")[-2]
-                kind = _ERROR_KIND_BY_AREA.get(area)
-                if kind is None:
-                    raise DspSchemaError(f"error schema {schema_id!r} names unknown DSP area {area!r}")
-                kinds[declared.operation_id] = kind
-    return kinds
-
-
-_ERROR_KINDS: Mapping[str, ErrorKind] = _derive_error_kinds(mcdsp_contract())
-
-
 def error_kind(operation_id: str) -> ErrorKind:
-    """Return the contract-declared DSP error kind for an operation.
+    """Return the DSP area whose error document an operation emits.
+
+    The classification is static: ``negotiation_*`` and ``agreement_*``
+    operations are ``"negotiation"``, ``transfer_*`` operations are
+    ``"transfer"``, and every other operation, including ``version_discovery``
+    and the catalogue requests, is ``"catalog"``. A test pins this against the
+    error schemas each contract operation declares.
 
     :param operation_id: Contract operation id.
-    :return: The kind named by the operation's declared error schema. The
-        contract declares no error response for ``version_discovery``, so no DSP
-        error document is ever emitted for it; it falls back to ``"catalog"``,
-        the discovery area it belongs to.
+    :return: The DSP error kind of the operation.
     """
-    return _ERROR_KINDS.get(operation_id, "catalog")
+    if operation_id.startswith("transfer_"):
+        return "transfer"
+    if operation_id.startswith(("negotiation_", "agreement_")):
+        return "negotiation"
+    return "catalog"
 
 
 def schema_error(operation_id: str, detail: str, path: Mapping[str, str], body: object) -> DspProtocolError:
@@ -161,7 +115,6 @@ def protocol_error_document(error: DspProtocolError, path: Mapping[str, str], bo
 __all__ = [
     "DSP_CONTEXT",
     "DspProtocolError",
-    "DspTransitionSuperseded",
     "ErrorKind",
     "error_kind",
     "protocol_error_document",

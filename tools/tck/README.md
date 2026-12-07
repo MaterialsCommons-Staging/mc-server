@@ -6,8 +6,12 @@
 Each selected ID must discover exactly one test and pass it; missing, disabled,
 aborted, and failed tests all fail validation.
 
-The selection follows Materials Commons DSP Tier 2 sections 6, 7, 11, and 12
-in `mc-dsp-tiers/docs/materials-commons-dsp-tier1.md`:
+The TCK validates the Tier 2 provider. The selection follows sections 6 and 7
+(version discovery and the catalogue, which Tier 2 serves as the Tier 1
+catalogue endpoint) and sections 11 and 12 (negotiation and transfer, outside
+Tier 1 and implemented by Tier 2) of
+`mc-dsp-tiers/docs/materials-commons-dsp-tier1.md` on branch
+`docs/tier-model-after-2026-11-06`:
 
 | Scenarios | Required behavior |
 | --- | --- |
@@ -48,8 +52,9 @@ published dataset/offer/format populate the transfer configuration. This is
 fixture preparation, not a substitute for negotiation validation: selected CN
 tests negotiate independently against Eclipse with real HTTPS callbacks.
 
-The wrapper exposes a loopback-only test control route to select the existing
-`automatic_progression` setting before each scenario. Four scenarios inspect
+The wrapper exposes a loopback-only test control route that sets the
+connector's `automatic_progression` attribute (`ConnectorService`) before each
+scenario. Four scenarios inspect
 `REQUESTED` before a callback; those hold progression. All other scenarios use
 normal automatic agreement/finalization/start. No protocol request, response,
 assertion, or state-transition rule is rewritten. The control route is absent

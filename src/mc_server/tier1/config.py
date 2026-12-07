@@ -1,30 +1,13 @@
-"""Validated configuration and durable publication records for DSP serving."""
+"""Validated Tier 1 catalogue configuration and DSP catalogue constants."""
 
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from mc_server.publications import (
-    EU_FILE_TYPE_CSV,
-    EU_FILE_TYPE_JSON,
-    IANA_MEDIA_TYPE_CSV,
-    IANA_MEDIA_TYPE_JSON,
-    _absolute_iri,
-    _publication_url,
-    https_url,
-    nonempty,
-)
-from mc_server.tier0 import (
-    DCAT_AP_3_0_1_PROFILE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-)
+from mc_server.publications import _absolute_iri, _publication_url, https_url, nonempty
 
 DSP_VERSION = "2025-1"
 """Implemented Data Space Protocol version."""
 
-HTTP_ENDPOINT_TYPE = "https://w3id.org/idsa/v4.1/HTTP"
-"""Official DSP endpoint type used by HTTPS-pull data addresses."""
-
-DSP_2025_1_SPECIFICATION = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err1/"
 # Provisional prototype identifiers: RFC 4151 tag URIs, pending the DSP/DCAT-AP
 # working-group decision; see the mc-dsp-tiers specs (materials-commons-dsp-tier1.md).
 MATERIALS_COMMONS_DSP_TIER1_PROFILE = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
@@ -57,8 +40,21 @@ def _mount_path(value: object) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class MCDSPProviderConfig:
-    """Configure global DSP minimal service and catalogue metadata."""
+class Tier1Config:
+    """Configure the DSP catalogue service and catalogue metadata.
+
+    :param public_base_url: Public HTTPS origin of the deployment.
+    :param service_id: Identifier of the DSP catalogue access service.
+    :param service_title: Human-readable access-service title.
+    :param participant_id: Provider participant identifier.
+    :param catalog_id: Catalogue identifier.
+    :param catalog_title: Human-readable catalogue title.
+    :param catalog_description: Human-readable catalogue description.
+    :param dsp_mount: Root-relative path at which the DSP root is mounted.
+    :param dcat_ap_content_negotiation: Whether the catalogue request offers the
+        DCAT-AP representation through ``Accept`` profile selection.
+    :param page_size: Maximum number of datasets on one catalogue page.
+    """
 
     public_base_url: str
     service_id: str
@@ -68,11 +64,8 @@ class MCDSPProviderConfig:
     catalog_title: str
     catalog_description: str
     dsp_mount: str = "/dsp"
-    automatic_progression: bool = True
     dcat_ap_content_negotiation: bool = False
-    dsp_profile: str = MATERIALS_COMMONS_DSP_TIER1_PROFILE
-    dcat_ap_profile: str = MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
-    dcat_ap_content_negotiation_profile: str = MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION
+    page_size: int = 100
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -85,16 +78,12 @@ class MCDSPProviderConfig:
             object.__setattr__(self, name, _absolute_iri(name, getattr(self, name)))
         for name in ("service_title", "catalog_title", "catalog_description"):
             object.__setattr__(self, name, nonempty(name, getattr(self, name)))
-        for name in (
-            "dsp_profile",
-            "dcat_ap_profile",
-            "dcat_ap_content_negotiation_profile",
-        ):
-            object.__setattr__(self, name, _absolute_iri(name, getattr(self, name)))
-        if not isinstance(self.automatic_progression, bool):
-            raise TypeError("automatic_progression must be a bool")
         if not isinstance(self.dcat_ap_content_negotiation, bool):
             raise TypeError("dcat_ap_content_negotiation must be a bool")
+        if not isinstance(self.page_size, int) or isinstance(self.page_size, bool):
+            raise TypeError("page_size must be an int")
+        if self.page_size < 1:
+            raise ValueError("page_size must be at least 1")
 
     @property
     def connector_root_url(self) -> str:
@@ -113,17 +102,9 @@ class MCDSPProviderConfig:
 
 
 __all__ = [
-    "DCAT_AP_3_0_1_PROFILE",
-    "DSP_2025_1_SPECIFICATION",
     "DSP_VERSION",
-    "EU_FILE_TYPE_CSV",
-    "EU_FILE_TYPE_JSON",
-    "HTTP_ENDPOINT_TYPE",
-    "IANA_MEDIA_TYPE_CSV",
-    "IANA_MEDIA_TYPE_JSON",
     "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
-    "MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE",
     "MATERIALS_COMMONS_DSP_TIER1_PROFILE",
     "SPDX_SHA256",
-    "MCDSPProviderConfig",
+    "Tier1Config",
 ]

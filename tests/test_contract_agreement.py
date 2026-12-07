@@ -1,7 +1,8 @@
 """Pin the hand-written DSP code against the bundled OpenAPI contract.
 
-``mc_server.tier2`` writes a few facts in Python that the bundled contract
-(``src/mc_server/tier2/openapi.yaml``) also declares: which DSP error
+``mc_server.tier1`` and ``mc_server.tier2`` write a few facts in Python that the
+bundled contracts (``src/mc_server/tier1/openapi.yaml`` and the full
+``src/mc_server/tier2/openapi.yaml``) also declare: which DSP error
 document ``@type`` an operation produces, which media types each catalogue
 policy can select, and which ``(kind, status)`` pairs a protocol error can
 carry. The hand-written code stays, but these tests make it verifiable: they
@@ -10,36 +11,32 @@ fail if the code and the contract are ever allowed to drift apart.
 
 import ast
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from httk.core import Dataset, DatasetDistribution
+from httk.serve.http.openapi import OpenAPIContract
 from starlette.testclient import TestClient
 
+import mc_server.tier1
 import mc_server.tier2
-from mc_server.tier2 import (
-    DSP_CONTEXT,
-    MCDSPDatasetPublication,
-    MCDSPProvider,
-    MCDSPProviderConfig,
-    MCDSPPublicationRecord,
-    create_dsp_app,
-)
-from mc_server.tier2.catalog.tier1 import (
-    DCAT_AP_MEDIA_TYPE,
-    MaterialsCommonsTier1CataloguePolicy,
-)
-from mc_server.tier2.errors import DspProtocolError, error_kind
+from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
+from mc_server.tier1 import DSP_CONTEXT, CatalogService, Tier1Config
+from mc_server.tier1.errors import DspProtocolError, ErrorKind, error_kind
+from mc_server.tier1.validation import tier1_contract
+from mc_server.tier2 import MCDSPProvider, create_dsp_app
 from mc_server.tier2.validation import mcdsp_contract
 
 _EXPECTED_FULLY_SKIPPED = 0
-"""Measured count of `DspProtocolError(...)` calls under `src/mc_server/tier2/` whose
-status argument is not itself a literal int, so neither part of the pair can be
-checked against the contract. Currently every call site under `src/mc_server/tier2/`
+"""Measured count of `DspProtocolError(...)` calls under `src/mc_server/tier1/` and
+`src/mc_server/tier2/` whose status argument is not itself a literal int, so neither
+part of the pair can be checked against the contract. Currently every such call site
 uses a literal status, even where the kind is a variable, so this is 0 today;
 pinned exactly so a newly introduced fully-unchecked call site is caught."""
 
 
-def _config(**changes: object) -> MCDSPProviderConfig:
+def _config(**changes: object) -> Tier1Config:
     """Build valid global service configuration."""
     values: dict[str, object] = {
         "public_base_url": "https://provider.example",
@@ -52,7 +49,7 @@ def _config(**changes: object) -> MCDSPProviderConfig:
         "catalog_description": "A useful catalogue",
     }
     values.update(changes)
-    return MCDSPProviderConfig(**values)  # type: ignore[arg-type]
+    return Tier1Config(**values)  # type: ignore[arg-type]
 
 
 def _schema_kind(schema_id: str) -> str:
@@ -65,8 +62,10 @@ def _schema_kind(schema_id: str) -> str:
     return schema_id.split("/")[-2]
 
 
-def test_error_kind_is_derived_from_every_contract_declared_error_schema() -> None:
-    """`error_kind` returns exactly the kind named by each operation's declared error schema."""
+def test_static_error_kinds_match_every_contract_declared_error_schema() -> None:
+    """The static `error_kind` returns exactly the kind named by each operation's declared
+    error schema, and the static `ErrorKind` values are exactly the declared error areas.
+    """
     contract = mcdsp_contract()
     schema_kinds: set[str] = set()
     assertions = 0
@@ -88,15 +87,14 @@ def test_error_kind_is_derived_from_every_contract_declared_error_schema() -> No
     # test never checked. If a fourth kind is ever added, this assertion breaks and
     # forces the mapping (and this test) to be extended, rather than silently
     # covering only a subset of the kinds that exist.
-    assert schema_kinds == {"catalog", "negotiation", "transfer"}
-    assert assertions == 27  # non-trivial and exact: pins the contract's declared error-status count too
+    assert schema_kinds == {"catalog", "negotiation", "transfer"} == set(get_args(ErrorKind.__value__))
+    assert assertions == 28  # non-trivial and exact: pins the contract's declared error-status count too
 
-    # version_discovery declares NO error response at all, so it never enters the derived
-    # mapping and no DSP error document is ever emitted for it: GET /.well-known/dspace-version
-    # takes no body and no parameters, so the adapter can never raise an OpenAPIRequestError
-    # for it and schema_error() is never called with operation_id="version_discovery". The
-    # derivation therefore assigns it the documented "catalog" fallback rather than any
-    # contract-declared kind. Pinned so an error response added to version_discovery, or a
+    # version_discovery declares NO error response at all, so no DSP error document is ever
+    # emitted for it: GET /.well-known/dspace-version takes no body and no parameters, so the
+    # adapter can never raise an OpenAPIRequestError for it and schema_error() is never called
+    # with operation_id="version_discovery". The static classification assigns it the
+    # documented "catalog" area it belongs to. Pinned so an error response added to version_discovery, or a
     # changed fallback, forces this test to be revisited.
     version_discovery = contract.operation("version_discovery")
     declared_error_statuses = [status for status in version_discovery.responses if status >= 400]
@@ -104,33 +102,23 @@ def test_error_kind_is_derived_from_every_contract_declared_error_schema() -> No
     assert error_kind("version_discovery") == "catalog"
 
 
-@pytest.mark.parametrize(
-    ("policy", "alternate_media_type"),
-    [
-        (MaterialsCommonsTier1CataloguePolicy(), DCAT_AP_MEDIA_TYPE),
-    ],
-    ids=["tier1"],
-)
-def test_catalogue_policy_media_types_and_406_are_declared_by_the_contract(
-    policy: MaterialsCommonsTier1CataloguePolicy,
-    alternate_media_type: str,
-) -> None:
+@pytest.mark.parametrize("contract", [tier1_contract(), mcdsp_contract()], ids=["tier1", "tier2"])
+def test_catalogue_media_types_and_406_are_declared_by_the_contract(contract: OpenAPIContract) -> None:
     """Every media type `select_catalogue_representation` can return is declared, and so is 406."""
-    contract = mcdsp_contract()
     operation = contract.operation("catalog_request")
-    provider_config = _config(dcat_ap_content_negotiation=True)
+    negotiating = CatalogService(_config(dcat_ap_content_negotiation=True), publications=())
 
-    plain = policy.select_catalogue_representation(provider_config, "application/json")
-    alternate = policy.select_catalogue_representation(provider_config, alternate_media_type)
+    plain = negotiating.select_catalogue_representation("application/json")
+    alternate = negotiating.select_catalogue_representation(DCAT_AP_MEDIA_TYPE)
     assert plain.media_type == "application/json"
-    assert alternate.media_type == alternate_media_type
+    assert alternate.media_type == DCAT_AP_MEDIA_TYPE
 
     declared_media_types = {media_type for media_type, _schema_id in operation.success_contracts}
     assert plain.media_type in declared_media_types
     assert alternate.media_type in declared_media_types
 
     with pytest.raises(DspProtocolError):
-        policy.select_catalogue_representation(_config(), alternate_media_type)
+        CatalogService(_config(), publications=()).select_catalogue_representation(DCAT_AP_MEDIA_TYPE)
     assert operation.response_contracts(406) != ()
 
 
@@ -170,7 +158,8 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
             "https://provider.example/participants/one",
             "Provider",
             (DatasetDistribution(access_url="https://provider.example/files/one.json"),),
-        )
+        ),
+        license="http://creativecommons.org/licenses/by/4.0/",
     )
     provider = MCDSPProvider(
         _config(),
@@ -197,9 +186,12 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
 
 
 def _package_source_files() -> tuple[Path, ...]:
-    """Return every Python module bundled in the ``mc_server.tier2`` package."""
-    assert mc_server.tier2.__file__ is not None
-    return tuple(sorted(Path(mc_server.tier2.__file__).parent.rglob("*.py")))
+    """Return every Python module bundled in the ``mc_server.tier1`` and ``mc_server.tier2`` packages."""
+    paths: list[Path] = []
+    for package in (mc_server.tier1, mc_server.tier2):
+        assert package.__file__ is not None
+        paths.extend(Path(package.__file__).parent.rglob("*.py"))
+    return tuple(sorted(paths))
 
 
 def _literal_argument[T](node: ast.Call, position: int, keyword: str, kind: type[T]) -> T | None:
@@ -270,7 +262,7 @@ def _protocol_error_calls(source: str) -> tuple[list[tuple[str, int]], list[int]
 
 def test_every_raisable_protocol_error_pair_is_declared() -> None:
     """Every statically-literal `DspProtocolError(kind, status, ...)` pair anywhere under
-    `src/mc_server/tier2/` must be declared by the contract. Calls with a literal status but a
+    `src/mc_server/tier1/` or `src/mc_server/tier2/` must be declared by the full contract. Calls with a literal status but a
     non-literal kind are checked against the union of every status the contract declares
     anywhere.
     """
@@ -309,7 +301,7 @@ def test_every_raisable_protocol_error_pair_is_declared() -> None:
 
     undeclared = {pair for pair in pairs if pair not in declared}
     # Every statically-literal DspProtocolError(kind, status, ...) construction under
-    # src/mc_server/tier2/ names a (kind, status) pair the contract declares as an error
+    # src/mc_server/tier1/ or src/mc_server/tier2/ names a (kind, status) pair the contract declares as an error
     # response. There is no gap: the former "callback transition was superseded" race on
     # the automatic-callback delivery paths no longer raises a DspProtocolError at all --
     # it raises DspTransitionSuperseded, which carries no wire status precisely because,

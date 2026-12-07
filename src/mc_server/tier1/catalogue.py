@@ -1,0 +1,412 @@
+"""Tier 1 catalogue service: live publication snapshots and DSP catalogue documents."""
+
+import hashlib
+import json
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from httk.core.validation.iris import is_https_url
+from httk.serve.http.accept import (
+    best_quality_ignoring_parameterised,
+    parse_accept,
+    split_http_list,
+)
+from httk.serve.jsondata import JsonValue
+from httk.store import EntryStore
+
+from mc_server.publications import (
+    EU_FILE_TYPE_CSV,
+    EU_FILE_TYPE_JSON,
+    IANA_MEDIA_TYPE_CSV,
+    IANA_MEDIA_TYPE_JSON,
+    MCDSPPublicationEntry,
+    MCDSPPublicationRecord,
+)
+from mc_server.tier0 import (
+    DCAT_AP_3_0_1_PROFILE,
+    DCAT_AP_MEDIA_TYPE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+)
+
+from .config import (
+    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    Tier1Config,
+)
+from .errors import DspProtocolError
+from .messages import message_object, validate_common_message
+from .models import (
+    CatalogueProfile,
+    DataServiceProfile,
+    DatasetProfile,
+    DcatDataServiceProfile,
+    DistributionProfile,
+)
+from .serializers import dcat_context, serialize_catalogue, serialize_dsp_dataset_document, version_document
+
+_SUPPORTED_MEDIA_TYPES = {
+    EU_FILE_TYPE_CSV: IANA_MEDIA_TYPE_CSV,
+    EU_FILE_TYPE_JSON: IANA_MEDIA_TYPE_JSON,
+}
+"""IANA media-type IRI required for each supported EU file-type IRI."""
+
+
+_PAGE_NUMBER = re.compile(r"0|[1-9][0-9]{0,17}")
+"""Canonical non-negative decimal page number, bounded far above any real page count."""
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogueRepresentation:
+    """Describe the HTTP representation selected for one catalogue response.
+
+    :param media_type: Response media type declared by the DSP OpenAPI contract.
+    :param dcat: Whether to render the context-substituted DCAT-AP representation.
+    """
+
+    media_type: str
+    dcat: bool = False
+
+
+def catalogue_fingerprint(document: dict[str, JsonValue]) -> str:
+    """Return the snapshot fingerprint of a complete DSP catalogue document.
+
+    :param document: Complete, unpaginated DSP catalogue document.
+    :return: First 32 hexadecimal digits of the SHA-256 of its canonical JSON.
+    """
+    canonical = json.dumps(document, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()[:32]
+
+
+def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRecord, ...]) -> CatalogueProfile:
+    """Build and validate one Tier 1 catalogue snapshot.
+
+    :param config: Catalogue configuration.
+    :param publications: Current dataset and service publications.
+    :return: Validated immutable catalogue snapshot.
+    :raises ValueError: If the publications violate a Tier 1 catalogue requirement,
+        including a dataset publication without a licence.
+    :raises TypeError: If a dataset publication has no resolved offer identifier.
+    """
+    declarations = tuple(item.dataset for item in publications if item.dataset is not None)
+    services = tuple(item.service for item in publications if item.service is not None)
+    if not declarations:
+        raise ValueError("the Tier 1 publication source contains no dataset publications")
+    first_publisher = (
+        declarations[0].dataset.publisher_id,
+        declarations[0].dataset.publisher_name,
+    )
+    if any(
+        (publication.dataset.publisher_id, publication.dataset.publisher_name) != first_publisher
+        for publication in declarations[1:]
+    ):
+        raise ValueError("all Tier 1 datasets must identify the same publisher")
+    for attribute in ("id", "offer_id", "distribution_id"):
+        values = [
+            publication.dataset.id if attribute == "id" else getattr(publication, attribute)
+            for publication in declarations
+        ]
+        if len(values) != len(set(values)):
+            label = "dataset IDs" if attribute == "id" else attribute.replace("_", " ") + "s"
+            raise ValueError(f"{label} must be unique within the Tier 1 catalogue")
+
+    dataset_ids = tuple(publication.dataset.id for publication in declarations)
+    service_conformance = [MATERIALS_COMMONS_DSP_TIER1_PROFILE]
+    if config.dcat_ap_content_negotiation:
+        service_conformance.extend((MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE))
+    data_service = DataServiceProfile(
+        config.service_id,
+        config.service_title,
+        config.service_endpoint_url,
+        tuple(service_conformance),
+        dataset_ids,
+    )
+    datasets: list[DatasetProfile] = []
+    for publication in declarations:
+        offer_id = publication.offer_id
+        if offer_id is None:
+            raise TypeError("dataset publication offer_id must be resolved before serialization")
+        expected_media_type = _SUPPORTED_MEDIA_TYPES.get(publication.file_format)
+        if expected_media_type is None:
+            raise ValueError("this Tier 1 prototype supports only the pinned CSV and JSON file types")
+        if publication.media_type != expected_media_type:
+            raise ValueError("CSV and JSON file formats must use their matching IANA media-type IRI")
+        if publication.license is None:
+            raise ValueError("every Tier 1 dataset publication must state a licence")
+        distribution = DistributionProfile(
+            publication.distribution_id,
+            publication.file_format,
+            publication.media_type,
+            config.resolve_access_url(publication.access_url),
+            publication.license,
+            data_service,
+            publication.byte_size,
+            publication.sha256,
+        )
+        datasets.append(DatasetProfile(publication.dataset, offer_id, distribution))
+
+    dataset_id_set = set(dataset_ids)
+    service_ids = [service.id for service in services]
+    if len(service_ids) != len(set(service_ids)):
+        raise ValueError("catalogue service IDs must be unique")
+    if config.service_id in service_ids:
+        raise ValueError("a catalogue service must not reuse the DSP access-service ID")
+    companion_services: list[DcatDataServiceProfile] = []
+    qualifying_count = 0
+    for service in services:
+        if not is_https_url(service.endpoint_url):
+            raise ValueError("catalogue service endpoint_url must be an absolute HTTPS URL")
+        served_ids = dataset_ids if service.serves_dataset_ids is None else service.serves_dataset_ids
+        unknown = sorted(set(served_ids).difference(dataset_id_set))
+        if unknown:
+            raise ValueError(f"catalogue service references unknown dataset IDs: {', '.join(unknown)}")
+        if (
+            MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
+            and DCAT_AP_3_0_1_PROFILE in service.conforms_to
+            and set(served_ids) == dataset_id_set
+        ):
+            qualifying_count += 1
+        companion_services.append(
+            DcatDataServiceProfile(
+                service.id,
+                service.title,
+                service.endpoint_url,
+                service.conforms_to,
+                served_ids,
+                service.endpoint_description,
+            )
+        )
+    if qualifying_count > 1:
+        raise ValueError("a Tier 1 catalogue may advertise at most one qualifying DCAT-AP companion service")
+
+    return CatalogueProfile(
+        config.catalog_id,
+        config.catalog_title,
+        config.catalog_description,
+        config.participant_id,
+        data_service,
+        tuple(datasets),
+        tuple(companion_services),
+    )
+
+
+class CatalogService:
+    """Serve the live Tier 1 DSP catalogue, its datasets, and the DCAT-AP projection.
+
+    Every call reads the publication source afresh and builds a validated
+    snapshot. A DSP connector may read :attr:`profile` and :meth:`dataset_maps`
+    to validate offers and resolve distributions; the catalogue never depends
+    on a connector.
+
+    :param config: Validated catalogue configuration.
+    :param store: Caller-owned entry store containing the DSP publication
+        family. Exactly one of ``store`` and ``publications`` is required.
+    :param publications: Inline dataset and service publication envelopes.
+        Exactly one of ``publications`` and ``store`` is required.
+    """
+
+    def __init__(
+        self,
+        config: Tier1Config,
+        *,
+        store: EntryStore | None = None,
+        publications: Iterable[MCDSPPublicationRecord] | None = None,
+    ) -> None:
+        if not isinstance(config, Tier1Config):
+            raise TypeError("config must be a Tier1Config")
+        if (store is None) == (publications is None):
+            raise ValueError("configure exactly one publication source: store or publications")
+        if store is not None:
+            if not isinstance(store, EntryStore):
+                raise TypeError("store must implement EntryStore")
+            layout = next(
+                (item for item in store.entry_layout if item.family is MCDSPPublicationEntry),
+                None,
+            )
+            if layout is None:
+                raise ValueError("store is not configured with MCDSPPublicationEntry")
+            if layout.records != (MCDSPPublicationRecord,):
+                raise ValueError("MCDSPPublicationEntry must be mapped solely to MCDSPPublicationRecord in this store")
+        if publications is not None:
+            try:
+                inline = tuple(MCDSPPublicationRecord.create(item) for item in publications)
+            except TypeError as error:
+                raise TypeError("publications must be an iterable of MCDSPPublicationRecord values") from error
+        else:
+            inline = None
+        self.config = config
+        self._store = store
+        self._inline_publications = inline
+
+    def _publications(self) -> tuple[MCDSPPublicationRecord, ...]:
+        """Read the current publication source without taking ownership of it."""
+        if self._inline_publications is not None:
+            return self._inline_publications
+        assert self._store is not None
+        searcher = self._store.searcher()
+        publication = searcher.variable(MCDSPPublicationRecord)
+        return tuple(
+            MCDSPPublicationRecord.create(row.publication) for row in searcher.results(publication=publication)
+        )
+
+    @property
+    def profile(self) -> CatalogueProfile:
+        """Return a freshly validated catalogue snapshot."""
+        return build_catalogue(self.config, self._publications())
+
+    def dataset_maps(
+        self,
+    ) -> tuple[CatalogueProfile, dict[str, DatasetProfile], dict[str, DatasetProfile]]:
+        """Return the current catalogue snapshot with dataset and offer lookups.
+
+        :return: The snapshot, its datasets keyed by dataset id, and its
+            datasets keyed by offer id.
+        """
+        profile = self.profile
+        return (
+            profile,
+            {item.dataset.id: item for item in profile.datasets},
+            {item.offer_id: item for item in profile.datasets},
+        )
+
+    def version_document(self) -> dict[str, JsonValue]:
+        """Return the DSP 2025-1 HTTPS version-discovery document.
+
+        :return: Plain DSP protocol-version document.
+        """
+        return version_document(self.config.service_id)
+
+    def select_catalogue_representation(self, accept: str | None) -> CatalogueRepresentation:
+        """Select the catalogue representation for an HTTP ``Accept`` field (Tier 1 section 9.4).
+
+        DCAT-AP is selected only when profile selection is enabled and ``Accept``
+        holds exactly one media range, ``application/ld+json`` with no quality
+        other than 1 and exactly one ``profile`` parameter naming the DCAT-AP
+        3.0.1 profile. Otherwise the DSP ``application/json`` representation is
+        served when acceptable.
+
+        :param accept: Raw HTTP ``Accept`` field, or ``None`` when absent.
+        :return: Selected representation.
+        :raises DspProtocolError: If no available representation is acceptable.
+        """
+        if accept is None or not accept.strip():
+            return CatalogueRepresentation("application/json")
+        split_ranges = split_http_list(accept, ",")
+        raw_ranges = () if split_ranges is None else tuple(item for item in split_ranges if item.strip())
+        ranges = parse_accept(accept)
+        if (
+            self.config.dcat_ap_content_negotiation
+            and len(raw_ranges) == 1
+            and len(ranges) == 1
+            and (ranges[0].major, ranges[0].minor, ranges[0].quality) == ("application", "ld+json", 1.0)
+            and dict(ranges[0].parameters) == {"profile": DCAT_AP_3_0_1_PROFILE}
+        ):
+            return CatalogueRepresentation(DCAT_AP_MEDIA_TYPE, dcat=True)
+        ordinary_quality = best_quality_ignoring_parameterised(ranges, "application", "json")
+        if ordinary_quality is not None and ordinary_quality > 0:
+            return CatalogueRepresentation("application/json")
+        raise DspProtocolError(
+            "catalog",
+            406,
+            "no acceptable Tier 1 representation is available",
+            code="not-acceptable",
+        )
+
+    def catalogue(
+        self,
+        request: dict[str, object],
+        representation: CatalogueRepresentation,
+        *,
+        page: str | None = None,
+        snapshot: str | None = None,
+    ) -> tuple[dict[str, JsonValue], dict[str, str]]:
+        """Return one page of the current catalogue snapshot with its response headers.
+
+        Without ``page`` and ``snapshot`` the first page of the current snapshot
+        is returned. A page reference names a page number and the snapshot
+        fingerprint; it is honoured only while the snapshot is unchanged. Only
+        the top-level ``dataset`` array differs between pages. ``Link`` carries
+        absolute ``next``/``previous`` page references and, for DCAT-AP, the
+        profile; ``ETag`` carries the snapshot fingerprint as a weak validator, shared
+        by the semantically equivalent DSP and DCAT-AP representations.
+
+        :param request: Catalog request message JSON.
+        :param representation: Value returned by :meth:`select_catalogue_representation`.
+        :param page: Opaque page number from a page link, if any.
+        :param snapshot: Opaque snapshot fingerprint from a page link, if any.
+        :return: The page document and its response headers.
+        :raises DspProtocolError: If the request is malformed, carries a non-empty
+            filter, or names an unknown or expired page.
+        """
+        message = message_object(request, "catalog")
+        validate_common_message(message, "CatalogRequestMessage", "catalog")
+        if "filter" in message and message["filter"] != []:
+            raise DspProtocolError(
+                "catalog",
+                400,
+                "Tier 1 does not support catalogue filters",
+                code="unsupported-filter",
+            )
+        # ponytail: every page rebuilds and hashes the complete snapshot (O(N) per page);
+        # cache by fingerprint or page from a store cursor when catalogues grow large.
+        document = serialize_catalogue(self.profile)
+        fingerprint = catalogue_fingerprint(document)
+        datasets = document["dataset"]
+        assert isinstance(datasets, list)
+        size = self.config.page_size
+        if page is None and snapshot is None:
+            number = 0
+        elif (
+            page is None
+            or snapshot != fingerprint
+            or _PAGE_NUMBER.fullmatch(page) is None
+            or int(page) * size >= len(datasets)
+        ):
+            raise DspProtocolError(
+                "catalog",
+                404,
+                "catalogue page reference is unknown or expired",
+                code="not-found",
+            )
+        else:
+            number = int(page)
+        document["dataset"] = datasets[number * size : (number + 1) * size]
+        links = []
+        url = f"{self.config.service_endpoint_url}/catalog/request"
+        if (number + 1) * size < len(datasets):
+            links.append(f'<{url}?page={number + 1}&snapshot={fingerprint}>; rel="next"')
+        if number > 0:
+            links.append(f'<{url}?page={number - 1}&snapshot={fingerprint}>; rel="previous"')
+        headers = {"ETag": f'W/"{fingerprint}"'}
+        if representation.dcat:
+            document["@context"] = dcat_context()
+            links.append(f'<{DCAT_AP_3_0_1_PROFILE}>; rel="profile"')
+        if links:
+            headers["Link"] = ", ".join(links)
+        if self.config.dcat_ap_content_negotiation:
+            headers["Vary"] = "Accept"
+        return document, headers
+
+    def dsp_dataset(self, dataset_id: str) -> dict[str, JsonValue]:
+        """Return one DSP dataset only when its ID exactly matches.
+
+        :param dataset_id: Requested dataset identifier.
+        :return: Plain DSP dataset document.
+        :raises DspProtocolError: If the identifier is absent or unknown.
+        """
+        _profile, datasets_by_id, _datasets_by_offer = self.dataset_maps()
+        if not isinstance(dataset_id, str) or dataset_id not in datasets_by_id:
+            raise DspProtocolError("catalog", 404, "dataset was not found", code="not-found")
+        return serialize_dsp_dataset_document(datasets_by_id[dataset_id])
+
+    def dcat_catalogue(self) -> dict[str, JsonValue]:
+        """Return the complete, unpaginated catalogue under the DCAT-AP context.
+
+        :return: Plain DCAT-AP JSON-LD catalogue document.
+        """
+        document = serialize_catalogue(self.profile)
+        document["@context"] = dcat_context()
+        return document
+
+
+__all__ = ["CatalogService", "CatalogueRepresentation", "build_catalogue", "catalogue_fingerprint"]

@@ -48,7 +48,7 @@
       "type": "object",
       "required": [
         "@id", "@type", "format", "dct:format", "dcat:accessURL",
-        "dcat:downloadURL", "dcat:mediaType", "accessService"
+        "dcat:downloadURL", "dcat:mediaType", "dct:license", "accessService"
       ],
       "properties": {
         "@id": {"$ref": "#/$defs/iri"},
@@ -58,6 +58,10 @@
         "dcat:accessURL": {"$ref": "#/$defs/iriObject"},
         "dcat:downloadURL": {"$ref": "#/$defs/iriObject"},
         "dcat:mediaType": {"$ref": "#/$defs/iriObject"},
+        "dct:license": {
+          "type": "object", "required": ["@id", "@type"],
+          "properties": {"@id": {"$ref": "#/$defs/iri"}, "@type": {"const": "dct:LicenseDocument"}}
+        },
         "accessService": {"$ref": "#/$defs/service"},
         "dcat:byteSize": {
           "type": "object", "required": ["@value", "@type"],
