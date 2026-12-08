@@ -58,7 +58,7 @@ def test_vendored_protocol_inventory_matches_every_packaged_asset() -> None:
     """Pinned upstream bytes and prototype-owned assets match their inventory."""
     upstream = files("mc_server.dsp_schemas")
     provenance = json.loads(upstream.joinpath("provenance.json").read_text(encoding="utf-8"))
-    assert len(provenance["artifacts"]) == 69
+    assert len(provenance["artifacts"]) == 70
     for artifact in provenance["artifacts"]:
         root = files(artifact.get("package", "mc_server.dsp_schemas"))
         content = root.joinpath(artifact["path"]).read_bytes()
@@ -210,18 +210,27 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
         ({"dsp_mount": "/dsp/2025-1"}, "own DSP routes"),
         ({"dsp_mount": "/dsp/2025-1/tier1"}, "own DSP routes"),
         ({"dsp_mount": "/dsp/.well-known"}, "own DSP routes"),
-        ({}, "Tier 1 feature"),
     ],
 )
 def test_split_tier1_catalogue_must_be_mounted_below_with_its_own_identifiers(
     changes: dict[str, str], message: str
 ) -> None:
     composed = create_app("https://provider.example").state.prototype_provider
-    # The unchanged tier1_config case checks that the Tier 2 catalogue cannot offer profiled DCAT-AP.
-    config = replace(composed.config, dcat_ap_content_negotiation=not changes)
     with pytest.raises(ValueError, match=message):
         MCDSPProvider(
-            config,
+            composed.config,
             tier1_config=replace(composed.tier1_catalog.config, **changes),
             publications=composed.catalog._publications(),
         )
+
+
+def test_unsplit_provider_access_service_claims_tier1_but_not_dsp() -> None:
+    """Without a split the provider's catalogue is a Tier 1 catalogue; no DSP claim is made."""
+    composed = create_app("https://provider.example").state.prototype_provider
+    provider = MCDSPProvider(composed.config, publications=composed.catalog._publications())
+    assert provider.tier1_catalog is provider.catalog
+    assert provider.catalog.profile.data_service.conforms_to == (
+        "tag:materialscommons.eu,2026:dsp/prototype-tier-1",
+        "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
+        "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",
+    )

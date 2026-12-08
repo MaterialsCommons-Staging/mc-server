@@ -37,8 +37,16 @@ class MCDSPProvider:
     serves the Tier 1-conforming subset of the same source under a second
     version entry whose path is ``tier1_config.dsp_mount`` below ``config.dsp_mount``.
     The caller mounts the Tier 1 catalogue there, for example with
-    :func:`~mc_server.tier1.api.create_tier1_app`. The profiled DCAT-AP
-    representation is a Tier 1 feature, offered only by the split Tier 1 catalogue.
+    :func:`~mc_server.tier1.api.create_tier1_app`. Either catalogue offers the
+    profiled DCAT-AP representation when its own configuration enables it; in the
+    provider's catalogue a distribution beyond Tier 1 has no download URL. The
+    Tier 0 companion of the Tier 1 catalogue is not listed in the provider's
+    catalogue, since it does not serve every dataset there.
+
+    The provider's access service does not carry the DSP specification IRI: with
+    no consumer identity, an agreement's ``assignee`` names the consumer's process
+    rather than the party, and a transfer is not bound to the agreement's
+    consumer, so DSP is not met in full.
 
     All process state is in memory and is lost on restart. Callback
     transitions are never committed until a peer acknowledges a 2xx response.
@@ -58,9 +66,8 @@ class MCDSPProvider:
     :param uuid_factory: Optional source for provider and agreement identifiers.
     :param utc_clock: Optional UTC clock used for agreement timestamps.
     :raises ValueError: If ``tier1_config`` is not mounted below ``config`` on the
-        same origin, its mount collides with the provider's own routes, it reuses
-        the provider's service or catalogue identifier, or ``config`` enables the
-        profiled DCAT-AP representation.
+        same origin, its mount collides with the provider's own routes, or it reuses
+        the provider's service or catalogue identifier.
     """
 
     def __init__(
@@ -91,8 +98,6 @@ class MCDSPProvider:
                 raise ValueError("tier1_config.dsp_mount must not lie below the provider's own DSP routes")
             if tier1_config.service_id == config.service_id or tier1_config.catalog_id == config.catalog_id:
                 raise ValueError("tier1_config must use its own service_id and catalog_id")
-            if config.dcat_ap_content_negotiation:
-                raise ValueError("the profiled DCAT-AP representation is a Tier 1 feature; enable it on tier1_config")
             if publications is not None:
                 publications = tuple(publications)
         self.config = config

@@ -7,8 +7,8 @@ Each selected ID must discover exactly one test and pass it; missing, disabled,
 aborted, and failed tests all fail validation.
 
 The TCK validates the Tier 2 provider. The selection follows sections 6 and 7
-(version discovery and the catalogue, which Tier 2 serves as the Tier 1
-catalogue endpoint) and sections 11 and 12 (negotiation and transfer, outside
+(version discovery and the catalogue, here the Tier 2 provider's own catalogue at
+`/dsp`, which also holds a dataset beyond Tier 1) and sections 11 and 12 (negotiation and transfer, outside
 Tier 1 and implemented by Tier 2) of
 `mc-dsp-tiers/docs/materials-commons-dsp-tier1.md` on branch
 `docs/tier-model-after-2026-11-06`:

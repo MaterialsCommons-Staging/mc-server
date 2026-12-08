@@ -3,7 +3,7 @@
 The application serves the two data files under ``/files``; the Tier 2 DSP
 provider under ``/dsp``, whose catalogue holds all three example datasets,
 including one obtained only through a partner's DSP connector, and which adds
-contract negotiation and transfer; the separate Tier 1 catalogue of the two
+contract negotiation and transfer (paginated, with DCAT-AP profile selection); the separate Tier 1 catalogue of the two
 Tier 1-conforming datasets under ``/dsp/tier1`` (paginated, with DCAT-AP profile
 selection), listed as a second entry of the ``/dsp`` version discovery; the
 Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the complete Tier 1
@@ -172,6 +172,7 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
                 "Two public files and one dataset held at a partner's DSP connector, catalogued by a"
                 " Tier 2 DSP provider."
             ),
+            dcat_ap_content_negotiation=True,
         ),
         tier1_config=Tier1Config(
             public_base_url=base,

@@ -92,7 +92,10 @@ def build_catalogue(
     connector (``access_service_id``). With ``beyond_tier1`` every dataset is
     admitted, such a dataset's distribution names that connector as its access
     service and has no download URL, and neither the own access service nor the
-    catalogue makes a Tier 1 or Tier 0 conformance claim. A service publication
+    catalogue makes a Tier 1 or Tier 0 conformance claim; a Tier 0 companion
+    service is then listed only if it serves every dataset of the catalogue, as
+    Tier 1 Section 9.2 requires, since otherwise it is the companion of another
+    catalogue. A service publication
     without explicit ``serves_dataset_ids`` serves the datasets whose
     distributions reference the catalogue's own access service.
 
@@ -160,9 +163,11 @@ def build_catalogue(
         if (
             MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
             and DCAT_AP_3_0_1_PROFILE in service.conforms_to
-            and set(served_ids) == dataset_id_set
         ):
-            qualifying_count += 1
+            if set(served_ids) == dataset_id_set:
+                qualifying_count += 1
+            elif beyond_tier1:
+                continue
         companion_services.append(
             DcatDataServiceProfile(
                 service.id,
@@ -359,7 +364,7 @@ class CatalogService:
         raise DspProtocolError(
             "catalog",
             406,
-            "no acceptable Tier 1 representation is available",
+            "no acceptable catalogue representation is available",
             code="not-acceptable",
         )
 
@@ -395,7 +400,7 @@ class CatalogService:
             raise DspProtocolError(
                 "catalog",
                 400,
-                "Tier 1 does not support catalogue filters",
+                "catalogue filters are not supported",
                 code="unsupported-filter",
             )
         # ponytail: every page rebuilds and hashes the complete snapshot (O(N) per page);

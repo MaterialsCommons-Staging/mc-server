@@ -5,7 +5,9 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
+import pytest
 from httk.core import Dataset, DatasetDistribution
+from httk.serve.http.openapi import OpenAPISchemaError
 from pyshacl import validate as validate_shacl
 from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS
@@ -63,6 +65,7 @@ def _usable_dcat_shapes(*filenames: str) -> Graph:
 
 _SHACL = Namespace("http://www.w3.org/ns/shacl#")
 _DCAT = Namespace("http://www.w3.org/ns/dcat#")
+_SCHEMA_PREFIX = "tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue"
 _PROFILES = (
     ("dcat-ap-SHACL.ttl",),
     ("dcat-ap-SHACL.ttl", "dcat-ap-ranges.ttl"),
@@ -250,17 +253,20 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
         profiled = client.post(
             "/dsp/2025-1/catalog/request", json=_catalog_request(), headers={"Accept": DCAT_AP_MEDIA_TYPE}
         )
-    assert tier2.status_code == tier1.status_code == 200
-    assert profiled.status_code == 406, "the profiled DCAT-AP representation is a Tier 1 feature"
+    assert tier2.status_code == tier1.status_code == profiled.status_code == 200
+    assert profiled.headers["content-type"] == DCAT_AP_MEDIA_TYPE
     catalogue = tier2.json()
     mcdsp_contract().validate("https://w3id.org/dspace/2025/1/catalog/catalog-schema.json", catalogue)
     assert [dataset["@id"] for dataset in catalogue["dataset"]] == datasets
     services = {service["@id"]: service for service in catalogue["service"]}
     own, partner = services[f"{base}/services/dsp"], services["https://partner.example/services/dsp"]
-    assert "dct:conformsTo" not in own
+    assert _standards(own) == [
+        "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
+        DCAT_AP_3_0_1_PROFILE,
+    ]
     assert _standards(catalogue) == [DCAT_AP_3_0_1_PROFILE]
     assert own["dcat:servesDataset"] == [{"@id": dataset} for dataset in datasets[:2]]
-    assert services[f"{base}/services/mc-dcat-ap"]["dcat:servesDataset"] == [{"@id": item} for item in datasets[:2]]
+    assert set(services) == {f"{base}/services/dsp", "https://partner.example/services/dsp"}, "no Tier 0 companion"
     assert {"@id": dsp_specification, "@type": "dct:Standard"} in partner["dct:conformsTo"]
     [distribution] = catalogue["dataset"][2]["distribution"]
     assert distribution["dcat:accessURL"] == {"@id": "https://partner.example/dsp/2025-1"}
@@ -268,6 +274,22 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     assert distribution["accessService"] == partner
     for dataset in catalogue["dataset"][:2]:
         assert dataset["distribution"][0]["accessService"] == own
+        assert "dcat:downloadURL" in dataset["distribution"][0]
+
+    # The profiled representation carries the same catalogue, download URLs where they exist included.
+    # It meets the base profile schema; only the Tier 1 schema requires a download URL everywhere.
+    profiled_document = profiled.json()
+    contract = mcdsp_contract()
+    contract.validate(f"{_SCHEMA_PREFIX}-base", profiled_document)
+    with pytest.raises(OpenAPISchemaError):
+        contract.validate(_SCHEMA_PREFIX, profiled_document)
+    del profiled_document["dataset"][2]
+    contract.validate(_SCHEMA_PREFIX, profiled_document)
+    profiled_document = profiled.json()
+    assert profiled_document["@context"] != catalogue["@context"]
+    assert {key: value for key, value in profiled_document.items() if key != "@context"} == {
+        key: value for key, value in catalogue.items() if key != "@context"
+    }
 
     # The Tier 2 catalogue's data, projected under the DCAT-AP context, is valid DCAT-AP.
     document = app.state.prototype_provider.catalog.dcat_catalogue()
@@ -284,6 +306,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     own = services[f"{base}/services/dsp-tier1"]
     assert own["endpointURL"] == f"{base}/dsp/tier1/2025-1"
     assert {"@id": tier1_profile, "@type": "dct:Standard"} in own["dct:conformsTo"]
+    assert dsp_specification not in _standards(own), "the split Tier 1 service answers catalogue requests only"
     assert _standards(split) == [MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE]
     assert {key: value for key, value in tier0.items() if key != "@context"} == {
         key: value for key, value in split.items() if key != "@context"
@@ -322,11 +345,16 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
             "tier1": client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request()).json(),
             "tier2": client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json(),
         }
-    # The late dataset joins the Tier 0 service everywhere; dataset3 (beyond Tier 1) never does.
+    # The late dataset joins the Tier 0 service; the Tier 2 catalogue, which also holds dataset3, does not list it.
     expected = [{"@id": f"{base}/datasets/{item}"} for item in ("dataset1", "dataset2", "late")]
-    for document in documents.values():
-        [companion] = [service for service in document["service"] if service["@id"] == f"{base}/services/mc-dcat-ap"]
+    for name in ("tier0", "tier1"):
+        services = documents[name]["service"]
+        [companion] = [service for service in services if service["@id"] == f"{base}/services/mc-dcat-ap"]
         assert companion["dcat:servesDataset"] == expected
+    tier2_services = {service["@id"] for service in documents["tier2"]["service"]}
+    assert f"{base}/services/mc-dcat-ap" not in tier2_services
+    tier2_own = [service for service in documents["tier2"]["service"] if service["@id"] == f"{base}/services/dsp"]
+    assert tier2_own[0]["dcat:servesDataset"] == expected
     assert f"{base}/datasets/dataset3" in str(documents["tier2"]["dataset"])
 
 

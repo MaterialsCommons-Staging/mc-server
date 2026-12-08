@@ -20,13 +20,19 @@ on `httk-serve` and `httk-store`.
   standalone; a standalone Tier 1 makes no DSP conformance claim and has no
   negotiation or transfer routes.
 - `mc_server.tier2`: the DSP provider: a catalogue plus contract negotiation
-  and the transfer process (`MCDSPProvider`, `create_dsp_app`). By default its
+  and the transfer process (`MCDSPProvider`, `create_dsp_app`). It makes no
+  DSP conformance claim: without consumer identity an agreement's `assignee`
+  names the consumer's process rather than the party, and a transfer is not
+  bound to the agreement's consumer. By default its
   catalogue admits only Tier 1-conforming datasets, so its single DSP version
   entry is also a Tier 1 entry. Given a `tier1_config`, the catalogue is split
   (Tier 1 Section 6): the provider's catalogue also holds datasets beyond Tier 1
   (here, one without a direct download, obtained through another DSP
   connector), and the Tier 1-conforming subset is served as a separate Tier 1
-  catalogue listed under a second version entry with its own path.
+  catalogue listed under a second version entry with its own path. Both
+  catalogues offer DCAT-AP by `Accept` profile; in the provider's catalogue a
+  distribution beyond Tier 1 has no `dcat:downloadURL`, and the Tier 0
+  companion of the Tier 1 catalogue is not listed.
 
 Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
@@ -71,8 +77,8 @@ export PYTHONPATH=src:../httk-core/src:../httk-serve/src:../httk-store/src
 The `DSP TCK validation` GitHub workflow runs `make validate` on pushes to
 `main`, pull requests targeting `main` or `develop`, and manual dispatch.
 It validates the Tier 2 provider with **18 reviewed provider scenarios** from a
-pinned Eclipse image: metadata/catalogue (the Tier 1 catalogue as served by
-Tier 2), direct-agreement negotiation, consumer-driven transfers, and
+pinned Eclipse image: metadata/catalogue (the Tier 2 provider's own catalogue
+at `/dsp`), direct-agreement negotiation, consumer-driven transfers, and
 invalid-state checks. Consumer-role and optional offer-branch tests are
 excluded during discovery, not suppressed after execution.
 

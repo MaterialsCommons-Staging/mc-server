@@ -11,9 +11,11 @@ This site documents the *mc-dsp-server* package. For the full documentation of
 - `mc_server.tier1`: the catalogue endpoint (paginated DSP catalogue, DCAT-AP by
   `Accept` profile, no negotiation or transfer, so no DSP conformance claim).
 - `mc_server.tier2`: the DSP provider, which serves a catalogue and adds
-  contract negotiation and transfer. A catalogue holding a dataset beyond Tier 1
+  contract negotiation and transfer, without yet claiming DSP conformance (no
+  consumer identity binds agreements and transfers). A catalogue holding a dataset beyond Tier 1
   is split: the Tier 1-conforming subset is served as a separate Tier 1
-  catalogue under a second version entry.
+  catalogue under a second version entry. Both catalogues offer DCAT-AP by
+  `Accept` profile.
 
 Dependencies run `tier2` → `tier1` → `tier0`. The composed server mounts one
 Tier 2 provider at `/dsp`, whose catalogue holds three datasets, one of them
