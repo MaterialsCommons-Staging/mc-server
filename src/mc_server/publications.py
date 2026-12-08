@@ -83,7 +83,8 @@ class MCDSPDatasetPublication:
     """Attach the one DSP-specific offer identifier to a neutral dataset.
 
     The dataset owns its distribution metadata.  The minimal DSP profile
-    accepts exactly one downloadable distribution and infers its CSV or JSON
+    accepts exactly one distribution, downloadable unless ``access_service_id``
+    is set, and infers its CSV or JSON
     format/media-type IRIs only when either is absent.  Other representations
     must provide both IRIs in the neutral distribution.  No file is opened,
     measured, or hashed by this envelope.
@@ -92,6 +93,12 @@ class MCDSPDatasetPublication:
     :param offer_id: Optional absolute IRI of the offer; defaults to ``<dataset id>#offer``.
     :param license: IRI of the distribution's licence; required for Tier 1 catalogue
         publication, where it is serialized as the distribution's ``dct:license``.
+    :param access_service_id: Optional absolute IRI of a DSP connector ``DataService``,
+        published as a service record in the same source, through which the
+        distribution is obtained by contract negotiation and transfer. Such a
+        distribution has no direct download: ``access_url`` is serialized only as
+        ``dcat:accessURL`` (typically the connector endpoint), never as
+        ``dcat:downloadURL``, which places the dataset beyond Tier 1.
     """
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(
@@ -102,6 +109,7 @@ class MCDSPDatasetPublication:
     dataset: DatasetRecord
     offer_id: str | None = None
     license: str | None = None
+    access_service_id: str | None = None
 
     def __init__(
         self,
@@ -109,10 +117,12 @@ class MCDSPDatasetPublication:
         offer_id: str | None = None,
         *,
         license: str | None = None,
+        access_service_id: str | None = None,
     ) -> None:
         object.__setattr__(self, "dataset", DatasetRecord.from_obj(dataset))
         object.__setattr__(self, "offer_id", offer_id)
         object.__setattr__(self, "license", license)
+        object.__setattr__(self, "access_service_id", access_service_id)
         self.__post_init__()
 
     def __post_init__(self) -> None:
@@ -140,6 +150,8 @@ class MCDSPDatasetPublication:
         )
         if self.license is not None:
             object.__setattr__(self, "license", _absolute_iri("license", self.license))
+        if self.access_service_id is not None:
+            object.__setattr__(self, "access_service_id", _absolute_iri("access_service_id", self.access_service_id))
 
     @property
     def distribution(self) -> DatasetDistribution:

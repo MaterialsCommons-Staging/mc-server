@@ -915,6 +915,13 @@ class ConnectorService:
                 "offer is not advertised by this catalogue",
                 code="invalid-offer",
             )
+        if profile.distribution.data_service.id != self._catalog.config.service_id:
+            raise DspProtocolError(
+                kind,
+                400,
+                "offer is negotiated at the dataset's own access service, not at this connector",
+                code="invalid-offer",
+            )
         if policy.get("target") != profile.dataset.id:
             raise DspProtocolError(
                 kind,

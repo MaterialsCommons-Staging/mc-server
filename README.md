@@ -19,22 +19,26 @@ on `httk-serve` and `httk-store`.
   selected by an `Accept` profile parameter. `create_tier1_app` serves it
   standalone; a standalone Tier 1 makes no DSP conformance claim and has no
   negotiation or transfer routes.
-- `mc_server.tier2`: the DSP provider: the Tier 1 catalogue plus contract
-  negotiation and the transfer process (`MCDSPProvider`, `create_dsp_app`).
-  Its catalogue admits only Tier 1-conforming datasets, so its single DSP
-  version entry is also a Tier 1 entry. A dataset beyond Tier 1 (a conditional
-  offer, or no direct download) belongs under an additional version entry with
-  its own path, never in this catalogue (Tier 1 Section 6).
+- `mc_server.tier2`: the DSP provider: a catalogue plus contract negotiation
+  and the transfer process (`MCDSPProvider`, `create_dsp_app`). By default its
+  catalogue admits only Tier 1-conforming datasets, so its single DSP version
+  entry is also a Tier 1 entry. Given a `tier1_config`, the catalogue is split
+  (Tier 1 Section 6): the provider's catalogue also holds datasets beyond Tier 1
+  (here, one without a direct download, obtained through another DSP
+  connector), and the Tier 1-conforming subset is served as a separate Tier 1
+  catalogue listed under a second version entry with its own path.
 
 Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
 
 `mc_server.create_app` composes one deployment: the data files under `/files`,
-a Tier 2 provider at the single DSP root `/dsp` (its catalogue is the Tier 1
-catalogue endpoint), the complete catalogue under the DCAT-AP context at
-`/mc-dcat-ap/prototype/` as the Tier 0 companion, and Tier 0 discovery at the
-root pointing at `/dsp/.well-known/dspace-version`. Run it with `mc-dsp-server`
-behind an HTTPS-terminating proxy.
+a Tier 2 provider at `/dsp` whose catalogue holds all three example datasets
+(the third is held at a partner's DSP connector, so it is beyond Tier 1), the
+Tier 1 catalogue of the other two at `/dsp/tier1`, listed as the second entry
+of `/dsp/.well-known/dspace-version`, the complete Tier 1 catalogue under the
+DCAT-AP context at `/mc-dcat-ap/prototype/` as the Tier 0 companion, and Tier 0
+discovery at the root pointing at `/dsp/tier1/.well-known/dspace-version`. Run
+it with `mc-dsp-server` behind an HTTPS-terminating proxy.
 
 ## Development
 

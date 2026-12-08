@@ -8,6 +8,9 @@ from mc_server.publications import _absolute_iri, _publication_url, https_url, n
 DSP_VERSION = "2025-1"
 """Implemented Data Space Protocol version."""
 
+DSP_SPECIFICATION_IRI = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err2/"
+"""DSP specification IRI in the ``dct:conformsTo`` of a DSP connector ``DataService``."""
+
 # Provisional prototype identifiers: RFC 4151 tag URIs, pending the DSP/DCAT-AP
 # working-group decision; see the mc-dsp-tiers specs (materials-commons-dsp-tier1.md).
 MATERIALS_COMMONS_DSP_TIER1_PROFILE = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
@@ -102,6 +105,7 @@ class Tier1Config:
 
 
 __all__ = [
+    "DSP_SPECIFICATION_IRI",
     "DSP_VERSION",
     "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
     "MATERIALS_COMMONS_DSP_TIER1_PROFILE",

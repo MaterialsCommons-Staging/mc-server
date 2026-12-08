@@ -9,6 +9,7 @@ it never depends on :mod:`mc_server.tier2`.
 from .api import adapt_protocol_error, catalogue_operations, create_tier1_app, request_error
 from .catalogue import CatalogService, CatalogueRepresentation
 from .config import (
+    DSP_SPECIFICATION_IRI,
     DSP_VERSION,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
@@ -18,6 +19,7 @@ from .errors import DSP_CONTEXT
 
 __all__ = [
     "DSP_CONTEXT",
+    "DSP_SPECIFICATION_IRI",
     "DSP_VERSION",
     "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
     "MATERIALS_COMMONS_DSP_TIER1_PROFILE",

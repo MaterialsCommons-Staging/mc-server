@@ -83,18 +83,23 @@ def serialize_data_service(service: DataServiceProfile) -> dict[str, JsonValue]:
     :param service: Data-service profile to serialize.
     :return: Fresh DSP data-service object.
     """
-    return {
+    document: dict[str, JsonValue] = {
         "@id": service.id,
         "@type": "DataService",
         "dct:title": service.title,
         "endpointURL": service.endpoint_url,
-        "dct:conformsTo": [{"@id": standard, "@type": "dct:Standard"} for standard in service.conforms_to],
-        "dcat:servesDataset": [{"@id": dataset_id} for dataset_id in service.serves_dataset_ids],
     }
+    if service.conforms_to:
+        document["dct:conformsTo"] = [{"@id": standard, "@type": "dct:Standard"} for standard in service.conforms_to]
+    document["dcat:servesDataset"] = [{"@id": dataset_id} for dataset_id in service.serves_dataset_ids]
+    return document
 
 
 def serialize_distribution(distribution: DistributionProfile) -> dict[str, JsonValue]:
     """Serialize the DSP distribution with its embedded service and access URL.
+
+    A service listed in the catalogue's ``service`` array is embedded with the
+    same serializer, so both copies are identical.
 
     The SPDX checksum algorithm node carries its ``spdx:ChecksumAlgorithm``
     ``@type`` so the graph validates against the pinned DCAT-AP SHACL shapes;
@@ -112,11 +117,17 @@ def serialize_distribution(distribution: DistributionProfile) -> dict[str, JsonV
             "@type": "dct:MediaTypeOrExtent",
         },
         "dcat:accessURL": {"@id": distribution.access_url},
-        "dcat:downloadURL": {"@id": distribution.access_url},
-        "dcat:mediaType": {"@id": distribution.media_type, "@type": "dct:MediaType"},
-        "dct:license": {"@id": distribution.license, "@type": "dct:LicenseDocument"},
-        "accessService": serialize_data_service(distribution.data_service),
     }
+    if distribution.download_url is not None:
+        document["dcat:downloadURL"] = {"@id": distribution.download_url}
+    document["dcat:mediaType"] = {"@id": distribution.media_type, "@type": "dct:MediaType"}
+    document["dct:license"] = {"@id": distribution.license, "@type": "dct:LicenseDocument"}
+    service = distribution.data_service
+    document["accessService"] = (
+        serialize_data_service(service)
+        if isinstance(service, DataServiceProfile)
+        else _serialize_companion_service(service)
+    )
     if distribution.byte_size is not None:
         document["dcat:byteSize"] = {
             "@value": str(distribution.byte_size),
@@ -179,8 +190,12 @@ def serialize_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
         "dct:title": profile.title,
         "dct:description": profile.description,
         "dct:conformsTo": [
-            {"@id": MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, "@type": "dct:Standard"},
-            {"@id": DCAT_AP_3_0_1_PROFILE, "@type": "dct:Standard"},
+            {"@id": standard, "@type": "dct:Standard"}
+            for standard in (
+                (DCAT_AP_3_0_1_PROFILE,)
+                if profile.beyond_tier1
+                else (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE)
+            )
         ],
         "dct:publisher": {
             "@id": first.publisher_id,

@@ -5,19 +5,24 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
+from httk.core import Dataset, DatasetDistribution
 from pyshacl import validate as validate_shacl
 from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS
 from starlette.testclient import TestClient
 
 from mc_server import create_app
+from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier0 import (
+    DCAT_AP_3_0_1_PROFILE,
     DCAT_AP_MEDIA_TYPE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     create_dcat_ap_get_app,
     create_discovery_app,
 )
-from mc_server.tier1 import DSP_CONTEXT, create_tier1_app
+from mc_server.tier1 import DSP_CONTEXT, CatalogService, create_tier1_app
 from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier2.validation import mcdsp_contract
 
 SCHEMAS = Path(__file__).parents[1] / "src" / "mc_server" / "dsp_schemas"
 
@@ -107,13 +112,13 @@ def _violations(data: Graph, profile: tuple[str, ...]) -> list[tuple[str, object
 def test_dcat_get_graph_passes_all_pinned_dcat_ap_profiles() -> None:
     """The profiled GET representation is known-valid before release."""
     app = create_app("https://provider.example")
-    document = app.state.prototype_provider.catalog.dcat_catalogue()
+    document = app.state.prototype_provider.tier1_catalog.dcat_catalogue()
     # Guard against a vacuous pass: a broken context would drop triples yet report no violations.
     graph = Graph().parse(data=json.dumps(document), format="json-ld")
     counts = {name: len(set(graph.subjects(RDF.type, _DCAT[name]))) for name in ("Catalog", "Dataset", "Distribution")}
     assert counts == {"Catalog": 1, "Dataset": 2, "Distribution": 2}
     assert set(graph.subjects(RDF.type, _DCAT.DataService)) == {
-        URIRef("https://provider.example/services/dsp"),
+        URIRef("https://provider.example/services/dsp-tier1"),
         URIRef("https://provider.example/services/mc-dcat-ap"),
     }
     for distribution in graph.subjects(RDF.type, _DCAT.Distribution):
@@ -130,10 +135,10 @@ def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls(
     """Tier 1 section 7.6: the paged DSP snapshot differs from DCAT-AP only in endpointURL literals."""
     app = create_app("https://provider.example")
     composed = app.state.prototype_provider
-    provider = MCDSPProvider(replace(composed.config, page_size=1), store=app.state.prototype_store)
-    root = provider.config.connector_root_url
+    catalogue = CatalogService(replace(composed.tier1_catalog.config, page_size=1), store=app.state.prototype_store)
+    root = catalogue.config.connector_root_url
     pages = []
-    with TestClient(create_dsp_app(provider)) as client:
+    with TestClient(create_tier1_app(catalogue)) as client:
         path: str | None = "/2025-1/catalog/request"
         while path is not None:
             response = client.post(path, json=_catalog_request())
@@ -166,10 +171,10 @@ def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls(
 
 def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
     with TestClient(create_app("https://provider.example")) as client:
-        version = client.get("/dsp/.well-known/dspace-version")
-        dsp = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
+        version = client.get("/dsp/tier1/.well-known/dspace-version")
+        dsp = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request())
         alternate = client.post(
-            "/dsp/2025-1/catalog/request",
+            "/dsp/tier1/2025-1/catalog/request",
             json=_catalog_request(),
             headers={"Accept": DCAT_AP_MEDIA_TYPE},
         )
@@ -185,7 +190,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         companion = next(service for service in dcat.json()["service"] if service["@id"] == entry["serviceId"])
         assert entry["endpoint"] == companion["endpointURL"] == "https://provider.example/mc-dcat-ap/prototype/"
         assert entry["catalogueId"] == dcat.json()["@id"]
-        assert entry["dspVersionDiscovery"] == "https://provider.example/dsp/.well-known/dspace-version"
+        assert entry["dspVersionDiscovery"] == "https://provider.example/dsp/tier1/.well-known/dspace-version"
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
         invalid_transfer = client.post(
@@ -208,6 +213,143 @@ def test_console_factory_constructs_without_starting_server() -> None:
     assert configured.config.dsp_mount == "/dsp"
     defaulted = MCDSPProvider(
         configured.config,
+        tier1_config=configured.tier1_catalog.config,
         publications=configured.catalog._publications(),
     )
     assert defaulted.catalog.dcat_catalogue() == configured.catalog.dcat_catalogue()
+    assert defaulted.tier1_catalog.dcat_catalogue() == configured.tier1_catalog.dcat_catalogue()
+
+
+def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
+    """Tier 1 section 6: a dataset beyond Tier 1 moves the Tier 1 catalogue to a separate entry."""
+    base = "https://provider.example"
+    tier1_profile = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
+    dsp_specification = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err2/"
+    datasets = [f"{base}/datasets/dataset{index}" for index in (1, 2, 3)]
+    app = create_app(base)
+    with TestClient(app) as client:
+        assert client.get("/dsp/.well-known/dspace-version").json() == {
+            "protocolVersions": [
+                {"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": f"{base}/services/dsp"},
+                {
+                    "version": "2025-1",
+                    "path": "/tier1/2025-1",
+                    "binding": "HTTPS",
+                    "serviceId": f"{base}/services/dsp-tier1",
+                },
+            ]
+        }
+        assert client.get("/dsp/tier1/.well-known/dspace-version").json() == {
+            "protocolVersions": [
+                {"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": f"{base}/services/dsp-tier1"}
+            ]
+        }
+        tier2 = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
+        tier1 = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request())
+        tier0 = client.get("/mc-dcat-ap/prototype/").json()
+        profiled = client.post(
+            "/dsp/2025-1/catalog/request", json=_catalog_request(), headers={"Accept": DCAT_AP_MEDIA_TYPE}
+        )
+    assert tier2.status_code == tier1.status_code == 200
+    assert profiled.status_code == 406, "the profiled DCAT-AP representation is a Tier 1 feature"
+    catalogue = tier2.json()
+    mcdsp_contract().validate("https://w3id.org/dspace/2025/1/catalog/catalog-schema.json", catalogue)
+    assert [dataset["@id"] for dataset in catalogue["dataset"]] == datasets
+    services = {service["@id"]: service for service in catalogue["service"]}
+    own, partner = services[f"{base}/services/dsp"], services["https://partner.example/services/dsp"]
+    assert "dct:conformsTo" not in own
+    assert _standards(catalogue) == [DCAT_AP_3_0_1_PROFILE]
+    assert own["dcat:servesDataset"] == [{"@id": dataset} for dataset in datasets[:2]]
+    assert services[f"{base}/services/mc-dcat-ap"]["dcat:servesDataset"] == [{"@id": item} for item in datasets[:2]]
+    assert {"@id": dsp_specification, "@type": "dct:Standard"} in partner["dct:conformsTo"]
+    [distribution] = catalogue["dataset"][2]["distribution"]
+    assert distribution["dcat:accessURL"] == {"@id": "https://partner.example/dsp/2025-1"}
+    assert "dcat:downloadURL" not in distribution
+    assert distribution["accessService"] == partner
+    for dataset in catalogue["dataset"][:2]:
+        assert dataset["distribution"][0]["accessService"] == own
+
+    # The Tier 2 catalogue's data, projected under the DCAT-AP context, is valid DCAT-AP.
+    document = app.state.prototype_provider.catalog.dcat_catalogue()
+    graph = Graph().parse(data=json.dumps(document), format="json-ld")
+    counts = {name: len(set(graph.subjects(RDF.type, _DCAT[name]))) for name in ("Catalog", "Dataset", "Distribution")}
+    assert counts == {"Catalog": 1, "Dataset": 3, "Distribution": 3}
+    for profile in _PROFILES:
+        assert _violations(Graph().parse(data=json.dumps(document), format="json-ld"), profile) == []
+
+    split = tier1.json()
+    assert [dataset["@id"] for dataset in split["dataset"]] == datasets[:2]
+    services = {service["@id"]: service for service in split["service"]}
+    assert set(services) == {f"{base}/services/dsp-tier1", f"{base}/services/mc-dcat-ap"}
+    own = services[f"{base}/services/dsp-tier1"]
+    assert own["endpointURL"] == f"{base}/dsp/tier1/2025-1"
+    assert {"@id": tier1_profile, "@type": "dct:Standard"} in own["dct:conformsTo"]
+    assert _standards(split) == [MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE]
+    assert {key: value for key, value in tier0.items() if key != "@context"} == {
+        key: value for key, value in split.items() if key != "@context"
+    }
+
+
+def _standards(catalogue: dict[str, object]) -> list[object]:
+    conforms_to = catalogue["dct:conformsTo"]
+    assert isinstance(conforms_to, list)
+    return [standard["@id"] for standard in conforms_to]
+
+
+def test_tier0_service_without_explicit_datasets_follows_the_own_access_service() -> None:
+    """A service without ``serves_dataset_ids`` serves the datasets of the catalogue's own access service."""
+    base = "https://provider.example"
+    late = f"{base}/datasets/late"
+    app = create_app(base)
+    app.state.prototype_store.save(
+        MCDSPPublicationRecord(
+            dataset=MCDSPDatasetPublication(
+                Dataset(
+                    late,
+                    "Late dataset",
+                    "Inserted after provider construction.",
+                    f"{base}/participants/example",
+                    "Materials Commons prototype publisher",
+                    (DatasetDistribution(access_url=f"{base}/files/late.json"),),
+                ),
+                license="http://creativecommons.org/licenses/by/4.0/",
+            )
+        )
+    )
+    with TestClient(app) as client:
+        documents = {
+            "tier0": client.get("/mc-dcat-ap/prototype/").json(),
+            "tier1": client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request()).json(),
+            "tier2": client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json(),
+        }
+    # The late dataset joins the Tier 0 service everywhere; dataset3 (beyond Tier 1) never does.
+    expected = [{"@id": f"{base}/datasets/{item}"} for item in ("dataset1", "dataset2", "late")]
+    for document in documents.values():
+        [companion] = [service for service in document["service"] if service["@id"] == f"{base}/services/mc-dcat-ap"]
+        assert companion["dcat:servesDataset"] == expected
+    assert f"{base}/datasets/dataset3" in str(documents["tier2"]["dataset"])
+
+
+def test_offer_of_a_dataset_held_at_another_connector_is_refused() -> None:
+    dataset = "https://provider.example/datasets/dataset3"
+    with TestClient(create_app("https://provider.example")) as client:
+        response = client.post(
+            "/dsp/2025-1/negotiations/request",
+            json={
+                "@context": [DSP_CONTEXT],
+                "@type": "ContractRequestMessage",
+                "consumerPid": "consumer",
+                "callbackAddress": "https://consumer.example/callback",
+                "offer": {
+                    "@id": f"{dataset}#offer",
+                    "@type": "Offer",
+                    "target": dataset,
+                    "permission": [{"action": "use"}],
+                },
+            },
+        )
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid-offer"
+    assert response.json()["reason"] == [
+        "offer is negotiated at the dataset's own access service, not at this connector"
+    ]

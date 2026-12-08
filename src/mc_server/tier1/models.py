@@ -7,7 +7,7 @@ from httk.core import Dataset
 
 @dataclass(frozen=True, slots=True)
 class DataServiceProfile:
-    """Describe the DSP access service embedded in every distribution.
+    """Describe the catalogue's own DSP access service, embedded in the distributions that reference it.
 
     :param id: Stable data-service identifier.
     :param title: Human-readable service title.
@@ -52,9 +52,12 @@ class DistributionProfile:
     :param media_type: IANA media-type IRI.
     :param access_url: Absolute HTTPS URL from which the data are pulled.
     :param license: IRI of the published licence of the distribution.
-    :param data_service: DSP access service embedded in the distribution.
+    :param data_service: DSP access service embedded in the distribution: the
+        catalogue's own service, or another DSP connector listed in the catalogue.
     :param byte_size: Optional size of the file in bytes.
     :param sha256: Optional lowercase hexadecimal SHA-256 checksum.
+    :param download_url: Direct download URL, absent when the data are obtained
+        only through another DSP connector.
     """
 
     id: str
@@ -62,9 +65,10 @@ class DistributionProfile:
     media_type: str
     access_url: str
     license: str
-    data_service: DataServiceProfile
+    data_service: DataServiceProfile | DcatDataServiceProfile
     byte_size: int | None = None
     sha256: str | None = None
+    download_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,9 +94,11 @@ class CatalogueProfile:
     :param title: Human-readable catalogue title.
     :param description: Human-readable catalogue description.
     :param participant_id: Provider participant identifier.
-    :param data_service: DSP access service shared by every distribution.
+    :param data_service: The catalogue's own DSP access service.
     :param datasets: Dataset profiles in stable declaration order.
     :param dcat_data_services: Companion public APIs listed in the catalogue.
+    :param beyond_tier1: Whether the catalogue admits datasets beyond Tier 1, so
+        it makes no Tier 0 or Tier 1 conformance claim.
     """
 
     id: str
@@ -102,6 +108,7 @@ class CatalogueProfile:
     data_service: DataServiceProfile
     datasets: tuple[DatasetProfile, ...]
     dcat_data_services: tuple[DcatDataServiceProfile, ...]
+    beyond_tier1: bool = False
 
 
 __all__ = [

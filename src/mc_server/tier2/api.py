@@ -23,11 +23,12 @@ def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
     """Bind every contract operation: the Tier 1 catalogue plus the connector.
 
     :param provider: Provider whose ``catalog`` and ``connector`` service methods
-        implement the operations.
+        implement the operations; the provider itself owns version discovery.
     :return: Operation bindings keyed by contract operation id.
     """
     connector = provider.connector
     return catalogue_operations(provider.catalog) | {
+        "version_discovery": operation(provider.version_document),
         "negotiation_state": operation(connector.get_negotiation),
         "negotiation_request": operation(
             connector.request_negotiation,

@@ -24,8 +24,8 @@ from mc_server.tier1 import (
     Tier1Config,
     create_tier1_app,
 )
-from mc_server.tier1.catalogue import catalogue_fingerprint
-from mc_server.tier1.serializers import serialize_catalogue
+from mc_server.tier1.catalogue import build_catalogue, catalogue_fingerprint
+from mc_server.tier1.serializers import serialize_catalogue, serialize_data_service
 from mc_server.tier1.validation import tier1_contract
 from mc_server.tier2 import MCDSPProvider, create_dsp_app
 
@@ -125,10 +125,13 @@ def test_tier1_package_never_imports_tier2() -> None:
 @pytest.mark.parametrize("deployment", ["tier1", "tier1-negotiating", "tier2"])
 def test_service_and_catalogue_conformance(deployment: str) -> None:
     """Section 7.2/8.6/9.3 conformance sets; the DSP specification IRI is never claimed."""
+    service = SERVICE
     if deployment == "tier2":
+        # The Tier 1 catalogue served beside the Tier 2 provider's split catalogue.
         with TestClient(create_app(BASE)) as client:
-            catalogue = client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json()
+            catalogue = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request()).json()
         negotiating = True
+        service = f"{BASE}/services/dsp-tier1"
     else:
         negotiating = deployment == "tier1-negotiating"
         with TestClient(create_tier1_app(_catalogue(dcat_ap_content_negotiation=negotiating))) as client:
@@ -136,7 +139,7 @@ def test_service_and_catalogue_conformance(deployment: str) -> None:
     expected = [MATERIALS_COMMONS_DSP_TIER1_PROFILE]
     if negotiating:
         expected += [MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE]
-    access_service = next(service for service in catalogue["service"] if service["@id"] == SERVICE)
+    access_service = next(item for item in catalogue["service"] if item["@id"] == service)
     assert _standards(access_service["dct:conformsTo"]) == expected
     assert DSP_SPECIFICATION not in str(catalogue)
     assert "DataspaceProtocol/2025-1-err1" not in str(catalogue)
@@ -219,10 +222,14 @@ def test_only_an_absent_or_empty_filter_is_accepted(members: dict[str, object], 
 
 
 def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
-    """Section 7.5/9.5 over the two demo datasets with one dataset per page."""
+    """Section 7.5/9.5: an unsplit provider over the demo store pages its Tier 1 subset, one dataset per page.
+
+    The beyond-Tier 1 demo dataset is not published by the unsplit provider; the
+    composed ``/dsp`` catalogue at the end lists every stored dataset on one page.
+    """
     app = create_app(BASE)
     composed, store = app.state.prototype_provider, app.state.prototype_store
-    provider = MCDSPProvider(replace(composed.config, page_size=1), store=store)
+    provider = MCDSPProvider(replace(composed.config, page_size=1, dcat_ap_content_negotiation=True), store=store)
     root = provider.config.connector_root_url
     fingerprint = catalogue_fingerprint(serialize_catalogue(provider.catalog.profile))
 
@@ -294,14 +301,18 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
             collected.extend(dataset["@id"] for dataset in response.json()["dataset"])
             path = links(response).get("next")
             path = None if path is None else path.removeprefix(root)
-        stored = {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None}
+        stored = {
+            item.dataset.dataset.id
+            for item in provider.catalog._publications()
+            if item.dataset is not None and item.dataset.access_service_id is None
+        }
         assert len(collected) == len(set(collected)) == len(stored) == 3
         assert set(collected) == stored
 
     with TestClient(app) as client:
         single = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
     assert single.status_code == 200
-    assert len(single.json()["dataset"]) == 3
+    assert len(single.json()["dataset"]) == 4
     assert "link" not in single.headers
     assert single.headers["etag"] == f'W/"{catalogue_fingerprint(single.json())}"'
 
@@ -359,8 +370,60 @@ def test_root_relative_distribution_urls_resolve_at_the_protocol_boundary() -> N
     assert {publication.access_url for publication in publications} == {
         "/files/dataset1.csv",
         "/files/dataset2.json",
+        "https://partner.example/dsp/2025-1",
     }
     assert {dataset.distribution.access_url for dataset in provider.catalog.profile.datasets} == {
         "https://provider.example/files/dataset1.csv",
         "https://provider.example/files/dataset2.json",
+        "https://partner.example/dsp/2025-1",
     }
+
+
+def _held(service_id: str = "https://partner.example/services/dsp") -> MCDSPPublicationRecord:
+    publication = _publication("held")
+    return MCDSPPublicationRecord(dataset=replace(publication, access_service_id=service_id))
+
+
+def _connector(
+    conforms_to: tuple[str, ...] = (DSP_SPECIFICATION,), served: tuple[str, ...] | None = None
+) -> MCDSPPublicationRecord:
+    return MCDSPPublicationRecord(
+        service=Service(
+            "https://partner.example/services/dsp",
+            "Partner connector",
+            "https://partner.example/dsp/2025-1",
+            conforms_to,
+            serves_dataset_ids=(f"{BASE}/datasets/held",) if served is None else served,
+        )
+    )
+
+
+def test_tier1_catalogue_skips_datasets_held_at_another_connector() -> None:
+    source = (MCDSPPublicationRecord(dataset=_publication("one")), _held(), _connector())
+    profile = build_catalogue(_catalogue().config, source)
+    assert [item.dataset.id for item in profile.datasets] == [DATASET]
+    assert profile.dcat_data_services == ()
+    assert profile.data_service.conforms_to == (MATERIALS_COMMONS_DSP_TIER1_PROFILE,)
+    with pytest.raises(ValueError, match="no dataset publications"):
+        build_catalogue(_catalogue().config, source[1:])
+    beyond = build_catalogue(_catalogue().config, source, beyond_tier1=True)
+    assert beyond.data_service.conforms_to == ()
+    assert beyond.data_service.serves_dataset_ids == (DATASET,)
+    assert "dct:conformsTo" not in serialize_data_service(beyond.data_service)
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ((_held(),), "must name a catalogue service"),
+        ((_held("https://partner.example/services/other"), _connector()), "must name a catalogue service"),
+        ((_held(), _connector(conforms_to=(DCAT_AP_3_0_1_PROFILE,))), "DSP specification"),
+        ((_held(), _connector(served=(DATASET,))), "explicitly serve"),
+    ],
+)
+def test_beyond_tier1_access_service_must_be_a_listed_dsp_connector_serving_the_dataset(
+    source: tuple[MCDSPPublicationRecord, ...], message: str
+) -> None:
+    publications = (MCDSPPublicationRecord(dataset=_publication("one")), *source)
+    with pytest.raises(ValueError, match=message):
+        build_catalogue(_catalogue().config, publications, beyond_tier1=True)

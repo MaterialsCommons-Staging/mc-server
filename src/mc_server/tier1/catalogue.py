@@ -30,6 +30,7 @@ from mc_server.tier0 import (
 )
 
 from .config import (
+    DSP_SPECIFICATION_IRI,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
     Tier1Config,
@@ -78,20 +79,41 @@ def catalogue_fingerprint(document: dict[str, JsonValue]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()[:32]
 
 
-def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRecord, ...]) -> CatalogueProfile:
-    """Build and validate one Tier 1 catalogue snapshot.
+def build_catalogue(
+    config: Tier1Config,
+    publications: tuple[MCDSPPublicationRecord, ...],
+    *,
+    beyond_tier1: bool = False,
+) -> CatalogueProfile:
+    """Build and validate one catalogue snapshot.
+
+    By default the snapshot is the Tier 1 catalogue: the Tier 1-conforming
+    subset of the source, skipping datasets obtained through another DSP
+    connector (``access_service_id``). With ``beyond_tier1`` every dataset is
+    admitted, such a dataset's distribution names that connector as its access
+    service and has no download URL, and neither the own access service nor the
+    catalogue makes a Tier 1 or Tier 0 conformance claim. A service publication
+    without explicit ``serves_dataset_ids`` serves the datasets whose
+    distributions reference the catalogue's own access service.
 
     :param config: Catalogue configuration.
     :param publications: Current dataset and service publications.
+    :param beyond_tier1: Whether datasets beyond Tier 1 are admitted.
     :return: Validated immutable catalogue snapshot.
-    :raises ValueError: If the publications violate a Tier 1 catalogue requirement,
-        including a dataset publication without a licence.
+    :raises ValueError: If the publications violate a catalogue requirement,
+        including a dataset publication without a licence or with an access
+        service that is not a listed DSP connector explicitly serving it.
     :raises TypeError: If a dataset publication has no resolved offer identifier.
     """
-    declarations = tuple(item.dataset for item in publications if item.dataset is not None)
+    all_declarations = tuple(item.dataset for item in publications if item.dataset is not None)
     services = tuple(item.service for item in publications if item.service is not None)
+    declarations = (
+        all_declarations
+        if beyond_tier1
+        else tuple(publication for publication in all_declarations if publication.access_service_id is None)
+    )
     if not declarations:
-        raise ValueError("the Tier 1 publication source contains no dataset publications")
+        raise ValueError("the catalogue publication source contains no dataset publications")
     first_publisher = (
         declarations[0].dataset.publisher_id,
         declarations[0].dataset.publisher_name,
@@ -100,7 +122,7 @@ def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRec
         (publication.dataset.publisher_id, publication.dataset.publisher_name) != first_publisher
         for publication in declarations[1:]
     ):
-        raise ValueError("all Tier 1 datasets must identify the same publisher")
+        raise ValueError("all catalogue datasets must identify the same publisher")
     for attribute in ("id", "offer_id", "distribution_id"):
         values = [
             publication.dataset.id if attribute == "id" else getattr(publication, attribute)
@@ -108,44 +130,14 @@ def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRec
         ]
         if len(values) != len(set(values)):
             label = "dataset IDs" if attribute == "id" else attribute.replace("_", " ") + "s"
-            raise ValueError(f"{label} must be unique within the Tier 1 catalogue")
+            raise ValueError(f"{label} must be unique within the catalogue")
 
     dataset_ids = tuple(publication.dataset.id for publication in declarations)
-    service_conformance = [MATERIALS_COMMONS_DSP_TIER1_PROFILE]
-    if config.dcat_ap_content_negotiation:
-        service_conformance.extend((MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE))
-    data_service = DataServiceProfile(
-        config.service_id,
-        config.service_title,
-        config.service_endpoint_url,
-        tuple(service_conformance),
-        dataset_ids,
-    )
-    datasets: list[DatasetProfile] = []
-    for publication in declarations:
-        offer_id = publication.offer_id
-        if offer_id is None:
-            raise TypeError("dataset publication offer_id must be resolved before serialization")
-        expected_media_type = _SUPPORTED_MEDIA_TYPES.get(publication.file_format)
-        if expected_media_type is None:
-            raise ValueError("this Tier 1 prototype supports only the pinned CSV and JSON file types")
-        if publication.media_type != expected_media_type:
-            raise ValueError("CSV and JSON file formats must use their matching IANA media-type IRI")
-        if publication.license is None:
-            raise ValueError("every Tier 1 dataset publication must state a licence")
-        distribution = DistributionProfile(
-            publication.distribution_id,
-            publication.file_format,
-            publication.media_type,
-            config.resolve_access_url(publication.access_url),
-            publication.license,
-            data_service,
-            publication.byte_size,
-            publication.sha256,
-        )
-        datasets.append(DatasetProfile(publication.dataset, offer_id, distribution))
-
     dataset_id_set = set(dataset_ids)
+    own_dataset_ids = tuple(
+        publication.dataset.id for publication in declarations if publication.access_service_id is None
+    )
+    source_dataset_ids = {publication.dataset.id for publication in all_declarations}
     service_ids = [service.id for service in services]
     if len(service_ids) != len(set(service_ids)):
         raise ValueError("catalogue service IDs must be unique")
@@ -156,10 +148,15 @@ def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRec
     for service in services:
         if not is_https_url(service.endpoint_url):
             raise ValueError("catalogue service endpoint_url must be an absolute HTTPS URL")
-        served_ids = dataset_ids if service.serves_dataset_ids is None else service.serves_dataset_ids
-        unknown = sorted(set(served_ids).difference(dataset_id_set))
-        if unknown:
-            raise ValueError(f"catalogue service references unknown dataset IDs: {', '.join(unknown)}")
+        if service.serves_dataset_ids is None:
+            served_ids = own_dataset_ids
+        else:
+            unknown = sorted(set(service.serves_dataset_ids).difference(source_dataset_ids))
+            if unknown:
+                raise ValueError(f"catalogue service references unknown dataset IDs: {', '.join(unknown)}")
+            served_ids = tuple(item for item in service.serves_dataset_ids if item in dataset_id_set)
+            if not served_ids:
+                continue
         if (
             MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
             and DCAT_AP_3_0_1_PROFILE in service.conforms_to
@@ -177,7 +174,56 @@ def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRec
             )
         )
     if qualifying_count > 1:
-        raise ValueError("a Tier 1 catalogue may advertise at most one qualifying DCAT-AP companion service")
+        raise ValueError("a catalogue may advertise at most one qualifying DCAT-AP companion service")
+
+    service_conformance = [] if beyond_tier1 else [MATERIALS_COMMONS_DSP_TIER1_PROFILE]
+    if config.dcat_ap_content_negotiation:
+        service_conformance.extend((MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE))
+    data_service = DataServiceProfile(
+        config.service_id,
+        config.service_title,
+        config.service_endpoint_url,
+        tuple(service_conformance),
+        own_dataset_ids,
+    )
+    listed_services = {service.id: service for service in companion_services}
+    datasets: list[DatasetProfile] = []
+    for publication in declarations:
+        offer_id = publication.offer_id
+        if offer_id is None:
+            raise TypeError("dataset publication offer_id must be resolved before serialization")
+        expected_media_type = _SUPPORTED_MEDIA_TYPES.get(publication.file_format)
+        if expected_media_type is None:
+            raise ValueError("this prototype supports only the pinned CSV and JSON file types")
+        if publication.media_type != expected_media_type:
+            raise ValueError("CSV and JSON file formats must use their matching IANA media-type IRI")
+        if publication.license is None:
+            raise ValueError("every catalogue dataset publication must state a licence")
+        access_url = config.resolve_access_url(publication.access_url)
+        access_service: DataServiceProfile | DcatDataServiceProfile = data_service
+        download_url: str | None = access_url
+        if publication.access_service_id is not None:
+            connector = next((item for item in services if item.id == publication.access_service_id), None)
+            if connector is None:
+                raise ValueError("a dataset access_service_id must name a catalogue service publication")
+            if DSP_SPECIFICATION_IRI not in connector.conforms_to:
+                raise ValueError("a dataset access service must conform to the DSP specification")
+            if connector.serves_dataset_ids is None or publication.dataset.id not in connector.serves_dataset_ids:
+                raise ValueError("a dataset access service must explicitly serve that dataset")
+            access_service = listed_services[connector.id]
+            download_url = None
+        distribution = DistributionProfile(
+            publication.distribution_id,
+            publication.file_format,
+            publication.media_type,
+            access_url,
+            publication.license,
+            access_service,
+            publication.byte_size,
+            publication.sha256,
+            download_url,
+        )
+        datasets.append(DatasetProfile(publication.dataset, offer_id, distribution))
 
     return CatalogueProfile(
         config.catalog_id,
@@ -187,11 +233,12 @@ def build_catalogue(config: Tier1Config, publications: tuple[MCDSPPublicationRec
         data_service,
         tuple(datasets),
         tuple(companion_services),
+        beyond_tier1,
     )
 
 
 class CatalogService:
-    """Serve the live Tier 1 DSP catalogue, its datasets, and the DCAT-AP projection.
+    """Serve a live DSP catalogue (by default the Tier 1 catalogue), its datasets, and the DCAT-AP projection.
 
     Every call reads the publication source afresh and builds a validated
     snapshot. A DSP connector may read :attr:`profile` and :meth:`dataset_maps`
@@ -203,6 +250,8 @@ class CatalogService:
         family. Exactly one of ``store`` and ``publications`` is required.
     :param publications: Inline dataset and service publication envelopes.
         Exactly one of ``publications`` and ``store`` is required.
+    :param beyond_tier1: Whether the catalogue also admits datasets beyond Tier 1
+        (see :func:`~mc_server.tier1.catalogue.build_catalogue`); such a catalogue is not a Tier 1 catalogue.
     """
 
     def __init__(
@@ -211,6 +260,7 @@ class CatalogService:
         *,
         store: EntryStore | None = None,
         publications: Iterable[MCDSPPublicationRecord] | None = None,
+        beyond_tier1: bool = False,
     ) -> None:
         if not isinstance(config, Tier1Config):
             raise TypeError("config must be a Tier1Config")
@@ -235,6 +285,7 @@ class CatalogService:
         else:
             inline = None
         self.config = config
+        self.beyond_tier1 = beyond_tier1
         self._store = store
         self._inline_publications = inline
 
@@ -252,7 +303,7 @@ class CatalogService:
     @property
     def profile(self) -> CatalogueProfile:
         """Return a freshly validated catalogue snapshot."""
-        return build_catalogue(self.config, self._publications())
+        return build_catalogue(self.config, self._publications(), beyond_tier1=self.beyond_tier1)
 
     def dataset_maps(
         self,
