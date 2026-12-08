@@ -21,6 +21,10 @@ on `httk-serve` and `httk-store`.
   negotiation or transfer routes.
 - `mc_server.tier2`: the DSP provider: the Tier 1 catalogue plus contract
   negotiation and the transfer process (`MCDSPProvider`, `create_dsp_app`).
+  Its catalogue admits only Tier 1-conforming datasets, so its single DSP
+  version entry is also a Tier 1 entry. A dataset beyond Tier 1 (a conditional
+  offer, or no direct download) belongs under an additional version entry with
+  its own path, never in this catalogue (Tier 1 Section 6).
 
 Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.

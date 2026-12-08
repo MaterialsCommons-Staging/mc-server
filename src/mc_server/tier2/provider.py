@@ -27,6 +27,10 @@ class MCDSPProvider:
     transfer-process control plane and reads the catalogue snapshot as its
     one-way dependency.
 
+    The catalogue admits only Tier 1-conforming datasets, so the provider's
+    single DSP version entry is also a Tier 1 entry. Datasets beyond Tier 1
+    belong in a separate catalogue under an additional version entry.
+
     All process state is in memory and is lost on restart. Callback
     transitions are never committed until a peer acknowledges a 2xx response.
 
