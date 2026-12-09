@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from httk.serve.jsondata import FrozenJsonValue
 
@@ -48,8 +49,11 @@ class NegotiationRecord:
     :param consumer_pid: Consumer process identifier.
     :param consumer: Authenticated identifier of the party that requested the negotiation.
     :param callback_address: Consumer callback base URL.
-    :param state: Last state acknowledged by both protocol processing and callback delivery.
+    :param state: Last state acknowledged by both protocol processing and callback
+        delivery, or ``TERMINATED`` after an unacknowledged expiry termination.
     :param policy: Immutable message offer accepted for the negotiation.
+    :param consumer_expires_at: Aware time from which ``consumer`` can no longer
+        authenticate, or ``None`` if it never expires.
     :param agreement: Created agreement after an agreement callback is acknowledged.
     :param pending_transition: Reserved transition token, if a callback is currently in flight.
     :param delivery: Local delivery health for the latest callback.
@@ -61,6 +65,7 @@ class NegotiationRecord:
     callback_address: str
     state: str
     policy: Mapping[str, FrozenJsonValue]
+    consumer_expires_at: datetime | None = None
     agreement: AgreementRecord | None = None
     pending_transition: str | None = None
     delivery: DeliveryStatus = field(default_factory=DeliveryStatus)
@@ -76,7 +81,10 @@ class TransferRecord:
     :param callback_address: Consumer callback base URL.
     :param agreement_id: Finalized agreement authorizing this transfer.
     :param format: Requested transfer format.
-    :param state: Last state acknowledged by both protocol processing and callback delivery.
+    :param state: Last state acknowledged by both protocol processing and callback
+        delivery, or ``TERMINATED`` after an unacknowledged expiry termination.
+    :param consumer_expires_at: Aware time from which ``consumer`` can no longer
+        authenticate, or ``None`` if it never expires.
     :param pending_transition: Reserved transition token, if a callback is currently in flight.
     :param delivery: Local delivery health for the latest callback.
     """
@@ -88,6 +96,7 @@ class TransferRecord:
     agreement_id: str
     format: str
     state: str
+    consumer_expires_at: datetime | None = None
     pending_transition: str | None = None
     delivery: DeliveryStatus = field(default_factory=DeliveryStatus)
 

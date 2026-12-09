@@ -15,6 +15,7 @@ from mc_server.anonymous_session import (
     ANONYMOUS_SESSION_PROTOCOL,
     ANONYMOUS_SESSION_VERSION,
     AnonymousSessions,
+    SessionIdentity,
     create_anonymous_session_app,
 )
 
@@ -52,7 +53,12 @@ def test_issued_token_authenticates_to_its_session_identifier() -> None:
     raw = _decode(token)
     assert len(raw) == 56
     identity = sessions.authenticate(f"Bearer {token}")
-    assert identity == f"urn:uuid:{UUID(bytes=raw[:16])}"
+    assert identity is not None
+    assert identity == SessionIdentity(
+        f"urn:uuid:{UUID(bytes=raw[:16])}",
+        datetime.fromtimestamp(int.from_bytes(raw[16:24], "big"), UTC),
+    )
+    assert identity.expires_at == datetime.fromtimestamp(int(START.timestamp()) + 1 + 86400, UTC)
     assert sessions.authenticate(f"bearer {token}") == identity
     assert sessions.authenticate(f"BEARER   {token}") == identity
     other = sessions.issue()

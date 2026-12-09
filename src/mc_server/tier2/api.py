@@ -1,7 +1,10 @@
 """Adapt the full DSP Tier 2 contract: the Tier 1 catalogue plus the connector."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 
 from httk.serve.http import ServeApp
@@ -18,11 +21,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from mc_server.tier1 import adapt_protocol_error, catalogue_operations, install_route_error_handlers, request_error
 from mc_server.tier1.errors import DspProtocolError, classify_route, error_kind, process_not_found
 
+from .authentication import AuthenticatedParty
 from .provider import MCDSPProvider
 from .validation import mcdsp_contract
 
-_CONSUMER: ContextVar[str | None] = ContextVar("mc_server_tier2_consumer", default=None)
-"""Party identifier authenticated by the gate for the request being served."""
+_CONSUMER: ContextVar[AuthenticatedParty | None] = ContextVar("mc_server_tier2_consumer", default=None)
+"""Party authenticated by the gate for the request being served."""
 
 
 def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
@@ -40,7 +44,7 @@ def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
         "negotiation_request": operation(
             connector.request_negotiation,
             aliases=body,
-            extras=("_automatic_batch", "consumer"),
+            extras=("_automatic_batch", "consumer", "consumer_expires_at"),
         ),
         "negotiation_counter_request": operation(connector.counter_request, aliases=body, extras=("consumer",)),
         "negotiation_event": operation(connector.negotiation_event, aliases=body, extras=("consumer",)),
@@ -56,7 +60,7 @@ def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
         "transfer_request": operation(
             connector.request_transfer,
             aliases=body,
-            extras=("_automatic_batch", "consumer"),
+            extras=("_automatic_batch", "consumer", "consumer_expires_at"),
         ),
         "transfer_start": operation(connector.resume_transfer, aliases=body, extras=("consumer",)),
         "transfer_suspension": operation(connector.receive_transfer_suspension, aliases=body, extras=("consumer",)),
@@ -69,8 +73,9 @@ def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
 async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
     """Supply per-request DSP inputs and defer automatic callbacks past a clean response.
 
-    Negotiation and transfer operations receive the party the gate authenticated;
-    without one they answer with the uniform not-found error.
+    Negotiation and transfer operations receive the party the gate authenticated,
+    and the creation operations also its expiry; without one they answer with
+    the uniform not-found error.
     """
     extras: dict[str, object] = {}
     kind = error_kind(request.operation.operation_id)
@@ -78,13 +83,25 @@ async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
         consumer = _CONSUMER.get()
         if consumer is None:
             raise process_not_found(kind, request.path_params.get("providerPid", ""))
-        extras["consumer"] = consumer
+        extras["consumer"] = consumer.party
+        extras["consumer_expires_at"] = consumer.expires_at
     batch = provider.connector.automatic_batch()
     extras["_automatic_batch"] = batch
     context = OperationContext(extras=extras)
     yield context
     if provider.connector.has_automatic_actions(batch):
         context.after_response = partial(provider.connector.release_automatic, batch)
+
+
+_MISSING = object()
+
+
+@dataclass(frozen=True, slots=True)
+class _Party:
+    """The values the gate validated, used for the rest of the request."""
+
+    party: str
+    expires_at: datetime | None
 
 
 class _ConsumerGate:
@@ -128,7 +145,7 @@ class _ConsumerGate:
         if (
             consumer is not None
             and not creation
-            and not await self.provider.connector.owns(kind, provider_pid, consumer)
+            and not await self.provider.connector.owns(kind, provider_pid, consumer.party)
         ):
             consumer = None
         if consumer is None:
@@ -141,15 +158,19 @@ class _ConsumerGate:
         finally:
             _CONSUMER.reset(token)
 
-    def _authenticate(self, scope: Scope) -> str | None:
+    def _authenticate(self, scope: Scope) -> AuthenticatedParty | None:
         """Return the party of the request's single ``Authorization`` field line, if any."""
         values = [value for name, value in scope["headers"] if name.lower() == b"authorization"]
         if len(values) != 1:
             return None
         consumer = self.provider.authenticator.authenticate(values[0].decode("latin-1"))
-        if not isinstance(consumer, str) or consumer == "":
+        party = getattr(consumer, "party", None)
+        expires_at = getattr(consumer, "expires_at", _MISSING)
+        if not isinstance(party, str) or party == "":
             return None
-        return consumer
+        if expires_at is not None and (not isinstance(expires_at, datetime) or expires_at.utcoffset() is None):
+            return None
+        return _Party(party, expires_at)
 
 
 def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
@@ -172,7 +193,9 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     body passes schema validation, which depends only on the body, and before
     any other check. Every negotiation and transfer response carries
     ``Cache-Control: no-store``. Version discovery and the catalogue need no
-    authorization. Requests that reach no operation answer with DSP JSON error
+    authorization. While the application runs, its lifespan terminates the open
+    processes of parties whose authentication has expired (see
+    :meth:`~mc_server.tier2.connector.service.ConnectorService.terminate_expired`). Requests that reach no operation answer with DSP JSON error
     documents (see :func:`~mc_server.tier1.api.install_route_error_handlers`).
 
     :param provider: In-memory provider whose business operations are exposed.
@@ -186,9 +209,13 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
 
     @asynccontextmanager
     async def lifespan(_app: ServeApp):
+        sweep = asyncio.create_task(provider.connector.sweep_expired())
         try:
             yield
         finally:
+            sweep.cancel()
+            with suppress(asyncio.CancelledError):
+                await sweep
             await provider.connector.cancel_automatic()
 
     contract = mcdsp_contract()
@@ -198,7 +225,7 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
         request_error_handler=request_error,
         exception_handlers={DspProtocolError: adapt_protocol_error},
         request_scope=partial(_scope, provider),
-        scope_names=("_automatic_batch", "consumer"),
+        scope_names=("_automatic_batch", "consumer", "consumer_expires_at"),
         lifespan=lifespan,
         debug=debug,
         path_converters={"id": "path"},

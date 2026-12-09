@@ -8,11 +8,12 @@ structural authenticator interface it expects.
 """
 
 from .api import create_anonymous_session_app
-from .tokens import ANONYMOUS_SESSION_PROTOCOL, ANONYMOUS_SESSION_VERSION, AnonymousSessions
+from .tokens import ANONYMOUS_SESSION_PROTOCOL, ANONYMOUS_SESSION_VERSION, AnonymousSessions, SessionIdentity
 
 __all__ = [
     "ANONYMOUS_SESSION_PROTOCOL",
     "ANONYMOUS_SESSION_VERSION",
     "AnonymousSessions",
+    "SessionIdentity",
     "create_anonymous_session_app",
 ]

@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime
 
 from .models import (
     AgreementRecord,
@@ -10,6 +11,9 @@ from .models import (
     NegotiationRecord,
     TransferRecord,
 )
+
+_NEGOTIATION_TERMINAL = frozenset({"FINALIZED", "TERMINATED"})
+_TRANSFER_TERMINAL = frozenset({"COMPLETED", "TERMINATED"})
 
 
 class TransitionRejected(RuntimeError):
@@ -137,6 +141,30 @@ class DspState:
                 return None
             return record.agreement, record.state
 
+    async def expired(self, now: datetime) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Return the open processes whose consumer can no longer authenticate.
+
+        A process is open when its state is not terminal; one with a callback in
+        flight is left out until that callback settles.
+
+        :param now: Aware current time; a consumer expiring at or before it has expired.
+        :return: Provider process identifiers of such negotiations, then of such transfers.
+        """
+
+        def due(record: NegotiationRecord | TransferRecord, terminal: frozenset[str]) -> bool:
+            return (
+                record.consumer_expires_at is not None
+                and record.consumer_expires_at <= now
+                and record.state not in terminal
+                and record.pending_transition is None
+            )
+
+        async with self._lock:
+            return (
+                tuple(pid for pid, record in self._negotiations.items() if due(record, _NEGOTIATION_TERMINAL)),
+                tuple(pid for pid, record in self._transfers.items() if due(record, _TRANSFER_TERMINAL)),
+            )
+
     async def reserve_negotiation(
         self,
         provider_pid: str,
@@ -243,13 +271,17 @@ class DspState:
             )
             return True
 
-    async def fail_negotiation(self, provider_pid: str, token: str, *, detail: str, retries: int) -> bool:
+    async def fail_negotiation(
+        self, provider_pid: str, token: str, *, detail: str, retries: int, state: str | None = None
+    ) -> bool:
         """Record an unacknowledged negotiation callback failure.
 
         :param provider_pid: Provider process identifier to update.
         :param token: Reservation token returned by :meth:`reserve_negotiation`.
         :param detail: Safe callback failure detail.
         :param retries: Delivery attempts used for the failed callback.
+        :param state: State to enter regardless, for a transition the provider
+            makes without the peer's acknowledgement; by default the state is kept.
         :return: Whether this reservation was still current and was updated.
         """
         async with self._lock:
@@ -258,18 +290,23 @@ class DspState:
                 return False
             self._negotiations[provider_pid] = replace(
                 record,
+                state=record.state if state is None else state,
                 pending_transition=None,
                 delivery=DeliveryStatus(last_error=detail, retry_count=retries, out_of_sync=True),
             )
             return True
 
-    async def fail_transfer(self, provider_pid: str, token: str, *, detail: str, retries: int) -> bool:
+    async def fail_transfer(
+        self, provider_pid: str, token: str, *, detail: str, retries: int, state: str | None = None
+    ) -> bool:
         """Record an unacknowledged transfer callback failure.
 
         :param provider_pid: Provider transfer-process identifier to update.
         :param token: Reservation token returned by :meth:`reserve_transfer`.
         :param detail: Safe callback failure detail.
         :param retries: Delivery attempts used for the failed callback.
+        :param state: State to enter regardless, for a transition the provider
+            makes without the peer's acknowledgement; by default the state is kept.
         :return: Whether this reservation was still current and was updated.
         """
         async with self._lock:
@@ -278,6 +315,7 @@ class DspState:
                 return False
             self._transfers[provider_pid] = replace(
                 record,
+                state=record.state if state is None else state,
                 pending_transition=None,
                 delivery=DeliveryStatus(last_error=detail, retry_count=retries, out_of_sync=True),
             )

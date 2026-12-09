@@ -48,8 +48,9 @@ async def prepare_app(directory: Path) -> ASGIApp:
     app = create_app(BASE, callback_sender=sender)
     connector = app.state.prototype_provider.connector
     authorization = f"Bearer {app.state.prototype_sessions.issue()}"
-    consumer = app.state.prototype_sessions.authenticate(authorization)
-    assert consumer is not None
+    identity = app.state.prototype_sessions.authenticate(authorization)
+    assert identity is not None
+    consumer = identity.party
     dataset = BASE + "/datasets/dataset1"
     request = {
         "@context": [DSP_CONTEXT],
@@ -58,7 +59,9 @@ async def prepare_app(directory: Path) -> ASGIApp:
         "callbackAddress": CALLBACK,
         "offer": {"@id": dataset + "#offer", "@type": "Offer", "target": dataset, "permission": [{"action": "use"}]},
     }
-    negotiation = await connector.request_negotiation(request, consumer=consumer)
+    negotiation = await connector.request_negotiation(
+        request, consumer=consumer, consumer_expires_at=identity.expires_at
+    )
     await connector.drain_automatic()
     agreement = callbacks[0]["agreement"]["@id"]
     await connector.verify_agreement(

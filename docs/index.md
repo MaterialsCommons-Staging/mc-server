@@ -57,13 +57,20 @@ negotiations, agreements and transfers to anonymous sessions:
   seconds (24 hours by default), and cannot be renewed or revoked. A token
   guarantees only the continuity of one anonymous session: whoever holds it is
   that session. An agreement's `assignee` is `urn:uuid:<session id>`.
+- When a token expires, the provider terminates the session's open negotiations
+  and transfers itself: while the application runs, a sweep about once a minute
+  stops each of them and sends it a termination with code
+  `authorization-expired` to the consumer's callback, at most four callbacks at
+  a time. A failed or cancelled termination callback still terminates the
+  process locally, recorded as out of sync. Finalized negotiations and their
+  agreements stay.
 
 Departures from the Tier 1 text and known gaps: the `assignee` is the session's
 party identifier rather than the Consumer process identifier of Tier 1 Section
 11.5; transfer idempotency (Tier 1 Section 12.2) is per session and
-`consumerPid`; after a token expires its processes are unreachable to the
-consumer while provider callbacks continue; and outbound callbacks carry no
-`Authorization` header.
+`consumerPid`; a consumer cannot end its own processes once its token expires,
+and learns only from the provider's termination callback that they ended; and
+outbound callbacks carry no `Authorization` header.
 
 Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
 `/dsp/tier1` answer with `application/json` DSP error documents.

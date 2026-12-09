@@ -164,7 +164,9 @@ def create_app(
     :param public_base_url: Public HTTPS origin.
     :param callback_sender: Optional callback transport for controlled deployments or tests.
     :param sessions: Optional anonymous-session issuer, for example with a fixed key
-        and clock in tests; by default one with a random per-process key.
+        and clock in tests; by default one with a random per-process key. The
+        Tier 2 connector shares its clock, for agreement timestamps and to
+        decide which sessions have expired.
     :return: Composed ASGI application, exposing the issuer as
         ``app.state.prototype_sessions``.
     """
@@ -270,6 +272,7 @@ def create_app(
         authenticator=sessions,
         store=store,
         callback_sender=callback_sender,
+        utc_clock=sessions.clock,
     )
     app = compose_asgi_apps(
         [

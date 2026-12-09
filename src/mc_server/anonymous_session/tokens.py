@@ -8,6 +8,7 @@ import math
 import re
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -36,6 +37,19 @@ _AUTHORIZATION = re.compile(rf"Bearer +([A-Za-z0-9_-]{{{_TOKEN_CHARACTERS}}})", 
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionIdentity:
+    """The anonymous session an accepted token belongs to.
+
+    :param party: ``urn:uuid:`` identifier of the session.
+    :param expires_at: Aware UTC time from which the session's token is no
+        longer accepted.
+    """
+
+    party: str
+    expires_at: datetime
 
 
 class AnonymousSessions:
@@ -89,6 +103,11 @@ class AnonymousSessions:
         return {"protocol": ANONYMOUS_SESSION_PROTOCOL, "version": ANONYMOUS_SESSION_VERSION}
 
     @property
+    def clock(self) -> Callable[[], datetime]:
+        """Return the source of the current time that tokens are issued and checked against."""
+        return self._clock
+
+    @property
     def lifetime_seconds(self) -> int:
         """Return the token lifetime in seconds, the ``expires_in`` of an issued token."""
         return self._lifetime_seconds
@@ -106,8 +125,8 @@ class AnonymousSessions:
         token = base64.urlsafe_b64encode(payload + self._mac(payload)).rstrip(b"=")
         return token.decode("ascii")
 
-    def authenticate(self, authorization: str | None) -> str | None:
-        """Return the session party identifier of an ``Authorization`` value.
+    def authenticate(self, authorization: str | None) -> SessionIdentity | None:
+        """Return the session of an ``Authorization`` value.
 
         The value must be exactly the ``Bearer`` scheme (case-insensitive), one or
         more spaces, and one unexpired token issued under this key in its canonical
@@ -115,7 +134,7 @@ class AnonymousSessions:
         ``None``; attacker-supplied input never raises, only a misbehaving clock.
 
         :param authorization: ``Authorization`` header value, or ``None`` when absent.
-        :return: ``urn:uuid:`` identifier of the token's session, or ``None``.
+        :return: The token's session, or ``None``.
         :raises ValueError: If the clock does not return an aware datetime.
         """
         if not isinstance(authorization, str) or not authorization.isascii():
@@ -136,7 +155,7 @@ class AnonymousSessions:
         expiry = int.from_bytes(payload[_SESSION_BYTES:], "big")
         if not self._now() < expiry:
             return None
-        return f"urn:uuid:{UUID(bytes=payload[:_SESSION_BYTES])}"
+        return SessionIdentity(f"urn:uuid:{UUID(bytes=payload[:_SESSION_BYTES])}", datetime.fromtimestamp(expiry, UTC))
 
     def _mac(self, payload: bytes) -> bytes:
         """Authenticate one token payload under the server key."""
@@ -150,4 +169,4 @@ class AnonymousSessions:
         return now.timestamp()
 
 
-__all__ = ["ANONYMOUS_SESSION_PROTOCOL", "ANONYMOUS_SESSION_VERSION", "AnonymousSessions"]
+__all__ = ["ANONYMOUS_SESSION_PROTOCOL", "ANONYMOUS_SESSION_VERSION", "AnonymousSessions", "SessionIdentity"]

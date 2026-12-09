@@ -3,8 +3,10 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
@@ -46,11 +48,13 @@ type UuidFactory = Callable[[], UUID | str]
 type UtcClock = Callable[[], datetime]
 type AutomaticCallback = Callable[[], Awaitable[None]]
 
-_NEGOTIATION_TERMINAL = frozenset({"FINALIZED", "TERMINATED"})
-_TRANSFER_TERMINAL = frozenset({"COMPLETED", "TERMINATED"})
-
 _CALLBACK_ATTEMPTS = 2
 """Maximum provider callback delivery attempts, also recorded on a failed callback."""
+
+_EXPIRED_CODE = "authorization-expired"
+_EXPIRY_DELIVERIES = 4
+"""Most termination callbacks to expired consumers in flight at once, below the default poster's cap of 8."""
+_EXPIRED_REASON = "the consumer's authorization expired"
 
 HTTP_ENDPOINT_TYPE = "https://w3id.org/idsa/v4.1/HTTP"
 """Official DSP endpoint type used by HTTPS-pull data addresses."""
@@ -91,6 +95,13 @@ def _party(consumer: object) -> str:
     return consumer
 
 
+def _expiry(value: object) -> datetime | None:
+    """Require ``None`` or an aware datetime for a party's authentication expiry."""
+    if value is not None and (not isinstance(value, datetime) or value.utcoffset() is None):
+        raise TypeError("consumer_expires_at must be None or an aware datetime")
+    return value
+
+
 def _https_callback(value: object, kind: ErrorKind) -> str:
     """Validate the HTTPS callback base URL supplied by a consumer."""
     callback = _required_string({"callbackAddress": value}, "callbackAddress", kind)
@@ -116,9 +127,19 @@ class ConnectorService:
     agreement does not exist, and the same uniform not-found error
     (:func:`~mc_server.tier1.errors.process_not_found`) answers both cases. All
     process state is in memory and is lost on restart. Callback transitions are
-    never committed until a peer acknowledges a 2xx response. The connector
+    never committed until a peer acknowledges a 2xx response, except the
+    termination of an expired consumer's process. The connector
     reads the catalogue snapshot (its one-way dependency) to validate message
     offers and to build the pull data address of an authorized transfer.
+
+    A process created with ``consumer_expires_at`` belongs to a party that can no
+    longer authenticate from that time on, and so can no longer reach it.
+    :meth:`terminate_expired` then terminates it as the provider: it stops the
+    process at once and sends the consumer the termination message, and when
+    that callback fails or is cancelled, the process is terminated locally all
+    the same and recorded as out of sync. Finalized negotiations and their
+    agreements stay, but their party can no longer use them.
+    :meth:`sweep_expired` runs it periodically.
 
     :param catalog: Tier 1 catalogue service providing the dataset snapshot.
     :param automatic_progression: Whether provider transitions run
@@ -130,7 +151,10 @@ class ConnectorService:
         A provider process identifier it yields must be usable as one request
         path segment; otherwise the request that needs it fails with
         :class:`RuntimeError` before anything is stored.
-    :param utc_clock: Optional UTC clock used for agreement timestamps.
+    :param utc_clock: Optional UTC clock used for agreement timestamps and to
+        decide which consumers have expired.
+    :param expiry_sweep_interval: Positive time between two runs of
+        :meth:`terminate_expired` in :meth:`sweep_expired`.
     """
 
     def __init__(
@@ -141,6 +165,7 @@ class ConnectorService:
         callback_sender: WebhookSender | None = None,
         uuid_factory: UuidFactory = uuid4,
         utc_clock: UtcClock | None = None,
+        expiry_sweep_interval: timedelta = timedelta(minutes=1),
     ) -> None:
         if not isinstance(automatic_progression, bool):
             raise TypeError("automatic_progression must be a bool")
@@ -148,6 +173,10 @@ class ConnectorService:
             raise TypeError("uuid_factory must be callable")
         if utc_clock is not None and not callable(utc_clock):
             raise TypeError("utc_clock must be callable")
+        if not isinstance(expiry_sweep_interval, timedelta):
+            raise TypeError("expiry_sweep_interval must be a timedelta")
+        if expiry_sweep_interval <= timedelta(0):
+            raise ValueError("expiry_sweep_interval must be positive")
         self.automatic_progression = automatic_progression
         self._catalog = catalog
         self._state = DspState()
@@ -155,6 +184,8 @@ class ConnectorService:
         self._uuid_factory = uuid_factory
         self._utc_clock = utc_clock if utc_clock is not None else lambda: datetime.now(UTC)
         self._automatic_tasks: set[asyncio.Task[None]] = set()
+        self._expiry_sweep_seconds = expiry_sweep_interval.total_seconds()
+        self._expiry_slots = asyncio.Semaphore(_EXPIRY_DELIVERIES)
 
     def _new_provider_pid(self) -> str:
         """Allocate a provider process identifier that routes as one path segment."""
@@ -218,6 +249,48 @@ class ConnectorService:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
 
+    async def terminate_expired(self) -> None:
+        """Start terminating, as the provider, every open process of a consumer that has expired.
+
+        A consumer has expired once the connector's clock reaches its
+        ``consumer_expires_at``. Each such process that is not terminal and has no
+        callback in flight is stopped at once: it can make no other transition.
+        Its termination, with code ``authorization-expired``, is then sent as a
+        background callback, at most four of them at a time so that callbacks of
+        live processes keep their capacity. When that callback fails, or is
+        cancelled at shutdown, the process is terminated locally all the same and
+        its delivery is recorded as out of sync. A process skipped for a callback
+        in flight is handled by a later run. Callback failures are logged;
+        :meth:`drain_automatic` waits for the started terminations.
+
+        :raises TypeError: If the connector's clock does not return an aware datetime.
+        """
+        now = self._utc_clock()
+        if not isinstance(now, datetime) or now.utcoffset() is None:
+            raise TypeError("utc_clock must return an aware datetime")
+        negotiations, transfers = await self._state.expired(now)
+        for provider_pid in transfers:
+            self._start_automatic(
+                partial(
+                    self._terminate_transfer, provider_pid, code=_EXPIRED_CODE, reason=_EXPIRED_REASON, abandon=True
+                )
+            )
+        for provider_pid in negotiations:
+            self._start_automatic(
+                partial(
+                    self._terminate_negotiation, provider_pid, code=_EXPIRED_CODE, reason=_EXPIRED_REASON, abandon=True
+                )
+            )
+
+    async def sweep_expired(self) -> None:
+        """Run :meth:`terminate_expired` once every sweep interval until cancelled."""
+        while True:
+            await asyncio.sleep(self._expiry_sweep_seconds)
+            try:
+                await self.terminate_expired()
+            except Exception:
+                _LOGGER.exception("terminating the processes of expired consumers failed")
+
     async def owns(self, kind: ProcessKind, provider_pid: str, consumer: str) -> bool:
         """Report whether a party owns one negotiation or transfer process.
 
@@ -250,6 +323,7 @@ class ConnectorService:
         message: dict[str, object],
         *,
         consumer: str,
+        consumer_expires_at: datetime | None = None,
         _automatic_batch: AutomaticBatch | None = None,
     ) -> dict[str, JsonValue]:
         """Accept an initial consumer contract request.
@@ -262,11 +336,15 @@ class ConnectorService:
 
         :param message: Contract request message JSON.
         :param consumer: Authenticated party identifier.
+        :param consumer_expires_at: Aware time from which ``consumer`` can no
+            longer authenticate, or ``None`` if it never expires.
         :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
         :return: Newly created DSP negotiation document.
         :raises DspProtocolError: If message validation fails.
+        :raises TypeError: If ``consumer`` or ``consumer_expires_at`` is malformed.
         """
         consumer = _party(consumer)
+        consumer_expires_at = _expiry(consumer_expires_at)
         request = message_object(message, "negotiation")
         validate_common_message(request, "ContractRequestMessage", "negotiation")
         if "providerPid" in request:
@@ -286,6 +364,7 @@ class ConnectorService:
             callback_address=callback,
             state="REQUESTED",
             policy=policy,
+            consumer_expires_at=consumer_expires_at,
         )
         try:
             await self._state.create_negotiation(record)
@@ -444,6 +523,7 @@ class ConnectorService:
         message: dict[str, object],
         *,
         consumer: str,
+        consumer_expires_at: datetime | None = None,
         _automatic_batch: AutomaticBatch | None = None,
     ) -> dict[str, JsonValue]:
         """Accept a consumer pull transfer request under a finalized agreement.
@@ -461,12 +541,17 @@ class ConnectorService:
 
         :param message: Transfer request message JSON.
         :param consumer: Authenticated party identifier.
+        :param consumer_expires_at: Aware time from which ``consumer`` can no
+            longer authenticate, or ``None`` if it never expires; recorded on a
+            new transfer only.
         :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
         :return: Newly created or idempotently recovered transfer-process document.
         :raises DspProtocolError: If the party has no such agreement, or request
             validation or callback delivery fails.
+        :raises TypeError: If ``consumer`` or ``consumer_expires_at`` is malformed.
         """
         consumer = _party(consumer)
+        consumer_expires_at = _expiry(consumer_expires_at)
         request = message_object(message, "transfer")
         validate_common_message(request, "TransferRequestMessage", "transfer")
         agreement_id = _required_string(request, "agreementId", "transfer")
@@ -514,6 +599,7 @@ class ConnectorService:
                         agreement_id=agreement_id,
                         format=distribution.file_format,
                         state="REQUESTED",
+                        consumer_expires_at=consumer_expires_at,
                     ),
                 )
             except ValueError as error:
@@ -735,6 +821,10 @@ class ConnectorService:
         :raises DspProtocolError: If state or callback delivery is invalid.
         :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
         """
+        await self._terminate_negotiation(provider_pid, code=code, reason=reason, abandon=False)
+
+    async def _terminate_negotiation(self, provider_pid: str, *, code: str, reason: str, abandon: bool) -> None:
+        """Send provider termination; with ``abandon``, terminate locally when delivery fails."""
         await self._send_negotiation(
             provider_pid,
             expected_states=frozenset({"REQUESTED", "OFFERED", "ACCEPTED", "AGREED", "VERIFIED"}),
@@ -750,6 +840,7 @@ class ConnectorService:
                 "reason": [reason],
             },
             termination=True,
+            abandon=abandon,
         )
 
     async def start_transfer(self, provider_pid: str) -> None:
@@ -871,6 +962,10 @@ class ConnectorService:
         :raises DspProtocolError: If state or callback delivery is invalid.
         :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
         """
+        await self._terminate_transfer(provider_pid, code=code, reason=reason, abandon=False)
+
+    async def _terminate_transfer(self, provider_pid: str, *, code: str, reason: str, abandon: bool) -> None:
+        """Send provider termination; with ``abandon``, terminate locally when delivery fails."""
         await self._send_transfer(
             provider_pid,
             expected_states=frozenset({"REQUESTED", "STARTED", "SUSPENDED"}),
@@ -886,6 +981,7 @@ class ConnectorService:
                 "reason": [reason],
             },
             termination=True,
+            abandon=abandon,
         )
 
     async def _send_negotiation(
@@ -899,8 +995,14 @@ class ConnectorService:
         build: Callable[[NegotiationRecord], dict[str, JsonValue]],
         agreement: AgreementRecord | None = None,
         termination: bool = False,
+        abandon: bool = False,
     ) -> None:
-        """Reserve, deliver, and conditionally commit one negotiation callback."""
+        """Reserve, deliver, and conditionally commit one negotiation callback.
+
+        With ``abandon``, delivery waits for one of the expiry slots, and a failed
+        delivery still enters ``target_state``, out of sync. A cancelled delivery
+        is recorded as failed, so that the reservation never outlives it.
+        """
         try:
             record, token = await self._state.reserve_negotiation(
                 provider_pid,
@@ -912,17 +1014,33 @@ class ConnectorService:
         except TransitionRejected as error:
             raise self._transition_error("negotiation", provider_pid, error) from error
         try:
-            await deliver_with_retries(
-                self._sender,
-                join_url_path(
-                    record.callback_address,
-                    f"/negotiations/{quote(record.consumer_pid, safe='')}/{path_part}",
-                ),
-                build(record),
-                attempts=_CALLBACK_ATTEMPTS,
+            async with self._expiry_slots if abandon else nullcontext():
+                await deliver_with_retries(
+                    self._sender,
+                    join_url_path(
+                        record.callback_address,
+                        f"/negotiations/{quote(record.consumer_pid, safe='')}/{path_part}",
+                    ),
+                    build(record),
+                    attempts=_CALLBACK_ATTEMPTS,
+                )
+        except asyncio.CancelledError:
+            await self._state.fail_negotiation(
+                provider_pid,
+                token,
+                detail="callback delivery was cancelled",
+                retries=0,
+                state=target_state if abandon else None,
             )
+            raise
         except WebhookTransportError as error:
-            await self._state.fail_negotiation(provider_pid, token, detail=error.detail, retries=_CALLBACK_ATTEMPTS)
+            await self._state.fail_negotiation(
+                provider_pid,
+                token,
+                detail=error.detail,
+                retries=_CALLBACK_ATTEMPTS,
+                state=target_state if abandon else None,
+            )
             if not termination:
                 try:
                     await self.terminate_negotiation(provider_pid, code="callback-failed", reason=error.detail)
@@ -949,8 +1067,14 @@ class ConnectorService:
         transition: str,
         build: Callable[[TransferRecord], dict[str, JsonValue]],
         termination: bool = False,
+        abandon: bool = False,
     ) -> None:
-        """Reserve, deliver, and conditionally commit one transfer callback."""
+        """Reserve, deliver, and conditionally commit one transfer callback.
+
+        With ``abandon``, delivery waits for one of the expiry slots, and a failed
+        delivery still enters ``target_state``, out of sync. A cancelled delivery
+        is recorded as failed, so that the reservation never outlives it.
+        """
         try:
             record, token = await self._state.reserve_transfer(
                 provider_pid,
@@ -962,17 +1086,33 @@ class ConnectorService:
         except TransitionRejected as error:
             raise self._transition_error("transfer", provider_pid, error) from error
         try:
-            await deliver_with_retries(
-                self._sender,
-                join_url_path(
-                    record.callback_address,
-                    f"/transfers/{quote(record.consumer_pid, safe='')}/{path_part}",
-                ),
-                build(record),
-                attempts=_CALLBACK_ATTEMPTS,
+            async with self._expiry_slots if abandon else nullcontext():
+                await deliver_with_retries(
+                    self._sender,
+                    join_url_path(
+                        record.callback_address,
+                        f"/transfers/{quote(record.consumer_pid, safe='')}/{path_part}",
+                    ),
+                    build(record),
+                    attempts=_CALLBACK_ATTEMPTS,
+                )
+        except asyncio.CancelledError:
+            await self._state.fail_transfer(
+                provider_pid,
+                token,
+                detail="callback delivery was cancelled",
+                retries=0,
+                state=target_state if abandon else None,
             )
+            raise
         except WebhookTransportError as error:
-            await self._state.fail_transfer(provider_pid, token, detail=error.detail, retries=_CALLBACK_ATTEMPTS)
+            await self._state.fail_transfer(
+                provider_pid,
+                token,
+                detail=error.detail,
+                retries=_CALLBACK_ATTEMPTS,
+                state=target_state if abandon else None,
+            )
             if not termination:
                 try:
                     await self.terminate_transfer(provider_pid, code="callback-failed", reason=error.detail)

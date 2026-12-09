@@ -1,5 +1,8 @@
 """Consumer binding of the Tier 2 provider: anonymous sessions, uniform 404s and DSP JSON errors."""
 
+import asyncio
+import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -12,7 +15,7 @@ from starlette.testclient import TestClient
 from starlette.types import Receive, Scope, Send
 
 from mc_server import create_app
-from mc_server.anonymous_session import AnonymousSessions
+from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.server import PARTNER_SERVICE
 from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
@@ -67,11 +70,14 @@ class Harness:
 
     now: datetime = START
     fail_callbacks: bool = False
+    hold_terminations: bool = False
     callbacks: list[tuple[str, dict[str, JsonValue]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         async def sender(url: str, message: dict[str, JsonValue]) -> int:
             self.callbacks.append((url, message))
+            if self.hold_terminations and "Termination" in str(message["@type"]):
+                await asyncio.Event().wait()
             return 503 if self.fail_callbacks else 204
 
         self.sessions = AnonymousSessions(key=KEY, clock=lambda: self.now)
@@ -94,10 +100,15 @@ class Harness:
     def identity(self, token: str) -> str:
         identity = self.sessions.authenticate(f"Bearer {token}")
         assert identity is not None
-        return identity
+        return identity.party
 
     def drain(self) -> None:
         self.client.portal.call(self.provider.connector.drain_automatic)  # type: ignore[union-attr]
+
+    def sweep(self) -> None:
+        """Run one expiry sweep and wait for the terminations it started."""
+        self.call(self.provider.connector.terminate_expired)
+        self.drain()
 
     def call(self, action: Callable[[], object]) -> None:
         async def run() -> None:
@@ -511,16 +522,225 @@ def test_a_second_session_negotiates_independently() -> None:
         ]
 
 
-def test_expired_session_loses_access_to_its_own_processes() -> None:
+EXPIRY = START + timedelta(hours=24)
+"""When a token issued at ``START`` (a whole second) under the default lifetime expires."""
+
+
+def _terminations(harness: Harness) -> list[tuple[str, dict[str, JsonValue]]]:
+    return [(url, message) for url, message in harness.callbacks if "Termination" in str(message["@type"])]
+
+
+def test_expired_session_processes_are_terminated_by_the_provider() -> None:
+    """At expiry, the open processes of that session alone are terminated and the consumer is told."""
     with Harness() as harness:
-        token = harness.token()
-        pid = harness.negotiate(token)
-        assert harness.negotiation_state(token, pid) == "AGREED"
-        harness.now = START + timedelta(hours=24, seconds=1)
-        expired = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
-        unknown = harness.client.get(f"/dsp/2025-1/negotiations/{pid}")
+        alice = harness.token()
+        finalized, agreement = harness.finalize(alice, "done")
+        transfer = harness.transfer(alice, agreement).json()["providerPid"]
+        open_negotiation = harness.negotiate(alice, "open")
+        harness.now = START + timedelta(hours=1)
+        bob = harness.token()
+        unexpired = harness.negotiate(bob, "open")
+        connector = harness.provider.connector
+        state = connector._state
+
+        harness.now = EXPIRY - timedelta(microseconds=1)
+        harness.sweep()
+        assert _terminations(harness) == []
+        assert harness.transfer_state(alice, transfer) == "STARTED"
+
+        harness.now = EXPIRY
+        harness.sweep()
+        assert _terminations(harness) == [
+            (
+                f"{CALLBACK}/transfers/t1/termination",
+                _message(
+                    "TransferTerminationMessage",
+                    providerPid=transfer,
+                    consumerPid="t1",
+                    code="authorization-expired",
+                    reason=["the consumer's authorization expired"],
+                ),
+            ),
+            (
+                f"{CALLBACK}/negotiations/open/termination",
+                _message(
+                    "ContractNegotiationTerminationMessage",
+                    providerPid=open_negotiation,
+                    consumerPid="open",
+                    code="authorization-expired",
+                    reason=["the consumer's authorization expired"],
+                ),
+            ),
+        ]
+        records = (
+            harness.client.portal.call(state.transfer, transfer),  # type: ignore[union-attr]
+            harness.client.portal.call(state.negotiation, open_negotiation),  # type: ignore[union-attr]
+        )
+        assert [(record.state, record.delivery.out_of_sync) for record in records] == [("TERMINATED", False)] * 2
+        assert harness.client.portal.call(state.negotiation, finalized).state == "FINALIZED"  # type: ignore[union-attr]
+        assert harness.negotiation_state(bob, unexpired) == "AGREED"
+
+        expired = harness.client.get(f"/dsp/2025-1/negotiations/{open_negotiation}", headers=_bearer(alice))
+        unknown = harness.client.get(f"/dsp/2025-1/negotiations/{open_negotiation}")
         assert expired.status_code == 404
         assert _wire(expired) == _wire(unknown)
+
+        sent = len(harness.callbacks)
+        harness.sweep()
+        assert len(harness.callbacks) == sent
+
+
+@pytest.mark.parametrize("kind", ["negotiation", "transfer"])
+def test_a_failed_termination_of_an_expired_session_still_terminates_locally(kind: str) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        state = harness.provider.connector._state
+        if kind == "negotiation":
+            pid = harness.negotiate(token)
+            read = state.negotiation
+        else:
+            pid = harness.transfer(token, harness.finalize(token)[1]).json()["providerPid"]
+            read = state.transfer
+        harness.now = EXPIRY
+        harness.fail_callbacks = True
+        harness.sweep()
+        record = harness.client.portal.call(read, pid)  # type: ignore[union-attr]
+        assert record.state == "TERMINATED"
+        assert record.delivery.out_of_sync and record.delivery.last_error
+        assert [message["providerPid"] for _url, message in _terminations(harness)] == [pid] * 2  # both attempts
+        harness.sweep()
+        assert len(_terminations(harness)) == 2
+
+
+def test_an_expired_process_with_a_callback_in_flight_waits_for_a_later_sweep() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token, automatic=False)
+        state = harness.provider.connector._state
+        reserved = harness.client.portal.call(  # type: ignore[union-attr]
+            lambda: state.reserve_negotiation(pid, expected_states=frozenset({"REQUESTED"}), transition="offer")
+        )
+        harness.now = EXPIRY
+        harness.sweep()
+        assert _terminations(harness) == []
+        harness.client.portal.call(  # type: ignore[union-attr]
+            lambda: state.fail_negotiation(pid, reserved[1], detail="lost", retries=1)
+        )
+        harness.sweep()
+        assert [message["providerPid"] for _url, message in _terminations(harness)] == [pid]
+        assert harness.client.portal.call(state.negotiation, pid).state == "TERMINATED"  # type: ignore[union-attr]
+
+
+def test_the_running_application_sweeps_expired_sessions_and_stops_with_it() -> None:
+    harness = Harness()
+    harness.provider.connector._expiry_sweep_seconds = 0.01
+    with harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        harness.now = EXPIRY
+        deadline = time.monotonic() + 10
+        while not _terminations(harness) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert [message["providerPid"] for _url, message in _terminations(harness)] == [pid]
+
+
+def test_expired_processes_stop_at_once_and_at_most_four_terminations_are_in_flight() -> None:
+    """Slow consumers delay only the notices; shutdown still terminates every stopped process locally."""
+    harness = Harness(hold_terminations=True)
+    with harness:
+        tokens = [harness.token() for _ in range(6)]
+        pids = [harness.negotiate(token, f"c{index}") for index, token in enumerate(tokens)]
+        harness.now = EXPIRY
+        harness.call(harness.provider.connector.terminate_expired)
+        deadline = time.monotonic() + 10
+        while len(_terminations(harness)) < 4 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.05)
+        assert len(_terminations(harness)) == 4
+        records = harness.provider.connector._state._negotiations
+        assert all(records[pid].pending_transition is not None for pid in pids)
+        assert harness.client.portal.call(harness.provider.connector._state.expired, EXPIRY) == ((), ())  # type: ignore[union-attr]
+    for pid in pids:
+        record = records[pid]
+        assert (record.state, record.pending_transition) == ("TERMINATED", None)
+        assert record.delivery.out_of_sync
+        assert record.delivery.last_error == "callback delivery was cancelled"
+
+
+def test_the_application_stops_its_sweep_with_it() -> None:
+    harness = Harness()
+    cancelled: list[bool] = []
+
+    async def sweep() -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+
+    harness.provider.connector.sweep_expired = sweep  # type: ignore[method-assign]
+    with harness:
+        assert cancelled == []
+    assert cancelled == [True]
+
+
+def test_a_failing_sweep_is_logged_and_the_next_one_still_runs(caplog: pytest.LogCaptureFixture) -> None:
+    harness = Harness()
+    connector = harness.provider.connector
+    connector._expiry_sweep_seconds = 0.01
+    runs: list[bool] = []
+
+    async def terminate_expired() -> None:
+        runs.append(True)
+        raise RuntimeError("sweep failed")
+
+    connector.terminate_expired = terminate_expired  # type: ignore[method-assign]
+    with caplog.at_level(logging.ERROR), harness:
+        deadline = time.monotonic() + 10
+        while len(runs) < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert len(runs) >= 2
+    assert "terminating the processes of expired consumers failed" in caplog.text
+
+
+def test_consumer_expiry_and_sweep_interval_are_validated() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        request: dict[str, object] = {
+            **_message("ContractRequestMessage", consumerPid="c1", callbackAddress=CALLBACK, offer=OFFER)
+        }
+        connector = harness.provider.connector
+        with pytest.raises(TypeError, match="aware datetime"):
+            harness.call(
+                lambda: connector.request_negotiation(
+                    request, consumer=harness.identity(token), consumer_expires_at=START.replace(tzinfo=None)
+                )
+            )
+        assert connector._state._negotiations == {}
+        transfer: dict[str, object] = {
+            **_message(
+                "TransferRequestMessage", consumerPid="t1", callbackAddress=CALLBACK, agreementId="a", format=CSV
+            )
+        }
+        with pytest.raises(TypeError, match="aware datetime"):
+            harness.call(
+                lambda: connector.request_transfer(
+                    transfer, consumer=harness.identity(token), consumer_expires_at=START.replace(tzinfo=None)
+                )
+            )
+        connector._utc_clock = lambda: START.replace(tzinfo=None)
+        with pytest.raises(TypeError, match="utc_clock"):
+            harness.call(connector.terminate_expired)
+    provider = harness.provider
+    for interval, error in ((timedelta(0), ValueError), (timedelta(seconds=-1), ValueError), (60, TypeError)):
+        with pytest.raises(error, match="expiry_sweep_interval"):
+            MCDSPProvider(
+                provider.config,
+                tier1_config=provider.tier1_catalog.config,
+                authenticator=provider.authenticator,
+                publications=(),
+                expiry_sweep_interval=interval,  # type: ignore[arg-type]
+            )
 
 
 def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
@@ -945,20 +1165,30 @@ def test_control_characters_in_dsp_paths_answer_404_before_routing() -> None:
         assert "access_token" not in session.text
 
 
-def test_an_empty_party_identifier_is_not_authenticated() -> None:
+@pytest.mark.parametrize(
+    "identity",
+    [
+        SessionIdentity("", START + timedelta(days=1)),
+        SessionIdentity("urn:uuid:party", START.replace(tzinfo=None)),
+        SessionIdentity("urn:uuid:party", "2026-12-02T00:00:00Z"),  # type: ignore[arg-type]
+        "urn:uuid:party",
+        object(),
+    ],
+)
+def test_an_empty_party_identifier_or_a_malformed_expiry_is_not_authenticated(identity: object) -> None:
     class Empty:
         @property
         def auth(self) -> dict[str, JsonValue]:
             return {"protocol": "urn:example:empty", "version": "1"}
 
-        def authenticate(self, authorization: str | None) -> str | None:
-            return ""
+        def authenticate(self, authorization: str | None) -> object:
+            return identity
 
     with Harness() as harness:
         token = harness.token()
         pid = harness.negotiate(token)
         expected = harness.client.get(f"/dsp/2025-1/negotiations/{MISSING}")
-        harness.provider.authenticator = Empty()
+        harness.provider.authenticator = Empty()  # type: ignore[assignment]  # deliberately malformed
         refused = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
         created = harness.client.post(
             "/dsp/2025-1/negotiations/request",

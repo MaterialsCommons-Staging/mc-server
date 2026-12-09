@@ -1,6 +1,7 @@
 """Composition root wiring the Tier 1 catalogue and the DSP connector."""
 
 from collections.abc import Iterable, Mapping
+from datetime import timedelta
 from uuid import uuid4
 
 from httk.serve.http.webhook import WebhookSender
@@ -46,10 +47,13 @@ class MCDSPProvider:
     or transfer under its processes and agreements. The provider's own access
     service therefore carries the DSP specification IRI, and its version entry
     advertises the authenticator's ``auth`` object. The Tier 1 catalogue carries
-    neither.
+    neither. Once a party's authentication expires, the provider terminates its
+    open negotiations and transfers (see
+    :meth:`~mc_server.tier2.connector.service.ConnectorService.terminate_expired`).
 
     All process state is in memory and is lost on restart. Callback
-    transitions are never committed until a peer acknowledges a 2xx response.
+    transitions are never committed until a peer acknowledges a 2xx response,
+    except the termination of an expired consumer's process.
 
     :param config: Validated configuration of the provider's catalogue.
     :param tier1_config: Configuration of the separate Tier 1 catalogue,
@@ -65,12 +69,17 @@ class MCDSPProvider:
     :param callback_sender: Optional asynchronous callback transport. Supplying
         one bypasses default network policy and is useful for deterministic tests.
     :param uuid_factory: Optional source for provider and agreement identifiers.
-    :param utc_clock: Optional UTC clock used for agreement timestamps.
-    :raises TypeError: If a configuration is not a ``Tier1Config`` or
-        ``authenticator`` lacks the authenticator interface.
+    :param utc_clock: Optional UTC clock used for agreement timestamps and to
+        decide which parties have expired.
+    :param expiry_sweep_interval: Positive time between two terminations of
+        expired parties' processes while the application runs.
+    :raises TypeError: If a configuration is not a ``Tier1Config``,
+        ``authenticator`` lacks the authenticator interface, or
+        ``expiry_sweep_interval`` is not a timedelta.
     :raises ValueError: If ``tier1_config`` is not mounted below ``config`` on the
         same origin, its mount collides with the provider's own routes, or it reuses
-        the provider's service or catalogue identifier.
+        the provider's service or catalogue identifier, or ``expiry_sweep_interval``
+        is not positive.
     """
 
     def __init__(
@@ -85,6 +94,7 @@ class MCDSPProvider:
         callback_sender: WebhookSender | None = None,
         uuid_factory: UuidFactory = uuid4,
         utc_clock: UtcClock | None = None,
+        expiry_sweep_interval: timedelta = timedelta(minutes=1),
     ) -> None:
         if not isinstance(config, Tier1Config):
             raise TypeError("config must be a Tier1Config")
@@ -123,6 +133,7 @@ class MCDSPProvider:
             callback_sender=callback_sender,
             uuid_factory=uuid_factory,
             utc_clock=utc_clock,
+            expiry_sweep_interval=expiry_sweep_interval,
         )
 
     def version_document(self) -> dict[str, JsonValue]:

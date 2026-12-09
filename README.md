@@ -98,6 +98,23 @@ provider issues anonymous session tokens over a public endpoint.
 - **Binding.** A process belongs to the session that created it. An agreement's
   `assignee` is the session's party identifier `urn:uuid:<session id>` (never the
   token), and only that session can verify it or request a transfer under it.
+- **Expiry.** Once a session's token expires, the session can no longer reach
+  its processes, so the provider terminates them itself. While the application
+  runs (under its ASGI lifespan), a sweep about once a minute stops each of the
+  session's open negotiations and transfers, so that it makes no other
+  transition, and sends it a provider termination
+  (`ContractNegotiationTerminationMessage` or `TransferTerminationMessage`, code
+  `authorization-expired`) at the consumer's callback address. At most four of
+  these callbacks are in flight at once, so a slow consumer delays only the
+  notices, never the stopping of later expired processes, and the callbacks of
+  live processes keep their capacity. If a termination callback fails, or is
+  cancelled at shutdown, the process is terminated locally all the same and
+  recorded as out of sync. A process with another provider callback in flight
+  is left to a later sweep; when that callback finalizes the negotiation or
+  completes the transfer, the process stays finalized or completed. Finalized
+  negotiations and their agreements stay, but no transfer can be requested
+  under them any more. This mirrors how the Eclipse Dataspace Components
+  connector ends a process whose termination message cannot be delivered.
 
 Deliberate departures and gaps, recorded for the specifications in
 `mc-dsp-tiers`:
@@ -109,9 +126,9 @@ Deliberate departures and gaps, recorded for the specifications in
   server scopes idempotency to the pair (session, `consumerPid`), since DSP's
   idempotency applies when "the same Consumer sent the original message again";
   two sessions using the same `consumerPid` never see each other's transfer.
-- After a session's token expires, its processes are unreachable to that
-  consumer (it can no longer terminate or complete them), while the provider's
-  own callbacks for them continue.
+- A consumer cannot end its processes after its token expires: the provider
+  terminates them instead, and the consumer learns of it only through the
+  termination callback.
 - Outbound callbacks to the consumer carry no `Authorization` header, although
   DSP says requests SHOULD use one.
 - The catalogue stays open and the data address of a started transfer is the
