@@ -15,6 +15,7 @@ from mc_server.anonymous_session import (
     ANONYMOUS_SESSION_PROTOCOL,
     ANONYMOUS_SESSION_VERSION,
     AnonymousSessions,
+    SessionChallenge,
     SessionIdentity,
     create_anonymous_session_app,
 )
@@ -119,6 +120,53 @@ def test_authenticate_rejects_everything_but_one_canonical_valid_token() -> None
     token = sessions.issue()
     for value in _rejected_values(token):
         assert sessions.authenticate(value) is None, value  # type: ignore[arg-type]
+
+
+def _challenge(status: int, code: str, reason: str) -> SessionChallenge:
+    return SessionChallenge(
+        status,
+        f'Bearer realm="tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", error="{code}", error_description="{reason}"',
+        code,
+        reason,
+    )
+
+
+def test_challenge_follows_rfc6750_and_names_expiry_only_for_a_genuine_token() -> None:
+    clock = Clock()
+    sessions = _sessions(clock)
+    token = sessions.issue()
+    other = AnonymousSessions(key=bytes(range(1, 33)), clock=clock).issue()
+    required = SessionChallenge(
+        401,
+        'Bearer realm="tag:materialscommons.eu,2026:dsp/prototype-anonymous-session"',
+        "authentication-required",
+        "authenticate with Authorization: Bearer <anonymous-session token>",
+    )
+    invalid = _challenge(401, "invalid_token", "the access token is not a valid anonymous-session token")
+    empty = _challenge(400, "invalid_request", "the Bearer credential holds no token")
+    duplicated = _challenge(400, "invalid_request", "send exactly one Authorization field")
+    for authorizations, expected in (
+        ((), required),
+        (("",), required),
+        ((token,), required),
+        ((f"Basic {token}",), required),
+        ((f"Bearerx {token}",), required),
+        (("Bearer",), empty),
+        (("Bearer ",), empty),
+        (("bearer \t ",), empty),
+        ((f"BEARER {token}x",), invalid),
+        ((f"Bearer\t{token}",), invalid),
+        ((f"Bearer {other}",), invalid),
+        ((f"Bearer {token}é",), invalid),
+        ((f"Bearer {token}", f"Bearer {token}"), duplicated),
+        (("", ""), duplicated),
+    ):
+        assert sessions.challenge(authorizations) == expected, authorizations
+    clock.now = sessions.authenticate(f"Bearer {token}").expires_at  # type: ignore[union-attr]
+    assert sessions.challenge((f"Bearer {token}",)) == _challenge(
+        401, "invalid_token", "the access token expired; obtain a new session"
+    )
+    assert sessions.challenge((f"Bearer {other}",)) == invalid
 
 
 def test_expiry_is_at_least_the_advertised_lifetime_and_exclusive() -> None:

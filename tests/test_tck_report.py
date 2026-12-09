@@ -139,7 +139,7 @@ def test_tck_fixtures_and_scenario_controls(tmp_path: Path) -> None:
             "format": properties["TP_03_01_FORMAT"],
             "callbackAddress": harness["CALLBACK"],
         }
-        assert client.post("/dsp/2025-1/transfers/request", json=message).status_code == 404
+        assert client.post("/dsp/2025-1/transfers/request", json=message).status_code == 401
         response = client.post("/dsp/2025-1/transfers/request", json=message, headers=headers)
         assert response.status_code == 201, response.text
         assert response.json()["state"] == "REQUESTED"

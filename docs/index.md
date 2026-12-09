@@ -46,9 +46,16 @@ negotiations, agreements and transfers to anonymous sessions:
 - Negotiation and transfer requests carry exactly one
   `Authorization: Bearer <token>`. Version discovery, the catalogue and the
   session endpoint stay open.
-- Any missing, invalid, expired or foreign token, and another session's process
-  or agreement, gets the same `404` as an unknown process; there is no `401`.
-  The token and the ownership of an addressed process are checked before the
+- A request that authenticates no session gets RFC 6750's answer with a
+  `WWW-Authenticate` challenge, `Bearer realm="<protocol>"`: `401` for a
+  missing, foreign-scheme, invalid or expired token (`error="invalid_token"` for
+  a bearer token that is not accepted, its description saying whether it
+  expired), `400` (`invalid_request`) for more than one `Authorization` field or
+  a `Bearer` credential without a token. It depends only on the authorization
+  and the path. An authenticated session addressing another session's process
+  or agreement gets the same `404` as an unknown
+  process, as DSP requires of a client that is not authorized. The token and
+  the ownership of an addressed process are checked before the
   method or body; a transfer request's `agreementId` is resolved right after the
   body passes schema validation. Negotiation and transfer responses carry
   `Cache-Control: no-store`.
@@ -69,8 +76,10 @@ Departures from the Tier 1 text and known gaps: the `assignee` is the session's
 party identifier rather than the Consumer process identifier of Tier 1 Section
 11.5; transfer idempotency (Tier 1 Section 12.2) is per session and
 `consumerPid`; a consumer cannot end its own processes once its token expires,
-and learns only from the provider's termination callback that they ended; and
-outbound callbacks carry no `Authorization` header.
+and learns only from the provider's termination callback that they ended; DSP's
+`404` rule for a client that is not authorized is read as covering authorization
+only, so authentication failures answer RFC 6750's `401`; and outbound callbacks
+carry no `Authorization` header.
 
 Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
 `/dsp/tier1` answer with `application/json` DSP error documents.

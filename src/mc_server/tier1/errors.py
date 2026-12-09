@@ -181,9 +181,9 @@ def process_error_document(kind: ProcessKind, reason: str, code: str, provider_p
 def process_not_found(kind: ProcessKind, provider_pid: str = "") -> DspProtocolError:
     """Return the one uniform not-found error of a negotiation or transfer endpoint.
 
-    The same error answers a missing, invalid or foreign authorization, an unknown
-    process, a process owned by another party, an unknown or foreign agreement,
-    and an unrouted path under a process area, so none of these cases can be told
+    The same error answers, for an authenticated party, an unknown process, a
+    process owned by another party, an unknown or foreign agreement, and an
+    unrouted path under a process area, so none of these cases can be told
     apart. It depends only on the area and the route's provider process segment.
 
     :param kind: Process area.
@@ -195,6 +195,32 @@ def process_not_found(kind: ProcessKind, provider_pid: str = "") -> DspProtocolE
         404,
         "not found",
         code="not-found",
+        provider_pid=_route_provider_pid(provider_pid),
+        consumer_pid="",
+    )
+
+
+def authentication_failed(
+    kind: ProcessKind, provider_pid: str, *, status_code: int, code: str, reason: str
+) -> DspProtocolError:
+    """Return the error of a negotiation or transfer request that authenticates no party.
+
+    Like :func:`process_not_found`, it depends only on the area, the route's
+    provider process segment and the authenticator's answer, so it reveals
+    nothing about whether the process exists.
+
+    :param kind: Process area.
+    :param provider_pid: Provider process segment of the route, if any.
+    :param status_code: ``401``, or ``400`` for a malformed request.
+    :param code: Authenticator's error code.
+    :param reason: Authenticator's reason.
+    :return: Error with an empty ``consumerPid``.
+    """
+    return DspProtocolError(
+        kind,
+        status_code,
+        reason,
+        code=code,
         provider_pid=_route_provider_pid(provider_pid),
         consumer_pid="",
     )
@@ -235,6 +261,7 @@ __all__ = [
     "DspRoute",
     "ErrorKind",
     "ProcessKind",
+    "authentication_failed",
     "classify_route",
     "error_document",
     "error_kind",

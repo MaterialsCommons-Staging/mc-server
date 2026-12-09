@@ -1,6 +1,7 @@
 """Adapt the full DSP Tier 2 contract: the Tier 1 catalogue plus the connector."""
 
 import asyncio
+import re
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from datetime import datetime
 from functools import partial
 
 from httk.serve.http import ServeApp
+from httk.serve.http.identifiers import is_json_encodable_text
 from httk.serve.http.openapi import (
     OpenAPIRequest,
     OperationBinding,
@@ -19,7 +21,13 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mc_server.tier1 import adapt_protocol_error, catalogue_operations, install_route_error_handlers, request_error
-from mc_server.tier1.errors import DspProtocolError, classify_route, error_kind, process_not_found
+from mc_server.tier1.errors import (
+    DspProtocolError,
+    authentication_failed,
+    classify_route,
+    error_kind,
+    process_not_found,
+)
 
 from .authentication import AuthenticatedParty
 from .provider import MCDSPProvider
@@ -94,6 +102,8 @@ async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
 
 
 _MISSING = object()
+_FIELD_VALUE = re.compile(r"[\x20-\x7e]+")
+"""A non-empty printable-ASCII header field value."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,9 +119,12 @@ class _ConsumerGate:
 
     For a route under the negotiation or transfer area, the request must carry
     exactly one ``Authorization`` field line that the provider's authenticator
-    accepts, and every path other than the two exact creation paths must address
-    one of that party's own processes. Otherwise the uniform not-found error
-    answers before the method or body is examined further. Every response in
+    accepts. Otherwise the authenticator's challenge answers (``401``, or
+    ``400`` for a malformed request, with ``WWW-Authenticate``; RFC 6750) before
+    anything about the addressed process is looked up. An authenticated party
+    must address one of its own processes on every path other than the two
+    exact creation paths; otherwise the uniform not-found error answers. Both
+    answer before the method or body is examined further. Every response in
     these areas carries ``Cache-Control: no-store``, with one exception: an
     application created with ``debug=True`` answers an unexpected failure with
     Starlette's debug traceback (plain text, or HTML for a browser) instead of
@@ -141,36 +154,60 @@ class _ConsumerGate:
                 message = {**message, "headers": [*headers, (b"cache-control", b"no-store")]}
             await send(message)
 
-        consumer = self._authenticate(scope)
-        if (
-            consumer is not None
-            and not creation
-            and not await self.provider.connector.owns(kind, provider_pid, consumer.party)
-        ):
-            consumer = None
+        authorizations = [
+            value.decode("latin-1") for name, value in scope["headers"] if name.lower() == b"authorization"
+        ]
+        authenticator = self.provider.authenticator
+        consumer = authenticator.authenticate(authorizations[0]) if len(authorizations) == 1 else None
         if consumer is None:
+            challenge = authenticator.challenge(tuple(authorizations))
+            status_code, www_authenticate = challenge.status_code, challenge.www_authenticate
+            code, reason = challenge.code, challenge.reason
+            if (
+                type(status_code) is not int
+                or status_code not in (400, 401)
+                or not isinstance(www_authenticate, str)
+                or not _FIELD_VALUE.fullmatch(www_authenticate)
+                or not isinstance(code, str)
+                or not isinstance(reason, str)
+                or not code
+                or not reason
+                or not is_json_encodable_text(code)
+                or not is_json_encodable_text(reason)
+            ):
+                raise RuntimeError("the consumer authenticator returned a malformed challenge")
+            error = authentication_failed(kind, provider_pid, status_code=status_code, code=code, reason=reason)
+            response = JSONResponse(
+                error.as_document(), status_code=status_code, headers={"WWW-Authenticate": www_authenticate}
+            )
+            await response(scope, receive, send_no_store)
+            return
+        party = _party(consumer)
+        if not creation and not await self.provider.connector.owns(kind, provider_pid, party.party):
             response = JSONResponse(process_not_found(kind, provider_pid).as_document(), status_code=404)
             await response(scope, receive, send_no_store)
             return
-        token = _CONSUMER.set(consumer)
+        token = _CONSUMER.set(party)
         try:
             await self.app(scope, receive, send_no_store)
         finally:
             _CONSUMER.reset(token)
 
-    def _authenticate(self, scope: Scope) -> AuthenticatedParty | None:
-        """Return the party of the request's single ``Authorization`` field line, if any."""
-        values = [value for name, value in scope["headers"] if name.lower() == b"authorization"]
-        if len(values) != 1:
-            return None
-        consumer = self.provider.authenticator.authenticate(values[0].decode("latin-1"))
-        party = getattr(consumer, "party", None)
-        expires_at = getattr(consumer, "expires_at", _MISSING)
-        if not isinstance(party, str) or party == "":
-            return None
-        if expires_at is not None and (not isinstance(expires_at, datetime) or expires_at.utcoffset() is None):
-            return None
-        return _Party(party, expires_at)
+
+def _party(consumer: object) -> _Party:
+    """Snapshot an authenticated party.
+
+    :param consumer: What the authenticator returned for an accepted authorization.
+    :return: The validated party identifier and expiry.
+    :raises RuntimeError: If the authenticator returned no valid party.
+    """
+    party = getattr(consumer, "party", None)
+    expires_at = getattr(consumer, "expires_at", _MISSING)
+    if not isinstance(party, str) or party == "":
+        raise RuntimeError("the consumer authenticator returned a malformed party")
+    if expires_at is not None and (not isinstance(expires_at, datetime) or expires_at.utcoffset() is None):
+        raise RuntimeError("the consumer authenticator returned a malformed expiry")
+    return _Party(party, expires_at)
 
 
 def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
@@ -182,13 +219,17 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
 
     Negotiation and transfer requests are authenticated first, by the
     provider's authenticator from the request's single ``Authorization`` field
-    line, and bound to that party's processes and agreements. A missing,
-    duplicated, unrecognised, malformed, expired or foreign authorization, a
-    process or agreement of another party, and an unknown one all receive the
-    same ``404`` document (DSP: "If the client is not authorized, the Consumer
-    or Provider MUST return an HTTP 404 (Not Found) response"). The
-    authorization, and for a path addressing a provider process also that
-    process's ownership, are checked before the method or body is examined. The
+    line, and bound to that party's processes and agreements. A request that
+    authenticates no party (missing, duplicated, unrecognised, malformed or
+    expired authorization) gets the authenticator's RFC 6750 answer: ``401``,
+    or ``400`` for a malformed request, with a ``WWW-Authenticate`` challenge
+    and an error document that depends only on the authorization and the
+    route. For an authenticated party, a process or agreement of another
+    party and an unknown one receive the same ``404`` document (DSP: "If the
+    client is not authorized, the Consumer or Provider MUST return an HTTP 404
+    (Not Found) response"). The authorization, and for a path addressing a
+    provider process also that process's ownership, are checked before the
+    method or body is examined. The
     ``agreementId`` of a transfer request is resolved for the party after the
     body passes schema validation, which depends only on the body, and before
     any other check. Every negotiation and transfer response carries

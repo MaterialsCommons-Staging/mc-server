@@ -7,7 +7,7 @@ import hmac
 import math
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -34,6 +34,9 @@ _MAXIMUM_LIFETIME = timedelta(days=366)
 _AUTHORIZATION = re.compile(rf"Bearer +([A-Za-z0-9_-]{{{_TOKEN_CHARACTERS}}})", re.IGNORECASE | re.ASCII)
 """An ``Authorization`` value holding one bearer token, the scheme matched case-insensitively."""
 
+_BEARER_SCHEME = re.compile(r"Bearer(?:[ \t]+(.*))?", re.IGNORECASE | re.ASCII | re.DOTALL)
+"""An ``Authorization`` value using the ``Bearer`` scheme, capturing what follows it."""
+
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
@@ -50,6 +53,38 @@ class SessionIdentity:
 
     party: str
     expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SessionChallenge:
+    """The RFC 6750 answer to a request whose authorization is not a valid session token.
+
+    :param status_code: ``401``, or ``400`` when the request is malformed.
+    :param www_authenticate: ``WWW-Authenticate`` field value, a ``Bearer`` challenge.
+    :param code: The RFC 6750 error code, or ``authentication-required`` when
+        the request carries no ``Bearer`` credential at all.
+    :param reason: Human-readable explanation.
+    """
+
+    status_code: int
+    www_authenticate: str
+    code: str
+    reason: str
+
+
+_CHALLENGE = f'Bearer realm="{ANONYMOUS_SESSION_PROTOCOL}"'
+"""The ``Bearer`` challenge with its one ``realm`` auth-param, which RFC 6750 requires; the realm is the protocol."""
+
+_REQUIRED = SessionChallenge(
+    401,
+    _CHALLENGE,
+    "authentication-required",
+    "authenticate with Authorization: Bearer <anonymous-session token>",
+)
+
+
+def _challenge(status_code: int, code: str, reason: str) -> SessionChallenge:
+    return SessionChallenge(status_code, f'{_CHALLENGE}, error="{code}", error_description="{reason}"', code, reason)
 
 
 class AnonymousSessions:
@@ -137,6 +172,43 @@ class AnonymousSessions:
         :return: The token's session, or ``None``.
         :raises ValueError: If the clock does not return an aware datetime.
         """
+        signed = self._signed(authorization)
+        if signed is None:
+            return None
+        session, expiry = signed
+        if not self._now() < expiry:
+            return None
+        return SessionIdentity(f"urn:uuid:{session}", datetime.fromtimestamp(expiry, UTC))
+
+    def challenge(self, authorizations: Sequence[str]) -> SessionChallenge:
+        """Return the RFC 6750 answer to ``Authorization`` values that authenticate no session.
+
+        Every challenge is ``Bearer`` with this protocol as its ``realm``. With no
+        value, or one of another scheme, it carries no error code (RFC 6750,
+        Section 3.1). More than one value, or a ``Bearer`` value without a token,
+        is an ``invalid_request`` (``400``); any other bearer value that is not a
+        token issued under this key, or one that has expired, is an
+        ``invalid_token`` (``401``), the expiry named only for a token whose MAC
+        verifies. The answer never depends on what the request addresses.
+
+        :param authorizations: Every ``Authorization`` value of the request.
+        :return: Status, ``WWW-Authenticate`` value, code and reason to answer with.
+        :raises ValueError: If the clock does not return an aware datetime.
+        """
+        if len(authorizations) > 1:
+            return _challenge(400, "invalid_request", "send exactly one Authorization field")
+        bearer = _BEARER_SCHEME.fullmatch(authorizations[0]) if authorizations else None
+        if bearer is None:
+            return _REQUIRED
+        if not (bearer.group(1) or "").strip(" \t"):
+            return _challenge(400, "invalid_request", "the Bearer credential holds no token")
+        signed = self._signed(authorizations[0])
+        if signed is not None and not self._now() < signed[1]:
+            return _challenge(401, "invalid_token", "the access token expired; obtain a new session")
+        return _challenge(401, "invalid_token", "the access token is not a valid anonymous-session token")
+
+    def _signed(self, authorization: str | None) -> tuple[UUID, int] | None:
+        """Return the session and expiry of a bearer value whose token MAC verifies, expired or not."""
         if not isinstance(authorization, str) or not authorization.isascii():
             return None
         match = _AUTHORIZATION.fullmatch(authorization)
@@ -152,10 +224,7 @@ class AnonymousSessions:
         payload, mac = raw[:_PAYLOAD_BYTES], raw[_PAYLOAD_BYTES:]
         if not hmac.compare_digest(mac, self._mac(payload)):
             return None
-        expiry = int.from_bytes(payload[_SESSION_BYTES:], "big")
-        if not self._now() < expiry:
-            return None
-        return SessionIdentity(f"urn:uuid:{UUID(bytes=payload[:_SESSION_BYTES])}", datetime.fromtimestamp(expiry, UTC))
+        return UUID(bytes=payload[:_SESSION_BYTES]), int.from_bytes(payload[_SESSION_BYTES:], "big")
 
     def _mac(self, payload: bytes) -> bytes:
         """Authenticate one token payload under the server key."""
@@ -169,4 +238,10 @@ class AnonymousSessions:
         return now.timestamp()
 
 
-__all__ = ["ANONYMOUS_SESSION_PROTOCOL", "ANONYMOUS_SESSION_VERSION", "AnonymousSessions", "SessionIdentity"]
+__all__ = [
+    "ANONYMOUS_SESSION_PROTOCOL",
+    "ANONYMOUS_SESSION_VERSION",
+    "AnonymousSessions",
+    "SessionChallenge",
+    "SessionIdentity",
+]

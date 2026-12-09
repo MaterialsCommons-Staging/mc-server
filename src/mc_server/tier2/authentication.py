@@ -1,6 +1,6 @@
 """The consumer-authentication interface a Tier 2 provider binds its processes to."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -26,13 +26,41 @@ class AuthenticatedParty(Protocol):
         ...
 
 
+class AuthenticationChallenge(Protocol):
+    """How to answer a request whose ``Authorization`` authenticates nobody (RFC 6750, Section 3)."""
+
+    @property
+    def status_code(self) -> int:
+        """Return ``401``, or ``400`` for a malformed request."""
+        ...
+
+    @property
+    def www_authenticate(self) -> str:
+        """Return the ``WWW-Authenticate`` field value, printable ASCII."""
+        ...
+
+    @property
+    def code(self) -> str:
+        """Return the non-empty error code of the DSP error document."""
+        ...
+
+    @property
+    def reason(self) -> str:
+        """Return the non-empty reason of the DSP error document."""
+        ...
+
+
 class ConsumerAuthenticator(Protocol):
     """Authenticate the party behind a DSP request from its ``Authorization`` value.
 
     DSP leaves the semantics of authorization tokens outside the specification.
     The provider binds every negotiation, agreement and transfer to the party
-    identifier returned here, and answers ``404`` whenever a request needs one
-    and none is returned. Once a party's authentication expires, the provider
+    identifier returned here. A request that needs a party and authenticates
+    none is answered as :meth:`challenge` says, with ``401`` or ``400`` and a
+    ``WWW-Authenticate`` challenge, before anything about the addressed process
+    is looked up; an authenticated party that addresses a process or agreement
+    that is not its own gets ``404``, as DSP requires of a client that is not
+    authorized. Once a party's authentication expires, the provider
     terminates its open processes, since the party can no longer reach them. The
     interface is structural: an authenticator need not import or subclass
     anything from :mod:`mc_server.tier2`.
@@ -52,5 +80,16 @@ class ConsumerAuthenticator(Protocol):
         """
         ...
 
+    def challenge(self, authorizations: Sequence[str]) -> AuthenticationChallenge:
+        """Return the answer to a request whose ``Authorization`` values authenticate nobody.
 
-__all__ = ["AuthenticatedParty", "ConsumerAuthenticator"]
+        The answer must depend only on the values, never on what the request
+        addresses, so that it reveals nothing about any process or agreement.
+
+        :param authorizations: Every ``Authorization`` value of the request, in order.
+        :return: The status, challenge, code and reason to answer with.
+        """
+        ...
+
+
+__all__ = ["AuthenticatedParty", "AuthenticationChallenge", "ConsumerAuthenticator"]

@@ -76,18 +76,32 @@ provider issues anonymous session tokens over a public endpoint.
   (`/dsp/2025-1/negotiations/...`, `/dsp/2025-1/transfers/...`) must carry exactly
   one `Authorization: Bearer <token>` field. Version discovery, the catalogue,
   the dataset request and the session endpoint need none.
-- **Failures.** A missing, duplicated, unrecognised, malformed, tampered or
-  expired token, and a process or agreement of another session, all receive the
-  same `404` DSP error document as an unknown process (DSP: "If the client is
-  not authorized, the Consumer or Provider MUST return an HTTP 404 (Not Found)
-  response"). The token, and for a request addressing a provider process
+- **Failures.** A request that authenticates no session gets an RFC 6750
+  answer with a `WWW-Authenticate` challenge and the operation's DSP error
+  document:
+  - no `Authorization`, or one of another scheme: `401`,
+    `WWW-Authenticate: Bearer realm="tag:materialscommons.eu,2026:dsp/prototype-anonymous-session"`
+    (the realm is the session protocol), code `authentication-required`;
+  - a malformed, tampered or unrecognised bearer token: `401`, the same
+    challenge with `error="invalid_token"` and an `error_description`;
+  - an expired token: `401`, `invalid_token`, with the description saying it
+    expired (said only of a token whose signature verifies);
+  - more than one `Authorization` field, or `Bearer` without a token: `400`,
+    `invalid_request`.
+
+  This answer depends only on the authorization and the path, and is given
+  before anything about the addressed process is looked up, so it reveals
+  nothing about which processes exist. An authenticated session that addresses
+  a process or agreement of another session gets the same `404` DSP error
+  document as an unknown process (DSP: "If the client is not authorized, the
+  Consumer or Provider MUST return an HTTP 404 (Not Found) response"). The
+  token, and for a request addressing a provider process
   (`/dsp/2025-1/negotiations/<providerPid>...`, `/dsp/2025-1/transfers/<providerPid>...`)
   also the ownership of that process, are checked before the method or body is
   examined. The `agreementId` of a transfer request is resolved for the session
   right after the body passes schema validation, which depends only on the body
-  and not on whether the agreement exists, and before any other check. RFC
-  6750's `401`/`WWW-Authenticate` is deliberately not used. Every negotiation
-  and transfer response carries `Cache-Control: no-store`.
+  and not on whether the agreement exists, and before any other check. Every
+  negotiation and transfer response carries `Cache-Control: no-store`.
 - **What a token is.** The token is opaque to clients. It is a random session
   identifier and an expiry, authenticated with HMAC-SHA256 under a server key
   that is random per process; nothing is stored, and there is no renewal or
@@ -129,6 +143,11 @@ Deliberate departures and gaps, recorded for the specifications in
 - A consumer cannot end its processes after its token expires: the provider
   terminates them instead, and the consumer learns of it only through the
   termination callback.
+- DSP's 404 rule ("If the client is not authorized ...") is read as covering
+  authorization only: a request that authenticates no party gets RFC 6750's
+  `401` (or `400`) with `WWW-Authenticate`, and only an authenticated party that
+  may not see a process or agreement gets `404`. The Eclipse Dataspace
+  Components connector's development branch answers `404` in both cases.
 - Outbound callbacks to the consumer carry no `Authorization` header, although
   DSP says requests SHOULD use one.
 - The catalogue stays open and the data address of a started transfer is the

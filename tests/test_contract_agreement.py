@@ -29,12 +29,14 @@ from mc_server.tier1.validation import tier1_contract
 from mc_server.tier2 import MCDSPProvider, create_dsp_app
 from mc_server.tier2.validation import mcdsp_contract
 
-_EXPECTED_FULLY_SKIPPED = 0
+_EXPECTED_FULLY_SKIPPED = 1
 """Measured count of `DspProtocolError(...)` calls under `src/mc_server/tier1/` and
 `src/mc_server/tier2/` whose status argument is not itself a literal int, so neither
-part of the pair can be checked against the contract. Currently every such call site
-uses a literal status, even where the kind is a variable, so this is 0 today;
-pinned exactly so a newly introduced fully-unchecked call site is caught."""
+part of the pair can be checked against the contract. The one such call site is
+`authentication_failed`, whose 400 or 401 comes from the authenticator's challenge;
+the gate admits only those two, and both are declared on every negotiation and
+transfer operation (pinned by the declared-status count above). Pinned exactly so a newly
+introduced fully-unchecked call site is caught."""
 
 
 def _config(**changes: object) -> Tier1Config:
@@ -89,7 +91,7 @@ def test_static_error_kinds_match_every_contract_declared_error_schema() -> None
     # forces the mapping (and this test) to be extended, rather than silently
     # covering only a subset of the kinds that exist.
     assert schema_kinds == {"catalog", "negotiation", "transfer"} == set(get_args(ErrorKind.__value__))
-    assert assertions == 29  # non-trivial and exact: pins the contract's declared error-status count too
+    assert assertions == 43  # non-trivial and exact: pins the contract's declared error-status count too
 
     # version_discovery declares NO error response at all, so no DSP error document is ever
     # emitted for it: GET /.well-known/dspace-version takes no body and no parameters, so the

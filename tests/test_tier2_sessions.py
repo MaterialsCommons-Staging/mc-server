@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Self
 
 import pytest
@@ -44,16 +45,14 @@ def _message(type_name: str, **members: JsonValue) -> dict[str, JsonValue]:
     return {"@context": [DSP_CONTEXT], "@type": type_name, **members}
 
 
-def _wire(response) -> tuple[object, ...]:
-    """Return what a client can observe of a response, for byte-for-byte comparisons."""
-    headers = response.headers
-    return (
-        response.status_code,
-        response.content,
-        headers.get("content-type"),
-        headers.get("content-length"),
-        headers.get("cache-control"),
-    )
+def _wire(response, *, ignore: tuple[str, ...] = ()) -> tuple[object, ...]:
+    """Return what a client can observe of a response, for byte-for-byte comparisons.
+
+    Every header but ``date`` and ``server`` counts, so a difference in any of them shows.
+    """
+    skipped = {"date", "server", *ignore}
+    headers = sorted((name, value) for name, value in response.headers.multi_items() if name not in skipped)
+    return (response.status_code, response.content, tuple(headers))
 
 
 def _validated_error(response) -> dict[str, JsonValue]:
@@ -219,105 +218,164 @@ _NEGOTIATION_EVENT = _message(
 _TRANSFER_COMPLETION = _message("TransferCompletionMessage", providerPid="{pid}", consumerPid="t1")
 
 
-@pytest.mark.parametrize(
-    "endpoint",
-    [
-        "negotiation_request",
-        "negotiation_state",
-        "negotiation_event",
-        "transfer_request",
-        "transfer_state",
-        "transfer_completion",
-    ],
+_REALM = 'Bearer realm="tag:materialscommons.eu,2026:dsp/prototype-anonymous-session"'
+_REQUIRED = (401, _REALM, "authentication-required")
+_INVALID = (
+    401,
+    f'{_REALM}, error="invalid_token", error_description="the access token is not a valid anonymous-session token"',
+    "invalid_token",
 )
-def test_every_authorization_failure_gets_the_same_404(endpoint: str) -> None:
-    """Missing, malformed, tampered, expired, duplicated or foreign tokens cannot be told from an unknown process."""
+_EXPIRED = (
+    401,
+    f'{_REALM}, error="invalid_token", error_description="the access token expired; obtain a new session"',
+    "invalid_token",
+)
+_DUPLICATED = (
+    400,
+    f'{_REALM}, error="invalid_request", error_description="send exactly one Authorization field"',
+    "invalid_request",
+)
+_EMPTY = (
+    400,
+    f'{_REALM}, error="invalid_request", error_description="the Bearer credential holds no token"',
+    "invalid_request",
+)
+
+
+def _request(endpoint: str, negotiation: str, transfer: str, agreement: str):
+    return {
+        "negotiation_request": (
+            "POST",
+            "/dsp/2025-1/negotiations/request",
+            _message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
+        ),
+        "negotiation_state": ("GET", f"/dsp/2025-1/negotiations/{negotiation}", None),
+        "negotiation_event": (
+            "POST",
+            f"/dsp/2025-1/negotiations/{negotiation}/events",
+            {**_NEGOTIATION_EVENT, "providerPid": negotiation, "consumerPid": "c2"},
+        ),
+        "transfer_request": (
+            "POST",
+            "/dsp/2025-1/transfers/request",
+            _message(
+                "TransferRequestMessage",
+                consumerPid="t9",
+                callbackAddress=CALLBACK,
+                agreementId=agreement,
+                format=CSV,
+            ),
+        ),
+        "transfer_state": ("GET", f"/dsp/2025-1/transfers/{transfer}", None),
+        "transfer_completion": (
+            "POST",
+            f"/dsp/2025-1/transfers/{transfer}/completion",
+            {**_TRANSFER_COMPLETION, "providerPid": transfer},
+        ),
+    }[endpoint]
+
+
+_ENDPOINTS = [
+    "negotiation_request",
+    "negotiation_state",
+    "negotiation_event",
+    "transfer_request",
+    "transfer_state",
+    "transfer_completion",
+]
+
+
+@pytest.mark.parametrize("endpoint", _ENDPOINTS)
+def test_authentication_failures_get_an_rfc6750_challenge_that_ignores_the_addressed_process(endpoint: str) -> None:
+    """Missing, foreign-scheme, malformed, tampered, expired or duplicated authorizations (RFC 6750, Section 3).
+
+    The answer is the same whether the addressed process exists or not, and comes before the body is read.
+    """
     with Harness() as harness, Harness() as empty:
         owner = harness.token()
         foreign = harness.token()
         _pid, agreement = harness.finalize(owner)
         transfer = harness.transfer(owner, agreement).json()["providerPid"]
         negotiation = harness.negotiate(owner, "c2")
-        method, path, body = {
-            "negotiation_request": (
-                "POST",
-                "/dsp/2025-1/negotiations/request",
-                _message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
-            ),
-            "negotiation_state": ("GET", f"/dsp/2025-1/negotiations/{negotiation}", None),
-            "negotiation_event": (
-                "POST",
-                f"/dsp/2025-1/negotiations/{negotiation}/events",
-                {**_NEGOTIATION_EVENT, "providerPid": negotiation, "consumerPid": "c2"},
-            ),
-            "transfer_request": (
-                "POST",
-                "/dsp/2025-1/transfers/request",
-                _message(
-                    "TransferRequestMessage",
-                    consumerPid="t9",
-                    callbackAddress=CALLBACK,
-                    agreementId=agreement,
-                    format=CSV,
-                ),
-            ),
-            "transfer_state": ("GET", f"/dsp/2025-1/transfers/{transfer}", None),
-            "transfer_completion": (
-                "POST",
-                f"/dsp/2025-1/transfers/{transfer}/completion",
-                {**_TRANSFER_COMPLETION, "providerPid": transfer},
-            ),
-        }[endpoint]
-        variants: list[list[tuple[str, str]]] = [
-            [],
-            [("Authorization", "")],
-            [("Authorization", owner)],
-            [("Authorization", f"Basic {owner}")],
-            [("Authorization", f"Bearer {owner}x")],
-            [("Authorization", f"Bearer {_tampered(owner)}")],
-            [("Authorization", f"Bearer {_expired_token()}")],
-            [("Authorization", f"Bearer {owner}"), ("Authorization", f"Bearer {owner}")],
-            [("Authorization", ""), ("Authorization", f"Bearer {owner}")],
-            [("Authorization", f"Bearer {owner}"), ("Authorization", "")],
-            [("Authorization", f"Bearer {owner}"), ("Authorization", f"Bearer {foreign}")],
-            [("Authorization", f"Bearer {foreign}"), ("Authorization", f"Bearer {owner}")],
+        method, path, body = _request(endpoint, negotiation, transfer, agreement)
+        variants: list[tuple[list[tuple[str, str]], tuple[int, str, str]]] = [
+            ([], _REQUIRED),
+            ([("Authorization", "")], _REQUIRED),
+            ([("Authorization", owner)], _REQUIRED),
+            ([("Authorization", f"Basic {owner}")], _REQUIRED),
+            ([("Authorization", "Bearer")], _EMPTY),
+            ([("Authorization", "bearer \t ")], _EMPTY),
+            ([("Authorization", f"Bearer\t{owner}")], _INVALID),
+            ([("Authorization", f"Bearer {owner}x")], _INVALID),
+            ([("Authorization", f"bearer {_tampered(owner)}")], _INVALID),
+            ([("Authorization", f"Bearer {_expired_token()}")], _EXPIRED),
+            ([("Authorization", f"Bearer {owner}"), ("Authorization", f"Bearer {owner}")], _DUPLICATED),
+            ([("Authorization", ""), ("Authorization", f"Bearer {owner}")], _DUPLICATED),
+            ([("Authorization", f"Bearer {owner}"), ("Authorization", f"Bearer {foreign}")], _DUPLICATED),
         ]
-        clients = [harness.client] * len(variants)
-        if endpoint != "negotiation_request":
-            # A foreign session, and the owner's own session where the process or agreement does not exist.
-            variants += [[("Authorization", f"Bearer {foreign}")], [("Authorization", f"Bearer {owner}")]]
-            clients += [harness.client, empty.client]
-        if endpoint == "transfer_request":
-            variants.append([("Authorization", f"Bearer {owner}")])
-            clients.append(harness.client)
         callbacks = len(harness.callbacks)
-        bodies = set()
-        for index, (headers, client) in enumerate(zip(variants, clients, strict=True)):
-            payload = body
-            if endpoint == "transfer_request" and index == len(variants) - 1:
-                payload = {**body, "agreementId": MISSING}  # type: ignore[dict-item]
-            response = client.request(method, path, json=payload, headers=headers)
-            assert response.status_code == 404, (headers, response.text)
+        for headers, (status, challenge, code) in variants:
+            responses = [harness.client.request(method, path, json=body, headers=headers)]
+            responses.append(empty.client.request(method, path, json=body, headers=headers))
+            if method == "POST":
+                responses.append(
+                    harness.client.post(
+                        path, content=b"{not json", headers=[*headers, ("Content-Type", "application/json")]
+                    )
+                )
+            assert len({_wire(response) for response in responses}) == 1, headers
+            response = responses[0]
+            assert response.status_code == status, (headers, response.text)
+            assert response.headers["www-authenticate"] == challenge
             assert response.headers["cache-control"] == "no-store"
             document = _validated_error(response)
-            assert document["code"] == "not-found"
+            assert document["code"] == code
             assert document["consumerPid"] == ""
-            bodies.add(_wire(response))
-        assert len(bodies) == 1
         harness.drain()
         assert len(harness.callbacks) == callbacks
         assert harness.negotiation_state(owner, negotiation) == "AGREED"
         assert harness.transfer_state(owner, transfer) == "STARTED"
-        if method == "POST":
-            # The gate runs before body validation: a malformed body is a 404, not a 400, without a
-            # valid token and, on a process address, with another session's valid token.
-            refusals = [{}] if path.endswith("/request") else [{}, _bearer(foreign)]
-            for headers in refusals:
-                malformed = harness.client.post(
-                    path, content=b"{not json", headers={**headers, "Content-Type": "application/json"}
+
+
+@pytest.mark.parametrize("endpoint", [endpoint for endpoint in _ENDPOINTS if endpoint != "negotiation_request"])
+def test_an_authenticated_party_gets_the_same_404_for_foreign_and_unknown_processes(endpoint: str) -> None:
+    """DSP: "If the client is not authorized, the Consumer or Provider MUST return an HTTP 404 (Not Found) response"."""
+    with Harness() as harness, Harness() as empty:
+        owner = harness.token()
+        foreign = harness.token()
+        _pid, agreement = harness.finalize(owner)
+        transfer = harness.transfer(owner, agreement).json()["providerPid"]
+        negotiation = harness.negotiate(owner, "c2")
+        method, path, body = _request(endpoint, negotiation, transfer, agreement)
+        callbacks = len(harness.callbacks)
+        # A foreign session, and the owner's own session where the process or agreement does not exist.
+        responses = [
+            harness.client.request(method, path, json=body, headers=_bearer(foreign)),
+            empty.client.request(method, path, json=body, headers=_bearer(owner)),
+        ]
+        if endpoint == "transfer_request":
+            responses.append(
+                harness.client.request(method, path, json={**body, "agreementId": MISSING}, headers=_bearer(owner))  # type: ignore[dict-item]
+            )
+        elif method == "POST":
+            # The ownership check runs before body validation: a malformed body is a 404, not a 400.
+            responses.append(
+                harness.client.post(
+                    path, content=b"{not json", headers={**_bearer(foreign), "Content-Type": "application/json"}
                 )
-                assert malformed.status_code == 404
-                assert _wire(malformed) in bodies
+            )
+        for response in responses:
+            assert response.status_code == 404, response.text
+            assert response.headers["cache-control"] == "no-store"
+            assert "www-authenticate" not in response.headers
+            document = _validated_error(response)
+            assert document["code"] == "not-found"
+            assert document["consumerPid"] == ""
+        assert len({_wire(response) for response in responses}) == 1
+        harness.drain()
+        assert len(harness.callbacks) == callbacks
+        assert harness.negotiation_state(owner, negotiation) == "AGREED"
+        assert harness.transfer_state(owner, transfer) == "STARTED"
 
 
 @dataclass(frozen=True)
@@ -581,9 +639,7 @@ def test_expired_session_processes_are_terminated_by_the_provider() -> None:
         assert harness.negotiation_state(bob, unexpired) == "AGREED"
 
         expired = harness.client.get(f"/dsp/2025-1/negotiations/{open_negotiation}", headers=_bearer(alice))
-        unknown = harness.client.get(f"/dsp/2025-1/negotiations/{open_negotiation}")
-        assert expired.status_code == 404
-        assert _wire(expired) == _wire(unknown)
+        assert (expired.status_code, expired.headers["www-authenticate"]) == _EXPIRED[:2]
 
         sent = len(harness.callbacks)
         harness.sweep()
@@ -787,7 +843,7 @@ def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> No
     with Harness() as harness:
         token = harness.token()
         pid = harness.negotiate(token)
-        gated = harness.client.get(f"/dsp/2025-1/negotiations/{pid}")
+        gated = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(harness.token()))
     app = create_dsp_app(harness.provider)
     app.user_middleware.clear()
     with TestClient(app) as client:
@@ -798,7 +854,7 @@ def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> No
         )
     assert bare.status_code == request.status_code == 404
     # The removed gate is what adds Cache-Control: no-store; everything else is identical.
-    assert _wire(bare)[:4] == _wire(gated)[:4]
+    assert _wire(bare) == _wire(gated, ignore=("cache-control",))
     assert _validated_error(request)["providerPid"] == ""
 
 
@@ -840,8 +896,8 @@ def test_unknown_paths_and_methods_answer_dsp_json_errors() -> None:
             else:
                 assert "cache-control" not in response.headers
         unrouted = harness.client.get(f"/dsp/2025-1/negotiations/{pid}/nope", headers=own)
-        missing = harness.client.get(f"/dsp/2025-1/negotiations/{pid}/nope")
-        assert _wire(unrouted) == _wire(missing)
+        foreign = harness.client.get(f"/dsp/2025-1/negotiations/{pid}/nope", headers=_bearer(harness.token()))
+        assert _wire(unrouted) == _wire(foreign)
 
 
 def test_unexpected_failures_answer_a_json_internal_error() -> None:
@@ -1165,6 +1221,46 @@ def test_control_characters_in_dsp_paths_answer_404_before_routing() -> None:
         assert "access_token" not in session.text
 
 
+@dataclass(frozen=True)
+class _Misbehaving:
+    """An authenticator that answers with fixed, possibly malformed, values."""
+
+    identity: object = None
+    answer: object = None
+
+    @property
+    def auth(self) -> dict[str, JsonValue]:
+        return {"protocol": "urn:example:misbehaving", "version": "1"}
+
+    def authenticate(self, authorization: str | None) -> object:
+        return self.identity
+
+    def challenge(self, authorizations: object) -> object:
+        return self.answer
+
+
+def _internal_errors(harness: Harness, authenticator: _Misbehaving) -> None:
+    """Every negotiation request answers a JSON 500 and nothing is created."""
+    with harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+    harness.provider.authenticator = authenticator  # type: ignore[assignment]  # deliberately malformed
+    with TestClient(harness.app, raise_server_exceptions=False) as client:
+        responses = [
+            client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token)),
+            client.post(
+                "/dsp/2025-1/negotiations/request",
+                json=_message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
+                headers=_bearer(token),
+            ),
+        ]
+    for response in responses:
+        assert response.status_code == 500, response.text
+        assert "www-authenticate" not in response.headers
+        assert _validated_error(response)["code"] == "internal-error"
+    assert list(harness.provider.connector._state._negotiations) == [pid]
+
+
 @pytest.mark.parametrize(
     "identity",
     [
@@ -1175,29 +1271,27 @@ def test_control_characters_in_dsp_paths_answer_404_before_routing() -> None:
         object(),
     ],
 )
-def test_an_empty_party_identifier_or_a_malformed_expiry_is_not_authenticated(identity: object) -> None:
-    class Empty:
-        @property
-        def auth(self) -> dict[str, JsonValue]:
-            return {"protocol": "urn:example:empty", "version": "1"}
+def test_a_malformed_party_from_the_authenticator_is_an_internal_error(identity: object) -> None:
+    _internal_errors(Harness(), _Misbehaving(identity=identity))
 
-        def authenticate(self, authorization: str | None) -> object:
-            return identity
 
-    with Harness() as harness:
-        token = harness.token()
-        pid = harness.negotiate(token)
-        expected = harness.client.get(f"/dsp/2025-1/negotiations/{MISSING}")
-        harness.provider.authenticator = Empty()  # type: ignore[assignment]  # deliberately malformed
-        refused = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
-        created = harness.client.post(
-            "/dsp/2025-1/negotiations/request",
-            json=_message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
-            headers=_bearer(token),
-        )
-        assert refused.status_code == created.status_code == expected.status_code == 404
-        assert _validated_error(created)["providerPid"] == ""
-        assert refused.headers["cache-control"] == "no-store"
+@pytest.mark.parametrize(
+    "answer",
+    [
+        SimpleNamespace(status_code=403, www_authenticate="Bearer", code="c", reason="r"),
+        SimpleNamespace(status_code=200, www_authenticate="Bearer", code="c", reason="r"),
+        SimpleNamespace(status_code=401.0, www_authenticate="Bearer", code="c", reason="r"),
+        SimpleNamespace(status_code=401, www_authenticate="Bearer", code="c", reason="\ud800"),
+        SimpleNamespace(status_code=401, www_authenticate="Bearer\r\nSet-Cookie: x=y", code="c", reason="r"),
+        SimpleNamespace(status_code=401, www_authenticate="", code="c", reason="r"),
+        SimpleNamespace(status_code=401, www_authenticate=b"Bearer", code="c", reason="r"),
+        SimpleNamespace(status_code=401, www_authenticate="Bearer", code="", reason="r"),
+        SimpleNamespace(status_code=401, www_authenticate="Bearer", code="c", reason=None),
+        None,
+    ],
+)
+def test_a_malformed_challenge_from_the_authenticator_is_an_internal_error(answer: object) -> None:
+    _internal_errors(Harness(), _Misbehaving(answer=answer))
 
 
 @pytest.mark.parametrize("method", ["HEAD", "PUT", "DELETE", "OPTIONS", "PATCH"])
