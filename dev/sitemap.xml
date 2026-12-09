@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/</loc>
+      </url>
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/</loc>
+      </url>
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/mc_server/</loc>
+      </url>
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/tier0/</loc>
+      </url>
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/tier1/</loc>
+      </url>
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/tier2/</loc>
+      </url>
+      <url>
+        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/anonymous_session/</loc>
+      </url>
+</urlset>
