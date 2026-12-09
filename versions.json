@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "project": "mc-dsp-server",
+  "url": "https://docs.httk.org/mc-dsp-server",
+  "source_commit": "8acf58d34d437348282901f826d542dcd0767742",
+  "default": {
+    "name": "dev:main",
+    "path": "dev/main/",
+    "channel": "dev"
+  },
+  "versions": [
+    {
+      "name": "dev:main",
+      "path": "dev/main/",
+      "channel": "dev"
+    }
+  ]
+}

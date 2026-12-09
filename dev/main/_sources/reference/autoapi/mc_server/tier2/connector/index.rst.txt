@@ -1,0 +1,537 @@
+mc_server.tier2.connector
+=========================
+
+.. py:module:: mc_server.tier2.connector
+
+.. autoapi-nested-parse::
+
+   DSP Connector: contract-negotiation and transfer-process control plane.
+
+   This subpackage owns the stateful DSP control plane. It reads the Tier 1
+   catalogue snapshot (its one-way dependency on :mod:`mc_server.tier1`) to validate
+   message offers and build transfer data addresses; the catalogue never imports
+   the connector.
+
+
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   /reference/autoapi/mc_server/tier2/connector/models/index
+   /reference/autoapi/mc_server/tier2/connector/serializers/index
+   /reference/autoapi/mc_server/tier2/connector/service/index
+   /reference/autoapi/mc_server/tier2/connector/state/index
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   mc_server.tier2.connector.UtcClock
+   mc_server.tier2.connector.UuidFactory
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.tier2.connector.ConnectorService
+
+
+Package Contents
+----------------
+
+.. py:class:: ConnectorService(catalog, *, automatic_progression = True, callback_sender = None, uuid_factory = uuid4, utc_clock = None, expiry_sweep_interval = timedelta(minutes=1))
+
+   Manage non-durable DSP contract negotiations and transfer processes.
+
+   Business methods accept and return only ordinary JSON dictionaries; a thin
+   HTTP adapter is responsible for route and response-code presentation. Every
+   consumer-facing method takes the authenticated party identifier ``consumer``.
+   A process belongs to the party that created it, and an agreement to the party
+   that negotiated it (its ``assignee``); for any other party a process or
+   agreement does not exist, and the same uniform not-found error
+   (:func:`~mc_server.tier1.errors.process_not_found`) answers both cases. All
+   process state is in memory and is lost on restart. Callback transitions are
+   never committed until a peer acknowledges a 2xx response, except the
+   termination of an expired consumer's process. The connector
+   reads the catalogue snapshot (its one-way dependency) to validate message
+   offers and to build the pull data address of an authorized transfer.
+
+   A process created with ``consumer_expires_at`` belongs to a party that can no
+   longer authenticate from that time on, and so can no longer reach it.
+   :meth:`terminate_expired` then terminates it as the provider: it stops the
+   process at once and sends the consumer the termination message, and when
+   that callback fails or is cancelled, the process is terminated locally all
+   the same and recorded as out of sync. Finalized negotiations and their
+   agreements stay, but their party can no longer use them.
+   :meth:`sweep_expired` runs it periodically.
+
+   :param catalog: Tier 1 catalogue service providing the dataset snapshot.
+   :param automatic_progression: Whether provider transitions run
+       automatically after each accepted request. The public
+       :attr:`automatic_progression` attribute may be changed between requests.
+   :param callback_sender: Optional asynchronous callback transport. Supplying
+       one bypasses default network policy and is useful for deterministic tests.
+   :param uuid_factory: Optional source for provider and agreement identifiers.
+       A provider process identifier it yields must be usable as one request
+       path segment; otherwise the request that needs it fails with
+       :class:`RuntimeError` before anything is stored.
+   :param utc_clock: Optional UTC clock used for agreement timestamps and to
+       decide which consumers have expired.
+   :param expiry_sweep_interval: Positive time between two runs of
+       :meth:`terminate_expired` in :meth:`sweep_expired`.
+
+
+   .. py:attribute:: automatic_progression
+      :value: True
+
+
+
+   .. py:method:: authorize_data_access(credential, dataset_id)
+      :async:
+
+
+      Return the dataset a data credential currently grants, if it is ``dataset_id``.
+
+      The credential is the one most recently sent in a start of a transfer of
+      a dataset served only through this connector. It is accepted while all
+      of these hold: the transfer is ``STARTED``, or the start carrying it is
+      still being delivered; the consumer's authentication has not expired by
+      the connector's clock; the transfer is not out of sync after an
+      undelivered callback; and the agreement's target is ``dataset_id``,
+      still served here in the transfer's format and still without a download
+      URL. Nothing is revoked explicitly: suspension, completion, termination,
+      expiry, a callback that could not be delivered and withdrawal from the
+      catalogue end the access as they happen, and a consumer resume after a
+      suspension restores it.
+
+      :param credential: Credential as presented.
+      :param dataset_id: Dataset the request addresses, or ``None`` for an unknown resource.
+      :return: The live dataset profile, or ``None`` when the credential grants nothing here.
+      :raises TypeError: If the connector's clock does not return an aware datetime.
+
+
+
+   .. py:method:: automatic_batch()
+
+      Create a response-local holder for automatic callback actions.
+
+      The HTTP adapter uses the returned holder to release callbacks only
+      from that response's background hook.  Ordinary callers do not
+      need this seam: their automatic callbacks are managed immediately after
+      the business method returns.
+
+      :return: An empty response-local automatic callback holder.
+
+
+
+   .. py:method:: has_automatic_actions(batch)
+
+      Report whether a response-local holder has callbacks to release.
+
+      :param batch: Holder returned by :meth:`automatic_batch`.
+      :return: Whether the holder contains at least one action.
+
+
+
+   .. py:method:: release_automatic(batch)
+      :async:
+
+
+      Start one response's automatic callbacks after its body was sent.
+
+      :param batch: Holder returned by :meth:`automatic_batch`.
+
+
+
+   .. py:method:: drain_automatic()
+      :async:
+
+
+      Wait until all provider-managed automatic callback tasks settle.
+
+
+
+   .. py:method:: cancel_automatic()
+      :async:
+
+
+      Cancel and drain provider-managed automatic callbacks at shutdown.
+
+
+
+   .. py:method:: terminate_expired()
+      :async:
+
+
+      Start terminating, as the provider, every open process of a consumer that has expired.
+
+      A consumer has expired once the connector's clock reaches its
+      ``consumer_expires_at``. Each such process that is not terminal and has no
+      callback in flight is stopped at once: it can make no other transition.
+      Its termination, with code ``authorization-expired``, is then sent as a
+      background callback, at most four of them at a time so that callbacks of
+      live processes keep their capacity. When that callback fails, or is
+      cancelled at shutdown, the process is terminated locally all the same and
+      its delivery is recorded as out of sync. A process skipped for a callback
+      in flight is handled by a later run. Callback failures are logged;
+      :meth:`drain_automatic` waits for the started terminations.
+
+      :raises TypeError: If the connector's clock does not return an aware datetime.
+
+
+
+   .. py:method:: sweep_expired()
+      :async:
+
+
+      Run :meth:`terminate_expired` once every sweep interval until cancelled.
+
+
+
+   .. py:method:: owns(kind, provider_pid, consumer)
+      :async:
+
+
+      Report whether a party owns one negotiation or transfer process.
+
+      :param kind: Process area of ``provider_pid``.
+      :param provider_pid: Provider process identifier.
+      :param consumer: Authenticated party identifier.
+      :return: Whether the process exists and was created by ``consumer``.
+
+
+
+   .. py:method:: get_negotiation(provider_pid, *, consumer)
+      :async:
+
+
+      Return one acknowledged negotiation process.
+
+      :param provider_pid: Provider negotiation process identifier.
+      :param consumer: Authenticated party identifier.
+      :return: Plain DSP negotiation document.
+      :raises DspProtocolError: If the party owns no such process.
+
+
+
+   .. py:method:: request_negotiation(message, *, consumer, consumer_expires_at = None, _automatic_batch = None)
+      :async:
+
+
+      Accept an initial consumer contract request.
+
+      The initial request must omit ``providerPid``, identify the configured
+      offer and dataset exactly, and provide an HTTPS callback. The new process
+      belongs to ``consumer``, which becomes the ``assignee`` of its agreement.
+      With automatic progression enabled, the agreement callback is scheduled
+      only after the returned process snapshot has been acknowledged to the caller.
+
+      :param message: Contract request message JSON.
+      :param consumer: Authenticated party identifier.
+      :param consumer_expires_at: Aware time from which ``consumer`` can no
+          longer authenticate, or ``None`` if it never expires.
+      :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
+      :return: Newly created DSP negotiation document.
+      :raises DspProtocolError: If message validation fails.
+      :raises TypeError: If ``consumer`` or ``consumer_expires_at`` is malformed.
+
+
+
+   .. py:method:: counter_request(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive a consumer counter-request after a provider offer.
+
+      :param provider_pid: Provider negotiation process identifier from the route.
+      :param message: Consumer contract request message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs,
+          policy, or the transition are invalid.
+
+
+
+   .. py:method:: negotiation_event(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive the only permitted consumer negotiation event, ``ACCEPTED``.
+
+      :param provider_pid: Provider negotiation process identifier from the route.
+      :param message: Contract-negotiation event message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs,
+          event, or transition are invalid.
+
+
+
+   .. py:method:: verify_agreement(provider_pid, message, *, consumer, _automatic_batch = None)
+      :async:
+
+
+      Receive consumer verification of an acknowledged agreement.
+
+      Once the transition from ``AGREED`` is known to be valid, the agreement is
+      validated before the process moves to ``VERIFIED``: its target must be a
+      dataset that the live catalogue still offers at this connector (its
+      ``assignee`` is ``consumer``, the process owner, by construction).
+      Otherwise, including when the publication source holds no dataset at all,
+      the process is left unchanged, no finalization is scheduled and the error
+      is ``invalid-agreement``.
+
+      :param provider_pid: Provider negotiation process identifier from the route.
+      :param message: Agreement-verification message JSON.
+      :param consumer: Authenticated party identifier.
+      :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
+      :raises DspProtocolError: If the party owns no such process, or PIDs,
+          state, the agreement, or finalization delivery are invalid.
+
+
+
+   .. py:method:: receive_negotiation_termination(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive consumer termination of a nonterminal negotiation.
+
+      :param provider_pid: Provider negotiation process identifier from the route.
+      :param message: Negotiation-termination message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs or
+          the transition are invalid.
+
+
+
+   .. py:method:: get_transfer(provider_pid, *, consumer)
+      :async:
+
+
+      Return one acknowledged transfer process.
+
+      :param provider_pid: Provider transfer-process identifier.
+      :param consumer: Authenticated party identifier.
+      :return: Plain DSP transfer-process document.
+      :raises DspProtocolError: If the party owns no such process.
+
+
+
+   .. py:method:: request_transfer(message, *, consumer, consumer_expires_at = None, _automatic_batch = None)
+      :async:
+
+
+      Accept a consumer pull transfer request under a finalized agreement.
+
+      Only the party that negotiated the agreement may request a transfer
+      under it; for any other party the agreement does not exist. The agreement
+      is resolved right after the message passes schema validation, before any
+      other check. Identical repeated requests by the same party with the same
+      consumer process ID return the original transfer even if the catalogue
+      has changed since; a reuse with different agreement, callback, or format
+      is rejected; recovering a transfer starts nothing by itself. Only a new
+      transfer is checked against the live catalogue: the agreement's target
+      must be a dataset this connector serves, in the requested format. Other
+      parties' consumer process IDs are never considered.
+
+      :param message: Transfer request message JSON.
+      :param consumer: Authenticated party identifier.
+      :param consumer_expires_at: Aware time from which ``consumer`` can no
+          longer authenticate, or ``None`` if it never expires; recorded on a
+          new transfer only.
+      :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
+      :return: Newly created or idempotently recovered transfer-process document.
+      :raises DspProtocolError: If the party has no such agreement, or request
+          validation or callback delivery fails.
+      :raises TypeError: If ``consumer`` or ``consumer_expires_at`` is malformed.
+
+
+
+   .. py:method:: resume_transfer(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive a consumer start message that resumes a suspended transfer.
+
+      :param provider_pid: Provider transfer-process identifier from the route.
+      :param message: Transfer-start message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs or
+          the transition are invalid.
+
+
+
+   .. py:method:: receive_transfer_suspension(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive consumer suspension of a started transfer.
+
+      :param provider_pid: Provider transfer-process identifier from the route.
+      :param message: Transfer-suspension message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs or
+          the transition are invalid.
+
+
+
+   .. py:method:: receive_transfer_completion(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive consumer completion of a started transfer.
+
+      :param provider_pid: Provider transfer-process identifier from the route.
+      :param message: Transfer-completion message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs or
+          the transition are invalid.
+
+
+
+   .. py:method:: receive_transfer_termination(provider_pid, message, *, consumer)
+      :async:
+
+
+      Receive consumer termination of a nonterminal transfer.
+
+      :param provider_pid: Provider transfer-process identifier from the route.
+      :param message: Transfer-termination message JSON.
+      :param consumer: Authenticated party identifier.
+      :raises DspProtocolError: If the party owns no such process, or PIDs or
+          the transition are invalid.
+
+
+
+   .. py:method:: send_offer(provider_pid)
+      :async:
+
+
+      Send a provider contract offer and acknowledge ``REQUESTED`` to ``OFFERED``.
+
+      :param provider_pid: Provider negotiation process identifier.
+      :raises DspProtocolError: If state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: send_agreement(provider_pid)
+      :async:
+
+
+      Send a provider agreement from ``REQUESTED`` or ``ACCEPTED``.
+
+      When the offered dataset is no longer served at this connector, the
+      provider terminates the negotiation instead (code ``invalid-offer``).
+
+      :param provider_pid: Provider negotiation process identifier.
+      :raises DspProtocolError: If the offered dataset is no longer served, or
+          state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: finalize_negotiation(provider_pid)
+      :async:
+
+
+      Send provider finalization after consumer agreement verification.
+
+      :param provider_pid: Provider negotiation process identifier.
+      :raises DspProtocolError: If state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: terminate_negotiation(provider_pid, *, code = 'terminated', reason = 'negotiation terminated by provider')
+      :async:
+
+
+      Send provider termination for any nonterminal negotiation state.
+
+      :param provider_pid: Provider negotiation process identifier.
+      :param code: Machine-readable termination code.
+      :param reason: Human-readable termination reason.
+      :raises DspProtocolError: If state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: start_transfer(provider_pid)
+      :async:
+
+
+      Send provider transfer start, or resume, with the live pull data address.
+
+      The agreement's target must still be a dataset this connector serves, and
+      its distribution must still have the transfer's format; the data address
+      carries that distribution's access URL (Tier 1 Section 12.3). Otherwise
+      nothing is sent and the error is ``invalid-agreement``.
+
+      A distribution with no download URL is served only through this
+      connector's own data plane. Each such start, including a provider
+      resume, mints a new data credential and sends it as the data address's
+      ``authorization`` endpoint property with ``authType`` ``bearer`` (DSP
+      2025-1). The credential replaces the transfer's previous one when the
+      start is reserved; see :meth:`authorize_data_access` for when it is accepted.
+
+      :param provider_pid: Provider transfer-process identifier.
+      :raises DspProtocolError: If the agreement or its dataset no longer
+          authorize the transfer, or state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: suspend_transfer(provider_pid, *, code = 'suspended', reason = 'transfer suspended by provider')
+      :async:
+
+
+      Send provider suspension for a started transfer.
+
+      :param provider_pid: Provider transfer-process identifier.
+      :param code: Machine-readable suspension code.
+      :param reason: Human-readable suspension reason.
+      :raises DspProtocolError: If state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: complete_transfer(provider_pid)
+      :async:
+
+
+      Send provider completion for a started transfer.
+
+      :param provider_pid: Provider transfer-process identifier.
+      :raises DspProtocolError: If state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+   .. py:method:: terminate_transfer(provider_pid, *, code = 'terminated', reason = 'transfer terminated by provider')
+      :async:
+
+
+      Send provider termination for any nonterminal transfer state.
+
+      :param provider_pid: Provider transfer-process identifier.
+      :param code: Machine-readable termination code.
+      :param reason: Human-readable termination reason.
+      :raises DspProtocolError: If state or callback delivery is invalid.
+      :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
+
+
+
+.. py:type:: UtcClock
+   :canonical: Callable[[], datetime]
+
+
+.. py:type:: UuidFactory
+   :canonical: Callable[[], UUID | str]
+
+

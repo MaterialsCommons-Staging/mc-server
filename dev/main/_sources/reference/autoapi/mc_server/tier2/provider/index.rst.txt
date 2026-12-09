@@ -1,0 +1,110 @@
+mc_server.tier2.provider
+========================
+
+.. py:module:: mc_server.tier2.provider
+
+.. autoapi-nested-parse::
+
+   Composition root wiring the Tier 1 catalogue and the DSP connector.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.tier2.provider.MCDSPProvider
+
+
+Module Contents
+---------------
+
+.. py:class:: MCDSPProvider(config, *, tier1_config, authenticator, store = None, publications = None, automatic_progression = True, callback_sender = None, uuid_factory = uuid4, utc_clock = None, expiry_sweep_interval = timedelta(minutes=1))
+
+   Compose a catalogue with the DSP connector into a Tier 2 provider.
+
+   The provider is only a composition root. A
+   :class:`~mc_server.tier1.catalogue.CatalogService` (:attr:`catalog`) owns
+   discovery: the catalogue, its datasets, and the DCAT-AP projection. A
+   :class:`~mc_server.tier2.connector.service.ConnectorService`
+   (:attr:`connector`) owns the stateful contract-negotiation and
+   transfer-process control plane and reads that catalogue snapshot as its
+   one-way dependency.
+
+   The catalogue is always split (Tier 1 Section 6): :attr:`catalog` admits
+   every dataset of the source, including datasets beyond Tier 1, and
+   :attr:`tier1_catalog` serves the Tier 1-conforming subset of the same source
+   under a second version entry whose path is ``tier1_config.dsp_mount`` below
+   ``config.dsp_mount``. The caller mounts the Tier 1 catalogue there, for
+   example with :func:`~mc_server.tier1.api.create_tier1_app`. Either catalogue
+   offers the profiled DCAT-AP representation when its own configuration
+   enables it; in the provider's catalogue a distribution beyond Tier 1 has no
+   download URL. The Tier 0 companion of the Tier 1 catalogue is not listed in
+   the provider's catalogue, since it does not serve every dataset there.
+
+   Every negotiation, agreement and transfer is bound to the consumer party that
+   ``authenticator`` identifies from the request's ``Authorization`` header: an
+   agreement's ``assignee`` is that party, and only that party can see, advance
+   or transfer under its processes and agreements. The provider's own access
+   service therefore carries the DSP specification IRI, and its version entry
+   advertises the authenticator's ``auth`` object. The Tier 1 catalogue carries
+   neither. Once a party's authentication expires, the provider terminates its
+   open negotiations and transfers (see
+   :meth:`~mc_server.tier2.connector.service.ConnectorService.terminate_expired`).
+
+   All process state is in memory and is lost on restart. Callback
+   transitions are never committed until a peer acknowledges a 2xx response,
+   except the termination of an expired consumer's process.
+
+   :param config: Validated configuration of the provider's catalogue.
+   :param tier1_config: Configuration of the separate Tier 1 catalogue,
+       mounted below ``config.dsp_mount`` on the same origin with its own service
+       and catalogue identifiers.
+   :param authenticator: Consumer authenticator binding requests to parties.
+   :param store: Caller-owned entry store containing the DSP publication
+       family. Exactly one of ``store`` and ``publications`` is required.
+   :param publications: Inline dataset and service publication envelopes.
+       Exactly one of ``publications`` and ``store`` is required.
+   :param automatic_progression: Whether the connector advances negotiations
+       and transfers through their provider transitions automatically.
+   :param callback_sender: Optional asynchronous callback transport. Supplying
+       one bypasses default network policy and is useful for deterministic tests.
+   :param uuid_factory: Optional source for provider and agreement identifiers.
+   :param utc_clock: Optional UTC clock used for agreement timestamps and to
+       decide which parties have expired.
+   :param expiry_sweep_interval: Positive time between two terminations of
+       expired parties' processes while the application runs.
+   :raises TypeError: If a configuration is not a ``Tier1Config``,
+       ``authenticator`` lacks the authenticator interface, or
+       ``expiry_sweep_interval`` is not a timedelta.
+   :raises ValueError: If ``tier1_config`` is not mounted below ``config`` on the
+       same origin, its mount collides with the provider's own routes, or it reuses
+       the provider's service or catalogue identifier, or ``expiry_sweep_interval``
+       is not positive.
+
+
+   .. py:attribute:: config
+
+
+   .. py:attribute:: authenticator
+
+
+   .. py:attribute:: catalog
+
+
+   .. py:attribute:: tier1_catalog
+
+
+   .. py:attribute:: connector
+
+
+   .. py:method:: version_document()
+
+      Return the DSP version-discovery document at the provider's root.
+
+      :return: The provider catalogue's entry, advertising the authenticator's
+          ``auth`` object, followed by the Tier 1 catalogue's entry.
+
+
+

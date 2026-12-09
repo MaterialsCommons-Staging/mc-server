@@ -1,0 +1,76 @@
+mc_server.tier2.data_plane
+==========================
+
+.. py:module:: mc_server.tier2.data_plane
+
+.. autoapi-nested-parse::
+
+   The provider's own HTTPS-pull data plane, for datasets obtainable only through DSP.
+
+   A transfer of a dataset whose distribution has no download URL starts with a
+   data address carrying a per-transfer credential (``authorization`` endpoint
+   property, ``authType`` ``bearer``). This application serves such a dataset's
+   file to a request presenting that credential as ``Authorization: Bearer
+   <credential>``, while the connector accepts it (see
+   :meth:`~mc_server.tier2.connector.service.ConnectorService.authorize_data_access`).
+   It is neither a DSP endpoint nor a Tier 1 distribution: failures answer as an
+   RFC 6750 protected resource.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   mc_server.tier2.data_plane.DATA_PLANE_REALM
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier2.data_plane.create_data_plane_app
+
+
+Module Contents
+---------------
+
+.. py:data:: DATA_PLANE_REALM
+   :value: 'tag:materialscommons.eu,2026:dsp/prototype-data-plane'
+
+
+   The ``realm`` of every data-plane challenge, distinct from the session realm.
+
+.. py:function:: create_data_plane_app(provider, files)
+
+   Create the data plane serving files of datasets obtainable only through ``provider``.
+
+   Requests are answered by exact path, relative to the mount point; there is
+   no directory listing and no path resolution. ``GET`` and ``HEAD`` need
+   exactly one ``Authorization: Bearer <credential>`` that the connector
+   accepts for the requested dataset; a WebSocket connection is closed at
+   once. Every response carries ``Cache-Control:
+   no-store``, and failures answer as an RFC 6750 protected resource with a
+   ``Bearer`` challenge whose realm is
+   :data:`~mc_server.tier2.data_plane.DATA_PLANE_REALM`:
+
+   - other methods: ``405`` with ``Allow: GET, HEAD``, on every path below
+     the mount point;
+   - no ``Authorization``, or another scheme: ``401``, no error code;
+   - more than one ``Authorization``, or ``Bearer`` without a credential:
+     ``400`` ``invalid_request``;
+   - a credential the connector does not accept for the path, for any reason,
+     including an unknown path: ``401`` ``invalid_token``, always the same
+     answer, so it reveals neither why nor which files exist.
+
+   :param provider: Provider whose connector issues and checks the credentials.
+   :param files: Mount-relative request paths (such as ``/dataset4.csv``),
+       each mapped to the dataset identifier it belongs to and the file served.
+   :return: Mountable serving application.
+   :raises TypeError: If ``provider`` is not a :class:`MCDSPProvider` or an
+       entry of ``files`` is malformed.
+   :raises ValueError: If a path is not a single absolute path.
+
+

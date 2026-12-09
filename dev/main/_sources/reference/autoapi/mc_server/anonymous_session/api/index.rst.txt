@@ -1,0 +1,42 @@
+mc_server.anonymous_session.api
+===============================
+
+.. py:module:: mc_server.anonymous_session.api
+
+.. autoapi-nested-parse::
+
+   Serve the anonymous-session token endpoint.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.anonymous_session.api.create_anonymous_session_app
+
+
+Module Contents
+---------------
+
+.. py:function:: create_anonymous_session_app(sessions)
+
+   Create the application that issues anonymous-session tokens.
+
+   ``POST`` returns ``200`` with ``{"access_token", "token_type": "Bearer",
+   "expires_in"}`` as ``application/json``; the request body is ignored. The
+   field names are those of an OAuth 2.0 token response, but this is not an
+   OAuth 2.0 token endpoint. Any other method answers ``405`` with ``Allow:
+   POST``, an unexpected failure ``500`` with no detail. Every response carries
+   ``Cache-Control: no-store``, and every error a JSON ``{"error"}`` object.
+
+   The application answers at whatever path it receives, so the caller places it
+   at exactly one path, for example as the endpoint of an exact-path Starlette
+   ``Route``.
+
+   :param sessions: Token issuer whose tokens are handed out.
+   :return: Application serving the token endpoint.
+   :raises TypeError: If ``sessions`` is not :class:`~mc_server.anonymous_session.tokens.AnonymousSessions`.
+
+

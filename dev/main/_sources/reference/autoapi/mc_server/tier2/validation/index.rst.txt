@@ -1,0 +1,29 @@
+mc_server.tier2.validation
+==========================
+
+.. py:module:: mc_server.tier2.validation
+
+.. autoapi-nested-parse::
+
+   Load the bundled full DSP Tier 2 contract offline.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier2.validation.mcdsp_contract
+
+
+Module Contents
+---------------
+
+.. py:function:: mcdsp_contract()
+
+   Return the cached full DSP contract with the catalogue and connector operations.
+
+   :return: Contract parsed exclusively from package data.
+
+

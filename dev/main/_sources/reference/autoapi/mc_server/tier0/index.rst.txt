@@ -1,0 +1,119 @@
+mc_server.tier0
+===============
+
+.. py:module:: mc_server.tier0
+
+.. autoapi-nested-parse::
+
+   Materials Commons DCAT-AP GET Protocol Tier 0 implementation.
+
+
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   /reference/autoapi/mc_server/tier0/app/index
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   mc_server.tier0.DCAT_AP_3_0_1_PROFILE
+   mc_server.tier0.DCAT_AP_MEDIA_TYPE
+   mc_server.tier0.MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+   mc_server.tier0.DcatAPDiscoveryServiceFactory
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.tier0.DcatAPDiscoveryService
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier0.create_dcat_ap_get_app
+   mc_server.tier0.create_discovery_app
+
+
+Package Contents
+----------------
+
+.. py:data:: DCAT_AP_3_0_1_PROFILE
+   :value: 'https://semiceu.github.io/DCAT-AP/releases/3.0.1/'
+
+
+.. py:data:: DCAT_AP_MEDIA_TYPE
+   :value: 'application/ld+json; profile="https://semiceu.github.io/DCAT-AP/releases/3.0.1/"'
+
+
+.. py:data:: MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+   :value: 'tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0'
+
+
+.. py:class:: DcatAPDiscoveryService
+
+   Declare one Tier 0 catalogue in the well-known discovery document.
+
+   :param endpoint: Absolute HTTPS catalogue retrieval URL.
+   :param catalogue_id: Absolute IRI of the retrieved ``dcat:Catalog``.
+   :param service_id: Absolute IRI of its catalogue ``dcat:DataService``.
+   :param dsp_version_discovery: Optional companion DSP version-discovery URL.
+
+
+   .. py:attribute:: endpoint
+      :type:  str
+
+
+   .. py:attribute:: catalogue_id
+      :type:  str
+
+
+   .. py:attribute:: service_id
+      :type:  str
+
+
+   .. py:attribute:: dsp_version_discovery
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:method:: as_entry()
+
+      Return this declaration's discovery service entry.
+
+      :return: JSON-compatible Tier 0 discovery service entry.
+
+
+
+.. py:type:: DcatAPDiscoveryServiceFactory
+   :canonical: Callable[[], DcatAPDiscoveryService]
+
+
+.. py:function:: create_dcat_ap_get_app(document)
+
+   Serve a live DCAT-AP catalogue projection.
+
+   :param document: Fixed catalogue document or live zero-argument factory.
+   :return: Mountable profiled JSON-LD retrieval application.
+
+
+.. py:function:: create_discovery_app(service)
+
+   Expose one Tier 0 catalogue through origin-level discovery.
+
+   :param service: Fixed discovery declaration or live zero-argument factory.
+   :return: Mountable well-known JSON discovery application.
+
+

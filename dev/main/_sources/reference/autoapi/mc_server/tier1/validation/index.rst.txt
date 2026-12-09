@@ -1,0 +1,59 @@
+mc_server.tier1.validation
+==========================
+
+.. py:module:: mc_server.tier1.validation
+
+.. autoapi-nested-parse::
+
+   Load the bundled DSP contracts and offline schema registries.
+
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   mc_server.tier1.validation.DspSchemaError
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier1.validation.load_dsp_contract
+   mc_server.tier1.validation.tier1_contract
+
+
+Module Contents
+---------------
+
+.. py:exception:: DspSchemaError
+
+   Bases: :py:obj:`ValueError`
+
+
+   Report a DSP schema-validation failure.
+
+
+.. py:function:: load_dsp_contract(contract_package, *profile_packages)
+
+   Parse one packaged DSP OpenAPI contract over an offline schema registry.
+
+   The registry holds the vendored upstream schemas plus the local profile
+   schemas shipped under ``profile/`` in each of ``profile_packages``.
+
+   :param contract_package: Package shipping the ``openapi.yaml`` contract.
+   :param \*profile_packages: Packages whose ``profile/`` schemas the contract references.
+   :return: Contract parsed exclusively from package data.
+   :raises DspSchemaError: If any bundled schema document is invalid.
+
+
+.. py:function:: tier1_contract()
+
+   Return the cached Tier 1 catalogue contract with its three operations.
+
+   :return: Contract parsed exclusively from package data.
+
+

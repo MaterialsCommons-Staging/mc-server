@@ -1,0 +1,141 @@
+mc_server.tier1.config
+======================
+
+.. py:module:: mc_server.tier1.config
+
+.. autoapi-nested-parse::
+
+   Validated Tier 1 catalogue configuration and DSP catalogue constants.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   mc_server.tier1.config.DSP_VERSION
+   mc_server.tier1.config.DSP_SPECIFICATION_IRI
+   mc_server.tier1.config.MATERIALS_COMMONS_DSP_TIER1_PROFILE
+   mc_server.tier1.config.MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION
+   mc_server.tier1.config.SPDX_SHA256
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.tier1.config.Tier1Config
+
+
+Module Contents
+---------------
+
+.. py:data:: DSP_VERSION
+   :value: '2025-1'
+
+
+   Implemented Data Space Protocol version.
+
+.. py:data:: DSP_SPECIFICATION_IRI
+   :value: 'https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err2/'
+
+
+   DSP specification IRI in the ``dct:conformsTo`` of a DSP connector ``DataService``.
+
+.. py:data:: MATERIALS_COMMONS_DSP_TIER1_PROFILE
+   :value: 'tag:materialscommons.eu,2026:dsp/prototype-tier-1'
+
+
+.. py:data:: MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION
+   :value: 'tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation'
+
+
+.. py:data:: SPDX_SHA256
+   :value: 'https://spdx.org/rdf/terms#checksumAlgorithm_sha256'
+
+
+.. py:class:: Tier1Config
+
+   Configure the DSP catalogue service and catalogue metadata.
+
+   :param public_base_url: Public HTTPS origin of the deployment.
+   :param service_id: Identifier of the DSP catalogue access service.
+   :param service_title: Human-readable access-service title.
+   :param participant_id: Provider participant identifier.
+   :param catalog_id: Catalogue identifier.
+   :param catalog_title: Human-readable catalogue title.
+   :param catalog_description: Human-readable catalogue description.
+   :param dsp_mount: Root-relative path at which the DSP root is mounted.
+   :param dcat_ap_content_negotiation: Whether the catalogue request offers the
+       DCAT-AP representation through ``Accept`` profile selection.
+   :param page_size: Maximum number of datasets on one catalogue page.
+
+
+   .. py:attribute:: public_base_url
+      :type:  str
+
+
+   .. py:attribute:: service_id
+      :type:  str
+
+
+   .. py:attribute:: service_title
+      :type:  str
+
+
+   .. py:attribute:: participant_id
+      :type:  str
+
+
+   .. py:attribute:: catalog_id
+      :type:  str
+
+
+   .. py:attribute:: catalog_title
+      :type:  str
+
+
+   .. py:attribute:: catalog_description
+      :type:  str
+
+
+   .. py:attribute:: dsp_mount
+      :type:  str
+      :value: '/dsp'
+
+
+
+   .. py:attribute:: dcat_ap_content_negotiation
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: page_size
+      :type:  int
+      :value: 100
+
+
+
+   .. py:property:: connector_root_url
+      :type: str
+
+
+      Return the externally visible DSP connector root.
+
+
+   .. py:property:: service_endpoint_url
+      :type: str
+
+
+      Return the externally visible versioned DSP endpoint.
+
+
+   .. py:method:: resolve_access_url(access_url)
+
+      Resolve one validated publication URL against the public origin.
+
+
+

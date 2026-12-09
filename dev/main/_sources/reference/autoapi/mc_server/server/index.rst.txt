@@ -1,0 +1,62 @@
+mc_server.server
+================
+
+.. py:module:: mc_server.server
+
+.. autoapi-nested-parse::
+
+   Run the composed Materials Commons tiers prototype.
+
+   The application serves the two public data files under ``/files``; the
+   provider's own data plane under ``/data``, which serves the file of the
+   negotiated-access dataset only to a started transfer's credential; the Tier 2
+   DSP provider under ``/dsp``, whose catalogue holds all four example datasets,
+   including the negotiated-access one and one obtained only through a partner's
+   DSP connector, and which adds
+   contract negotiation and transfer (paginated, with DCAT-AP profile selection),
+   bound to anonymous-session bearer tokens issued by ``POST /dsp/session``; the
+   separate Tier 1 catalogue of the two Tier 1-conforming datasets under
+   ``/dsp/tier1`` (paginated, with DCAT-AP profile selection), listed as a second
+   entry of the ``/dsp`` version discovery; the Tier 0 DCAT-AP catalogue, a
+   static-capable ``GET`` of the complete Tier 1 catalogue under the DCAT-AP
+   context, under ``/mc-dcat-ap/prototype/``; and the Tier 0 well-known discovery
+   document at the root.
+
+   The session endpoint is ``<root>/session`` for the version-discovery root
+   ``<root>`` (``/dsp``); it lies outside the versioned DSP paths and needs no
+   authorization. A request whose decoded path under ``/dsp`` contains a control
+   character never reaches routing: it answers the DSP not-found error of its area.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.server.create_app
+   mc_server.server.main
+
+
+Module Contents
+---------------
+
+.. py:function:: create_app(public_base_url = 'https://localhost:8000', *, callback_sender = None, sessions = None)
+
+   Create the file, data-plane, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery apps.
+
+   :param public_base_url: Public HTTPS origin.
+   :param callback_sender: Optional callback transport for controlled deployments or tests.
+   :param sessions: Optional anonymous-session issuer, for example with a fixed key
+       and clock in tests; by default one with a random per-process key. The
+       Tier 2 connector shares its clock, for agreement timestamps and to
+       decide which sessions have expired.
+   :return: Composed ASGI application, exposing the issuer as
+       ``app.state.prototype_sessions``.
+
+
+.. py:function:: main()
+
+   Run behind an HTTPS-terminating deployment proxy.
+
+

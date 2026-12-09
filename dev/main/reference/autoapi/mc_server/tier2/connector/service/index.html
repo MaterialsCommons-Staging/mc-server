@@ -1,0 +1,1134 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../../../../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../../../../../genindex.html"><link rel="search" title="Search" href="../../../../../../search.html"><link rel="next" title="mc_server.tier2.connector.state" href="../state/index.html"><link rel="prev" title="mc_server.tier2.connector.serializers" href="../serializers/index.html">
+
+    <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>mc_server.tier2.connector.service - mc-dsp-server dev:main documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/selector.css?v=626bada3" />
+    <link rel="stylesheet" type="text/css" href="../../../../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+<div class="announcement">
+  <aside class="announcement-content">
+     Development documentation (dev:main) — built from the GitHub main branch; content may differ from any release. 
+  </aside>
+</div>
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../../../../../index.html"><div class="brand">mc-dsp-server dev:main documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../../../../index.html">
+  
+  <span class="sidebar-brand-text">mc-dsp-server dev:main documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../../../../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../../../../../index.html">Reference</a><input aria-label="Toggle navigation of Reference" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2 current has-children"><a class="reference internal" href="../../../index.html">mc_server</a><input aria-label="Toggle navigation of mc_server" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../../../anonymous_session/index.html">mc_server.anonymous_session</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../dsp_schemas/index.html">mc_server.dsp_schemas</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../publications/index.html">mc_server.publications</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../server/index.html">mc_server.server</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../tier0/index.html">mc_server.tier0</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../tier1/index.html">mc_server.tier1</a></li>
+<li class="toctree-l3 current has-children"><a class="reference internal" href="../../index.html">mc_server.tier2</a><input aria-label="Toggle navigation of mc_server.tier2" checked="" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l4"><a class="reference internal" href="../../api/index.html">mc_server.tier2.api</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../authentication/index.html">mc_server.tier2.authentication</a></li>
+<li class="toctree-l4 current has-children"><a class="reference internal" href="../index.html">mc_server.tier2.connector</a><input aria-label="Toggle navigation of mc_server.tier2.connector" checked="" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="../models/index.html">mc_server.tier2.connector.models</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../serializers/index.html">mc_server.tier2.connector.serializers</a></li>
+<li class="toctree-l5 current current-page"><a class="current reference internal" href="#">mc_server.tier2.connector.service</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../state/index.html">mc_server.tier2.connector.state</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="../../data_plane/index.html">mc_server.tier2.data_plane</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../provider/index.html">mc_server.tier2.provider</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../validation/index.html">mc_server.tier2.validation</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../index.html">API Reference</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../../../../../_sources/reference/autoapi/mc_server/tier2/connector/service/index.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="module-mc_server.tier2.connector.service">
+<span id="mc-server-tier2-connector-service"></span><h1>mc_server.tier2.connector.service<a class="headerlink" href="#module-mc_server.tier2.connector.service" title="Link to this heading">¶</a></h1>
+<p>Stateful DSP connector: contract negotiation and transfer-process control plane.</p>
+<section id="attributes">
+<h2>Attributes<a class="headerlink" href="#attributes" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.UuidFactory" title="mc_server.tier2.connector.service.UuidFactory"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UuidFactory</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.UtcClock" title="mc_server.tier2.connector.service.UtcClock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UtcClock</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticCallback" title="mc_server.tier2.connector.service.AutomaticCallback"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AutomaticCallback</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.HTTP_ENDPOINT_TYPE" title="mc_server.tier2.connector.service.HTTP_ENDPOINT_TYPE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HTTP_ENDPOINT_TYPE</span></code></a></p></td>
+<td><p>Official DSP endpoint type used by HTTPS-pull data addresses.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="exceptions">
+<h2>Exceptions<a class="headerlink" href="#exceptions" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DspTransitionSuperseded</span></code></a></p></td>
+<td><p>Report that a callback was delivered but a concurrent transition won the commit.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="classes">
+<h2>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AutomaticBatch</span></code></a></p></td>
+<td><p>Hold callback actions reserved for one response's post-send hook.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService" title="mc_server.tier2.connector.service.ConnectorService"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ConnectorService</span></code></a></p></td>
+<td><p>Manage non-durable DSP contract negotiations and transfer processes.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<dl class="py type">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.UuidFactory">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">UuidFactory</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">UUID</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#UuidFactory"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.UuidFactory" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.UtcClock">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">UtcClock</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">datetime</span><span class="p"><span class="pre">]</span></span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#UtcClock"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.UtcClock" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py type">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.AutomaticCallback">
+<span class="property"><span class="k"><span class="pre">type</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">AutomaticCallback</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Awaitable</span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/library/constants.html#None" title="(in Python v3.14)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#AutomaticCallback"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.AutomaticCallback" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.HTTP_ENDPOINT_TYPE">
+<span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">HTTP_ENDPOINT_TYPE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'https://w3id.org/idsa/v4.1/HTTP'</span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#HTTP_ENDPOINT_TYPE"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.HTTP_ENDPOINT_TYPE" title="Link to this definition">¶</a></dt>
+<dd><p>Official DSP endpoint type used by HTTPS-pull data addresses.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.DspTransitionSuperseded">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">DspTransitionSuperseded</span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#DspTransitionSuperseded"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/library/exceptions.html#RuntimeError" title="(in Python v3.14)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RuntimeError</span></code></a></p>
+<p>Report that a callback was delivered but a concurrent transition won the commit.</p>
+<p>This is not a protocol error: by the time it is raised the peer callback has
+already been delivered successfully, and only the local commit lost a race
+with a concurrent state transition. There is nothing to report on the wire
+and no HTTP status to carry, so it deliberately does not subclass
+<a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><code class="xref py py-class docutils literal notranslate"><span class="pre">DspProtocolError</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.AutomaticBatch">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">AutomaticBatch</span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#AutomaticBatch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.AutomaticBatch" title="Link to this definition">¶</a></dt>
+<dd><p>Hold callback actions reserved for one response’s post-send hook.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.AutomaticBatch.actions">
+<span class="sig-name descname"><span class="pre">actions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#list" title="(in Python v3.14)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticCallback" title="mc_server.tier2.connector.service.AutomaticCallback"><span class="pre">AutomaticCallback</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[]</span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#AutomaticBatch.actions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.AutomaticBatch.actions" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">mc_server.tier2.connector.service.</span></span><span class="sig-name descname"><span class="pre">ConnectorService</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">catalog</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">automatic_progression</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">callback_sender</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">uuid_factory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">uuid4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">utc_clock</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">expiry_sweep_interval</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">timedelta(minutes=1)</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService" title="Link to this definition">¶</a></dt>
+<dd><p>Manage non-durable DSP contract negotiations and transfer processes.</p>
+<p>Business methods accept and return only ordinary JSON dictionaries; a thin
+HTTP adapter is responsible for route and response-code presentation. Every
+consumer-facing method takes the authenticated party identifier <code class="docutils literal notranslate"><span class="pre">consumer</span></code>.
+A process belongs to the party that created it, and an agreement to the party
+that negotiated it (its <code class="docutils literal notranslate"><span class="pre">assignee</span></code>); for any other party a process or
+agreement does not exist, and the same uniform not-found error
+(<a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.process_not_found" title="mc_server.tier1.errors.process_not_found"><code class="xref py py-func docutils literal notranslate"><span class="pre">process_not_found()</span></code></a>) answers both cases. All
+process state is in memory and is lost on restart. Callback transitions are
+never committed until a peer acknowledges a 2xx response, except the
+termination of an expired consumer’s process. The connector
+reads the catalogue snapshot (its one-way dependency) to validate message
+offers and to build the pull data address of an authorized transfer.</p>
+<p>A process created with <code class="docutils literal notranslate"><span class="pre">consumer_expires_at</span></code> belongs to a party that can no
+longer authenticate from that time on, and so can no longer reach it.
+<a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.terminate_expired" title="mc_server.tier2.connector.service.ConnectorService.terminate_expired"><code class="xref py py-meth docutils literal notranslate"><span class="pre">terminate_expired()</span></code></a> then terminates it as the provider: it stops the
+process at once and sends the consumer the termination message, and when
+that callback fails or is cancelled, the process is terminated locally all
+the same and recorded as out of sync. Finalized negotiations and their
+agreements stay, but their party can no longer use them.
+<a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.sweep_expired" title="mc_server.tier2.connector.service.ConnectorService.sweep_expired"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sweep_expired()</span></code></a> runs it periodically.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>catalog</strong> (<a class="reference internal" href="../../../tier1/catalogue/index.html#mc_server.tier1.catalogue.CatalogService" title="mc_server.tier1.catalogue.CatalogService"><em>mc_server.tier1.catalogue.CatalogService</em></a>) – Tier 1 catalogue service providing the dataset snapshot.</p></li>
+<li><p><strong>automatic_progression</strong> (<a class="reference external" href="https://docs.python.org/3/library/functions.html#bool" title="(in Python v3.14)"><em>bool</em></a>) – Whether provider transitions run
+automatically after each accepted request. The public
+<a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.automatic_progression" title="mc_server.tier2.connector.service.ConnectorService.automatic_progression"><code class="xref py py-attr docutils literal notranslate"><span class="pre">automatic_progression</span></code></a> attribute may be changed between requests.</p></li>
+<li><p><strong>callback_sender</strong> (<a class="reference external" href="https://docs.httk.org/httk-serve/dev/main/reference/autoapi/httk/serve/http/webhook/index.html#httk.serve.http.webhook.WebhookSender" title="(in httk-serve dev:main)"><em>httk.serve.http.webhook.WebhookSender</em></a><em> | </em><em>None</em>) – Optional asynchronous callback transport. Supplying
+one bypasses default network policy and is useful for deterministic tests.</p></li>
+<li><p><strong>uuid_factory</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.UuidFactory" title="mc_server.tier2.connector.service.UuidFactory"><em>UuidFactory</em></a>) – Optional source for provider and agreement identifiers.
+A provider process identifier it yields must be usable as one request
+path segment; otherwise the request that needs it fails with
+<a class="reference external" href="https://docs.python.org/3/library/exceptions.html#RuntimeError" title="(in Python v3.14)"><code class="xref py py-class docutils literal notranslate"><span class="pre">RuntimeError</span></code></a> before anything is stored.</p></li>
+<li><p><strong>utc_clock</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.UtcClock" title="mc_server.tier2.connector.service.UtcClock"><em>UtcClock</em></a><em> | </em><em>None</em>) – Optional UTC clock used for agreement timestamps and to
+decide which consumers have expired.</p></li>
+<li><p><strong>expiry_sweep_interval</strong> (<a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.timedelta" title="(in Python v3.14)"><em>datetime.timedelta</em></a>) – Positive time between two runs of
+<a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.terminate_expired" title="mc_server.tier2.connector.service.ConnectorService.terminate_expired"><code class="xref py py-meth docutils literal notranslate"><span class="pre">terminate_expired()</span></code></a> in <a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.sweep_expired" title="mc_server.tier2.connector.service.ConnectorService.sweep_expired"><code class="xref py py-meth docutils literal notranslate"><span class="pre">sweep_expired()</span></code></a>.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.automatic_progression">
+<span class="sig-name descname"><span class="pre">automatic_progression</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.automatic_progression"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.automatic_progression" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.authorize_data_access">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">authorize_data_access</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">credential</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dataset_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.authorize_data_access"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.authorize_data_access" title="Link to this definition">¶</a></dt>
+<dd><p>Return the dataset a data credential currently grants, if it is <code class="docutils literal notranslate"><span class="pre">dataset_id</span></code>.</p>
+<p>The credential is the one most recently sent in a start of a transfer of
+a dataset served only through this connector. It is accepted while all
+of these hold: the transfer is <code class="docutils literal notranslate"><span class="pre">STARTED</span></code>, or the start carrying it is
+still being delivered; the consumer’s authentication has not expired by
+the connector’s clock; the transfer is not out of sync after an
+undelivered callback; and the agreement’s target is <code class="docutils literal notranslate"><span class="pre">dataset_id</span></code>,
+still served here in the transfer’s format and still without a download
+URL. Nothing is revoked explicitly: suspension, completion, termination,
+expiry, a callback that could not be delivered and withdrawal from the
+catalogue end the access as they happen, and a consumer resume after a
+suspension restores it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>credential</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Credential as presented.</p></li>
+<li><p><strong>dataset_id</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em> | </em><em>None</em>) – Dataset the request addresses, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for an unknown resource.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The live dataset profile, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when the credential grants nothing here.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/exceptions.html#TypeError" title="(in Python v3.14)"><strong>TypeError</strong></a> – If the connector’s clock does not return an aware datetime.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/models/index.html#mc_server.tier1.models.DatasetProfile" title="mc_server.tier1.models.DatasetProfile">mc_server.tier1.models.DatasetProfile</a> | None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.automatic_batch">
+<span class="sig-name descname"><span class="pre">automatic_batch</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.automatic_batch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.automatic_batch" title="Link to this definition">¶</a></dt>
+<dd><p>Create a response-local holder for automatic callback actions.</p>
+<p>The HTTP adapter uses the returned holder to release callbacks only
+from that response’s background hook.  Ordinary callers do not
+need this seam: their automatic callbacks are managed immediately after
+the business method returns.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>An empty response-local automatic callback holder.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch">AutomaticBatch</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.has_automatic_actions">
+<span class="sig-name descname"><span class="pre">has_automatic_actions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">batch</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.has_automatic_actions"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.has_automatic_actions" title="Link to this definition">¶</a></dt>
+<dd><p>Report whether a response-local holder has callbacks to release.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>batch</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch"><em>AutomaticBatch</em></a>) – Holder returned by <a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.automatic_batch" title="mc_server.tier2.connector.service.ConnectorService.automatic_batch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">automatic_batch()</span></code></a>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Whether the holder contains at least one action.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/functions.html#bool" title="(in Python v3.14)">bool</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.release_automatic">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">release_automatic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">batch</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.release_automatic"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.release_automatic" title="Link to this definition">¶</a></dt>
+<dd><p>Start one response’s automatic callbacks after its body was sent.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>batch</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch"><em>AutomaticBatch</em></a>) – Holder returned by <a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.automatic_batch" title="mc_server.tier2.connector.service.ConnectorService.automatic_batch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">automatic_batch()</span></code></a>.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.drain_automatic">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">drain_automatic</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.drain_automatic"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.drain_automatic" title="Link to this definition">¶</a></dt>
+<dd><p>Wait until all provider-managed automatic callback tasks settle.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.cancel_automatic">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">cancel_automatic</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.cancel_automatic"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.cancel_automatic" title="Link to this definition">¶</a></dt>
+<dd><p>Cancel and drain provider-managed automatic callbacks at shutdown.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.terminate_expired">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">terminate_expired</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.terminate_expired"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.terminate_expired" title="Link to this definition">¶</a></dt>
+<dd><p>Start terminating, as the provider, every open process of a consumer that has expired.</p>
+<p>A consumer has expired once the connector’s clock reaches its
+<code class="docutils literal notranslate"><span class="pre">consumer_expires_at</span></code>. Each such process that is not terminal and has no
+callback in flight is stopped at once: it can make no other transition.
+Its termination, with code <code class="docutils literal notranslate"><span class="pre">authorization-expired</span></code>, is then sent as a
+background callback, at most four of them at a time so that callbacks of
+live processes keep their capacity. When that callback fails, or is
+cancelled at shutdown, the process is terminated locally all the same and
+its delivery is recorded as out of sync. A process skipped for a callback
+in flight is handled by a later run. Callback failures are logged;
+<a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.drain_automatic" title="mc_server.tier2.connector.service.ConnectorService.drain_automatic"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drain_automatic()</span></code></a> waits for the started terminations.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/exceptions.html#TypeError" title="(in Python v3.14)"><strong>TypeError</strong></a> – If the connector’s clock does not return an aware datetime.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.sweep_expired">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sweep_expired</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.sweep_expired"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.sweep_expired" title="Link to this definition">¶</a></dt>
+<dd><p>Run <a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.terminate_expired" title="mc_server.tier2.connector.service.ConnectorService.terminate_expired"><code class="xref py py-meth docutils literal notranslate"><span class="pre">terminate_expired()</span></code></a> once every sweep interval until cancelled.</p>
+<dl class="field-list simple">
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.owns">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">owns</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.owns"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.owns" title="Link to this definition">¶</a></dt>
+<dd><p>Report whether a party owns one negotiation or transfer process.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>kind</strong> (<a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.ProcessKind" title="mc_server.tier1.errors.ProcessKind"><em>mc_server.tier1.errors.ProcessKind</em></a>) – Process area of <code class="docutils literal notranslate"><span class="pre">provider_pid</span></code>.</p></li>
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider process identifier.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Whether the process exists and was created by <code class="docutils literal notranslate"><span class="pre">consumer</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/functions.html#bool" title="(in Python v3.14)">bool</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.get_negotiation">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_negotiation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.get_negotiation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.get_negotiation" title="Link to this definition">¶</a></dt>
+<dd><p>Return one acknowledged negotiation process.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Plain DSP negotiation document.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)">dict</a>[<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)">str</a>, <a class="reference external" href="https://docs.httk.org/httk-serve/dev/main/reference/autoapi/httk/serve/jsondata/index.html#httk.serve.jsondata.JsonValue" title="(in httk-serve dev:main)">httk.serve.jsondata.JsonValue</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.request_negotiation">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">request_negotiation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer_expires_at</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">_automatic_batch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.request_negotiation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.request_negotiation" title="Link to this definition">¶</a></dt>
+<dd><p>Accept an initial consumer contract request.</p>
+<p>The initial request must omit <code class="docutils literal notranslate"><span class="pre">providerPid</span></code>, identify the configured
+offer and dataset exactly, and provide an HTTPS callback. The new process
+belongs to <code class="docutils literal notranslate"><span class="pre">consumer</span></code>, which becomes the <code class="docutils literal notranslate"><span class="pre">assignee</span></code> of its agreement.
+With automatic progression enabled, the agreement callback is scheduled
+only after the returned process snapshot has been acknowledged to the caller.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Contract request message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+<li><p><strong>consumer_expires_at</strong> (<a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.14)"><em>datetime.datetime</em></a><em> | </em><em>None</em>) – Aware time from which <code class="docutils literal notranslate"><span class="pre">consumer</span></code> can no
+longer authenticate, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if it never expires.</p></li>
+<li><p><strong>_automatic_batch</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch"><em>AutomaticBatch</em></a><em> | </em><em>None</em>) – Optional response-local holder used by the HTTP adapter.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Newly created DSP negotiation document.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If message validation fails.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/library/exceptions.html#TypeError" title="(in Python v3.14)"><strong>TypeError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">consumer</span></code> or <code class="docutils literal notranslate"><span class="pre">consumer_expires_at</span></code> is malformed.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)">dict</a>[<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)">str</a>, <a class="reference external" href="https://docs.httk.org/httk-serve/dev/main/reference/autoapi/httk/serve/jsondata/index.html#httk.serve.jsondata.JsonValue" title="(in httk-serve dev:main)">httk.serve.jsondata.JsonValue</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.counter_request">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">counter_request</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.counter_request"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.counter_request" title="Link to this definition">¶</a></dt>
+<dd><p>Receive a consumer counter-request after a provider offer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Consumer contract request message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs,
+policy, or the transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.negotiation_event">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">negotiation_event</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.negotiation_event"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.negotiation_event" title="Link to this definition">¶</a></dt>
+<dd><p>Receive the only permitted consumer negotiation event, <code class="docutils literal notranslate"><span class="pre">ACCEPTED</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Contract-negotiation event message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs,
+event, or transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.verify_agreement">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">verify_agreement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">_automatic_batch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.verify_agreement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.verify_agreement" title="Link to this definition">¶</a></dt>
+<dd><p>Receive consumer verification of an acknowledged agreement.</p>
+<p>Once the transition from <code class="docutils literal notranslate"><span class="pre">AGREED</span></code> is known to be valid, the agreement is
+validated before the process moves to <code class="docutils literal notranslate"><span class="pre">VERIFIED</span></code>: its target must be a
+dataset that the live catalogue still offers at this connector (its
+<code class="docutils literal notranslate"><span class="pre">assignee</span></code> is <code class="docutils literal notranslate"><span class="pre">consumer</span></code>, the process owner, by construction).
+Otherwise, including when the publication source holds no dataset at all,
+the process is left unchanged, no finalization is scheduled and the error
+is <code class="docutils literal notranslate"><span class="pre">invalid-agreement</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Agreement-verification message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+<li><p><strong>_automatic_batch</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch"><em>AutomaticBatch</em></a><em> | </em><em>None</em>) – Optional response-local holder used by the HTTP adapter.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs,
+state, the agreement, or finalization delivery are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.receive_negotiation_termination">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">receive_negotiation_termination</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.receive_negotiation_termination"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.receive_negotiation_termination" title="Link to this definition">¶</a></dt>
+<dd><p>Receive consumer termination of a nonterminal negotiation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Negotiation-termination message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs or
+the transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.get_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.get_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.get_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Return one acknowledged transfer process.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Plain DSP transfer-process document.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)">dict</a>[<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)">str</a>, <a class="reference external" href="https://docs.httk.org/httk-serve/dev/main/reference/autoapi/httk/serve/jsondata/index.html#httk.serve.jsondata.JsonValue" title="(in httk-serve dev:main)">httk.serve.jsondata.JsonValue</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.request_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">request_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer_expires_at</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">_automatic_batch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.request_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.request_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Accept a consumer pull transfer request under a finalized agreement.</p>
+<p>Only the party that negotiated the agreement may request a transfer
+under it; for any other party the agreement does not exist. The agreement
+is resolved right after the message passes schema validation, before any
+other check. Identical repeated requests by the same party with the same
+consumer process ID return the original transfer even if the catalogue
+has changed since; a reuse with different agreement, callback, or format
+is rejected; recovering a transfer starts nothing by itself. Only a new
+transfer is checked against the live catalogue: the agreement’s target
+must be a dataset this connector serves, in the requested format. Other
+parties’ consumer process IDs are never considered.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Transfer request message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+<li><p><strong>consumer_expires_at</strong> (<a class="reference external" href="https://docs.python.org/3/library/datetime.html#datetime.datetime" title="(in Python v3.14)"><em>datetime.datetime</em></a><em> | </em><em>None</em>) – Aware time from which <code class="docutils literal notranslate"><span class="pre">consumer</span></code> can no
+longer authenticate, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if it never expires; recorded on a
+new transfer only.</p></li>
+<li><p><strong>_automatic_batch</strong> (<a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch" title="mc_server.tier2.connector.service.AutomaticBatch"><em>AutomaticBatch</em></a><em> | </em><em>None</em>) – Optional response-local holder used by the HTTP adapter.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Newly created or idempotently recovered transfer-process document.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party has no such agreement, or request
+validation or callback delivery fails.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/library/exceptions.html#TypeError" title="(in Python v3.14)"><strong>TypeError</strong></a> – If <code class="docutils literal notranslate"><span class="pre">consumer</span></code> or <code class="docutils literal notranslate"><span class="pre">consumer_expires_at</span></code> is malformed.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)">dict</a>[<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)">str</a>, <a class="reference external" href="https://docs.httk.org/httk-serve/dev/main/reference/autoapi/httk/serve/jsondata/index.html#httk.serve.jsondata.JsonValue" title="(in httk-serve dev:main)">httk.serve.jsondata.JsonValue</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.resume_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">resume_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.resume_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.resume_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Receive a consumer start message that resumes a suspended transfer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Transfer-start message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs or
+the transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.receive_transfer_suspension">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">receive_transfer_suspension</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.receive_transfer_suspension"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.receive_transfer_suspension" title="Link to this definition">¶</a></dt>
+<dd><p>Receive consumer suspension of a started transfer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Transfer-suspension message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs or
+the transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.receive_transfer_completion">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">receive_transfer_completion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.receive_transfer_completion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.receive_transfer_completion" title="Link to this definition">¶</a></dt>
+<dd><p>Receive consumer completion of a started transfer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Transfer-completion message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs or
+the transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.receive_transfer_termination">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">receive_transfer_termination</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">consumer</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.receive_transfer_termination"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.receive_transfer_termination" title="Link to this definition">¶</a></dt>
+<dd><p>Receive consumer termination of a nonterminal transfer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier from the route.</p></li>
+<li><p><strong>message</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#dict" title="(in Python v3.14)"><em>dict</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/library/functions.html#object" title="(in Python v3.14)"><em>object</em></a><em>]</em>) – Transfer-termination message JSON.</p></li>
+<li><p><strong>consumer</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Authenticated party identifier.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the party owns no such process, or PIDs or
+the transition are invalid.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.send_offer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">send_offer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.send_offer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.send_offer" title="Link to this definition">¶</a></dt>
+<dd><p>Send a provider contract offer and acknowledge <code class="docutils literal notranslate"><span class="pre">REQUESTED</span></code> to <code class="docutils literal notranslate"><span class="pre">OFFERED</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.send_agreement">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">send_agreement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.send_agreement"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.send_agreement" title="Link to this definition">¶</a></dt>
+<dd><p>Send a provider agreement from <code class="docutils literal notranslate"><span class="pre">REQUESTED</span></code> or <code class="docutils literal notranslate"><span class="pre">ACCEPTED</span></code>.</p>
+<p>When the offered dataset is no longer served at this connector, the
+provider terminates the negotiation instead (code <code class="docutils literal notranslate"><span class="pre">invalid-offer</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the offered dataset is no longer served, or
+state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.finalize_negotiation">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">finalize_negotiation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.finalize_negotiation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.finalize_negotiation" title="Link to this definition">¶</a></dt>
+<dd><p>Send provider finalization after consumer agreement verification.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.terminate_negotiation">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">terminate_negotiation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'terminated'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'negotiation</span> <span class="pre">terminated</span> <span class="pre">by</span> <span class="pre">provider'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.terminate_negotiation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.terminate_negotiation" title="Link to this definition">¶</a></dt>
+<dd><p>Send provider termination for any nonterminal negotiation state.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider negotiation process identifier.</p></li>
+<li><p><strong>code</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Machine-readable termination code.</p></li>
+<li><p><strong>reason</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Human-readable termination reason.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.start_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">start_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.start_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.start_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Send provider transfer start, or resume, with the live pull data address.</p>
+<p>The agreement’s target must still be a dataset this connector serves, and
+its distribution must still have the transfer’s format; the data address
+carries that distribution’s access URL (Tier 1 Section 12.3). Otherwise
+nothing is sent and the error is <code class="docutils literal notranslate"><span class="pre">invalid-agreement</span></code>.</p>
+<p>A distribution with no download URL is served only through this
+connector’s own data plane. Each such start, including a provider
+resume, mints a new data credential and sends it as the data address’s
+<code class="docutils literal notranslate"><span class="pre">authorization</span></code> endpoint property with <code class="docutils literal notranslate"><span class="pre">authType</span></code> <code class="docutils literal notranslate"><span class="pre">bearer</span></code> (DSP
+2025-1). The credential replaces the transfer’s previous one when the
+start is reserved; see <a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.authorize_data_access" title="mc_server.tier2.connector.service.ConnectorService.authorize_data_access"><code class="xref py py-meth docutils literal notranslate"><span class="pre">authorize_data_access()</span></code></a> for when it is accepted.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If the agreement or its dataset no longer
+authorize the transfer, or state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.suspend_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">suspend_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'suspended'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'transfer</span> <span class="pre">suspended</span> <span class="pre">by</span> <span class="pre">provider'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.suspend_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.suspend_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Send provider suspension for a started transfer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier.</p></li>
+<li><p><strong>code</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Machine-readable suspension code.</p></li>
+<li><p><strong>reason</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Human-readable suspension reason.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.complete_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">complete_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.complete_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.complete_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Send provider completion for a started transfer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="mc_server.tier2.connector.service.ConnectorService.terminate_transfer">
+<span class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">terminate_transfer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">provider_pid</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'terminated'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'transfer</span> <span class="pre">terminated</span> <span class="pre">by</span> <span class="pre">provider'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../../../../_modules/mc_server/tier2/connector/service.html#ConnectorService.terminate_transfer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#mc_server.tier2.connector.service.ConnectorService.terminate_transfer" title="Link to this definition">¶</a></dt>
+<dd><p>Send provider termination for any nonterminal transfer state.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>provider_pid</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Provider transfer-process identifier.</p></li>
+<li><p><strong>code</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Machine-readable termination code.</p></li>
+<li><p><strong>reason</strong> (<a class="reference external" href="https://docs.python.org/3/library/stdtypes.html#str" title="(in Python v3.14)"><em>str</em></a>) – Human-readable termination reason.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference internal" href="../../../tier1/errors/index.html#mc_server.tier1.errors.DspProtocolError" title="mc_server.tier1.errors.DspProtocolError"><strong>DspProtocolError</strong></a> – If state or callback delivery is invalid.</p></li>
+<li><p><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded" title="mc_server.tier2.connector.service.DspTransitionSuperseded"><strong>DspTransitionSuperseded</strong></a> – If a concurrent transition won the callback commit.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../state/index.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">mc_server.tier2.connector.state</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="../serializers/index.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">mc_server.tier2.connector.serializers</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, The mc-dsp-server AUTHORS
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">mc_server.tier2.connector.service</a><ul>
+<li><a class="reference internal" href="#attributes">Attributes</a></li>
+<li><a class="reference internal" href="#exceptions">Exceptions</a></li>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.UuidFactory"><code class="docutils literal notranslate"><span class="pre">UuidFactory</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.UtcClock"><code class="docutils literal notranslate"><span class="pre">UtcClock</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticCallback"><code class="docutils literal notranslate"><span class="pre">AutomaticCallback</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.HTTP_ENDPOINT_TYPE"><code class="docutils literal notranslate"><span class="pre">HTTP_ENDPOINT_TYPE</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.DspTransitionSuperseded"><code class="docutils literal notranslate"><span class="pre">DspTransitionSuperseded</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch"><code class="docutils literal notranslate"><span class="pre">AutomaticBatch</span></code></a><ul>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.AutomaticBatch.actions"><code class="docutils literal notranslate"><span class="pre">AutomaticBatch.actions</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService"><code class="docutils literal notranslate"><span class="pre">ConnectorService</span></code></a><ul>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.automatic_progression"><code class="docutils literal notranslate"><span class="pre">ConnectorService.automatic_progression</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.authorize_data_access"><code class="docutils literal notranslate"><span class="pre">ConnectorService.authorize_data_access()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.automatic_batch"><code class="docutils literal notranslate"><span class="pre">ConnectorService.automatic_batch()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.has_automatic_actions"><code class="docutils literal notranslate"><span class="pre">ConnectorService.has_automatic_actions()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.release_automatic"><code class="docutils literal notranslate"><span class="pre">ConnectorService.release_automatic()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.drain_automatic"><code class="docutils literal notranslate"><span class="pre">ConnectorService.drain_automatic()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.cancel_automatic"><code class="docutils literal notranslate"><span class="pre">ConnectorService.cancel_automatic()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.terminate_expired"><code class="docutils literal notranslate"><span class="pre">ConnectorService.terminate_expired()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.sweep_expired"><code class="docutils literal notranslate"><span class="pre">ConnectorService.sweep_expired()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.owns"><code class="docutils literal notranslate"><span class="pre">ConnectorService.owns()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.get_negotiation"><code class="docutils literal notranslate"><span class="pre">ConnectorService.get_negotiation()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.request_negotiation"><code class="docutils literal notranslate"><span class="pre">ConnectorService.request_negotiation()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.counter_request"><code class="docutils literal notranslate"><span class="pre">ConnectorService.counter_request()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.negotiation_event"><code class="docutils literal notranslate"><span class="pre">ConnectorService.negotiation_event()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.verify_agreement"><code class="docutils literal notranslate"><span class="pre">ConnectorService.verify_agreement()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.receive_negotiation_termination"><code class="docutils literal notranslate"><span class="pre">ConnectorService.receive_negotiation_termination()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.get_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.get_transfer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.request_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.request_transfer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.resume_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.resume_transfer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.receive_transfer_suspension"><code class="docutils literal notranslate"><span class="pre">ConnectorService.receive_transfer_suspension()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.receive_transfer_completion"><code class="docutils literal notranslate"><span class="pre">ConnectorService.receive_transfer_completion()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.receive_transfer_termination"><code class="docutils literal notranslate"><span class="pre">ConnectorService.receive_transfer_termination()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.send_offer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.send_offer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.send_agreement"><code class="docutils literal notranslate"><span class="pre">ConnectorService.send_agreement()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.finalize_negotiation"><code class="docutils literal notranslate"><span class="pre">ConnectorService.finalize_negotiation()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.terminate_negotiation"><code class="docutils literal notranslate"><span class="pre">ConnectorService.terminate_negotiation()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.start_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.start_transfer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.suspend_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.suspend_transfer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.complete_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.complete_transfer()</span></code></a></li>
+<li><a class="reference internal" href="#mc_server.tier2.connector.service.ConnectorService.terminate_transfer"><code class="docutils literal notranslate"><span class="pre">ConnectorService.terminate_transfer()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../../../../../_static/documentation_options.js?v=fe42cd0d"></script>
+    <script src="../../../../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../../../../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../../../../../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../../../../../../_static/selector.js?v=d8e9b3ce"></script>
+    <script>window.HTTK_DOCS_VERSIONING = {"channel":"dev","version":"dev:main","versionPathDepth":2};</script>
+    </body>
+</html>

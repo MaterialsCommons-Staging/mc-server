@@ -1,0 +1,11 @@
+mc_server.dsp_schemas
+=====================
+
+.. py:module:: mc_server.dsp_schemas
+
+.. autoapi-nested-parse::
+
+   Vendored upstream Dataspace Protocol and DCAT-AP schemas.
+
+
+

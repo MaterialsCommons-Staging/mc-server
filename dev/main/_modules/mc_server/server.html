@@ -1,0 +1,623 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html">
+
+    <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>mc_server.server - mc-dsp-server dev:main documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../_static/selector.css?v=626bada3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+<div class="announcement">
+  <aside class="announcement-content">
+     Development documentation (dev:main) — built from the GitHub main branch; content may differ from any release. 
+  </aside>
+</div>
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">mc-dsp-server dev:main documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  
+  <span class="sidebar-brand-text">mc-dsp-server dev:main documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/index.html">Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/autoapi/index.html">API Reference</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <h1>Source code for mc_server.server</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Run the composed Materials Commons tiers prototype.</span>
+
+<span class="sd">The application serves the two public data files under ``/files``; the</span>
+<span class="sd">provider's own data plane under ``/data``, which serves the file of the</span>
+<span class="sd">negotiated-access dataset only to a started transfer's credential; the Tier 2</span>
+<span class="sd">DSP provider under ``/dsp``, whose catalogue holds all four example datasets,</span>
+<span class="sd">including the negotiated-access one and one obtained only through a partner's</span>
+<span class="sd">DSP connector, and which adds</span>
+<span class="sd">contract negotiation and transfer (paginated, with DCAT-AP profile selection),</span>
+<span class="sd">bound to anonymous-session bearer tokens issued by ``POST /dsp/session``; the</span>
+<span class="sd">separate Tier 1 catalogue of the two Tier 1-conforming datasets under</span>
+<span class="sd">``/dsp/tier1`` (paginated, with DCAT-AP profile selection), listed as a second</span>
+<span class="sd">entry of the ``/dsp`` version discovery; the Tier 0 DCAT-AP catalogue, a</span>
+<span class="sd">static-capable ``GET`` of the complete Tier 1 catalogue under the DCAT-AP</span>
+<span class="sd">context, under ``/mc-dcat-ap/prototype/``; and the Tier 0 well-known discovery</span>
+<span class="sd">document at the root.</span>
+
+<span class="sd">The session endpoint is ``&lt;root&gt;/session`` for the version-discovery root</span>
+<span class="sd">``&lt;root&gt;`` (``/dsp``); it lies outside the versioned DSP paths and needs no</span>
+<span class="sd">authorization. A request whose decoded path under ``/dsp`` contains a control</span>
+<span class="sd">character never reaches routing: it answers the DSP not-found error of its area.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">httk.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">DatasetDistribution</span><span class="p">,</span> <span class="n">Service</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">httk.serve</span><span class="w"> </span><span class="kn">import</span> <span class="n">ASGIAppMount</span><span class="p">,</span> <span class="n">compose_asgi_apps</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">httk.serve.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_file_map_app</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">httk.serve.http.webhook</span><span class="w"> </span><span class="kn">import</span> <span class="n">WebhookSender</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">httk.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Backend</span><span class="p">,</span> <span class="n">SqlStore</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.responses</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Route</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">ASGIApp</span><span class="p">,</span> <span class="n">Receive</span><span class="p">,</span> <span class="n">Scope</span><span class="p">,</span> <span class="n">Send</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.anonymous_session</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnonymousSessions</span><span class="p">,</span> <span class="n">create_anonymous_session_app</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.publications</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">EU_FILE_TYPE_CSV</span><span class="p">,</span>
+    <span class="n">IANA_MEDIA_TYPE_CSV</span><span class="p">,</span>
+    <span class="n">MCDSP_PUBLICATION_DECLARATION</span><span class="p">,</span>
+    <span class="n">MCDSPDatasetPublication</span><span class="p">,</span>
+    <span class="n">MCDSPPublicationRecord</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.tier0</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">DCAT_AP_3_0_1_PROFILE</span><span class="p">,</span>
+    <span class="n">MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE</span><span class="p">,</span>
+    <span class="n">DcatAPDiscoveryService</span><span class="p">,</span>
+    <span class="n">create_dcat_ap_get_app</span><span class="p">,</span>
+    <span class="n">create_discovery_app</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.tier1</span><span class="w"> </span><span class="kn">import</span> <span class="n">DSP_SPECIFICATION_IRI</span><span class="p">,</span> <span class="n">Tier1Config</span><span class="p">,</span> <span class="n">create_tier1_app</span><span class="p">,</span> <span class="n">unrouted_error</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.tier2</span><span class="w"> </span><span class="kn">import</span> <span class="n">MCDSPProvider</span><span class="p">,</span> <span class="n">create_data_plane_app</span><span class="p">,</span> <span class="n">create_dsp_app</span>
+
+<span class="n">LICENSE</span> <span class="o">=</span> <span class="s2">"http://creativecommons.org/licenses/by/4.0/"</span>
+<span class="n">PACKAGE_DIRECTORY</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
+<span class="n">DATASET1</span> <span class="o">=</span> <span class="n">PACKAGE_DIRECTORY</span> <span class="o">/</span> <span class="s2">"dataset1.csv"</span>
+<span class="n">DATASET2</span> <span class="o">=</span> <span class="n">PACKAGE_DIRECTORY</span> <span class="o">/</span> <span class="s2">"dataset2.json"</span>
+<span class="n">DATASET4</span> <span class="o">=</span> <span class="n">PACKAGE_DIRECTORY</span> <span class="o">/</span> <span class="s2">"dataset4.csv"</span>
+<span class="n">PARTNER_SERVICE</span> <span class="o">=</span> <span class="s2">"https://partner.example/services/dsp"</span>
+<span class="n">_SESSION_PATH</span> <span class="o">=</span> <span class="s2">"/dsp/session"</span>
+<span class="n">_DATA_MOUNT</span> <span class="o">=</span> <span class="s2">"/data"</span>
+<span class="n">_PROTECTED</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"dataset4"</span><span class="p">,</span> <span class="s2">"/dataset4.csv"</span><span class="p">,</span> <span class="n">DATASET4</span><span class="p">)</span>
+<span class="sd">"""The negotiated-access dataset's name, data-plane path and file: one row for its publication and the data plane."""</span>
+<span class="n">_NO_STORE</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"Cache-Control"</span><span class="p">:</span> <span class="s2">"no-store"</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_control_character</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return whether a decoded path contains a C0 control character or DEL."""</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="nb">ord</span><span class="p">(</span><span class="n">character</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mh">0x20</span> <span class="ow">or</span> <span class="nb">ord</span><span class="p">(</span><span class="n">character</span><span class="p">)</span> <span class="o">==</span> <span class="mh">0x7F</span> <span class="k">for</span> <span class="n">character</span> <span class="ow">in</span> <span class="n">path</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_route_path</span><span class="p">(</span><span class="n">scope</span><span class="p">:</span> <span class="n">Scope</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the request path relative to the application's mount point, as routing sees it."""</span>
+    <span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span>
+    <span class="n">root_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">scope</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"root_path"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">root_path</span> <span class="ow">and</span> <span class="p">(</span><span class="n">path</span> <span class="o">==</span> <span class="n">root_path</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">root_path</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">path</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">root_path</span><span class="p">)</span> <span class="p">:]</span>
+    <span class="k">return</span> <span class="n">path</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_SessionEndpoint</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Serve the session application at exactly ``/dsp/session`` below the mount point.</span>
+
+<span class="sd">    The placing route also matches the path followed by a newline, which a</span>
+<span class="sd">    regular expression ``$`` admits; that and any other path answer ``404``.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="n">ASGIApp</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">:</span> <span class="n">Scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">:</span> <span class="n">Receive</span><span class="p">,</span> <span class="n">send</span><span class="p">:</span> <span class="n">Send</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">_route_path</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span> <span class="o">==</span> <span class="n">_SESSION_PATH</span><span class="p">:</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="k">await</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="s2">"not_found"</span><span class="p">},</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">_NO_STORE</span><span class="p">)(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_RejectControlCharacters</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Answer a ``/dsp`` path holding a C0 control character or DEL with a DSP ``404`` before routing.</span>
+
+<span class="sd">    The path is taken relative to the mount point, and ``/dsp`` must be its</span>
+<span class="sd">    whole first segment. Starlette route patterns end in ``$``, which also</span>
+<span class="sd">    matches before a final newline, so such paths could otherwise reach an</span>
+<span class="sd">    operation under a name that is not the route's.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">app</span><span class="p">:</span> <span class="n">ASGIApp</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">app</span> <span class="o">=</span> <span class="n">app</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scope</span><span class="p">:</span> <span class="n">Scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">:</span> <span class="n">Receive</span><span class="p">,</span> <span class="n">send</span><span class="p">:</span> <span class="n">Send</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">scope</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"http"</span><span class="p">:</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">_route_path</span><span class="p">(</span><span class="n">scope</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">path</span> <span class="o">==</span> <span class="s2">"/dsp"</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/dsp/"</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_has_control_character</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">app</span><span class="p">(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+            <span class="k">return</span>
+        <span class="n">root</span> <span class="o">=</span> <span class="s2">"/dsp/tier1"</span> <span class="k">if</span> <span class="n">path</span> <span class="o">==</span> <span class="s2">"/dsp/tier1"</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"/dsp/tier1/"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"/dsp"</span>
+        <span class="n">document</span><span class="p">,</span> <span class="n">headers</span> <span class="o">=</span> <span class="n">unrouted_error</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">root</span><span class="p">)</span>
+        <span class="k">await</span> <span class="n">JSONResponse</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">status_code</span><span class="o">=</span><span class="mi">404</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="n">headers</span><span class="p">)(</span><span class="n">scope</span><span class="p">,</span> <span class="n">receive</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_dataset</span><span class="p">(</span><span class="n">base</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">description</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">access_url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dataset</span><span class="p">:</span>
+    <span class="n">content</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">Dataset</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/datasets/</span><span class="si">{</span><span class="n">identity</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="n">title</span><span class="p">,</span>
+        <span class="n">description</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/participants/example"</span><span class="p">,</span>
+        <span class="s2">"Materials Commons prototype publisher"</span><span class="p">,</span>
+        <span class="p">(</span>
+            <span class="n">DatasetDistribution</span><span class="p">(</span>
+                <span class="n">access_url</span><span class="o">=</span><span class="n">access_url</span><span class="p">,</span>
+                <span class="n">byte_size</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">content</span><span class="p">),</span>
+                <span class="n">sha256</span><span class="o">=</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">content</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">(),</span>
+            <span class="p">),</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_dcat_ap_discovery</span><span class="p">(</span><span class="n">provider</span><span class="p">:</span> <span class="n">MCDSPProvider</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DcatAPDiscoveryService</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Declare the Tier 0 companion catalogue, pointing at the Tier 1 catalogue's version discovery."""</span>
+    <span class="n">catalogue</span> <span class="o">=</span> <span class="n">provider</span><span class="o">.</span><span class="n">tier1_catalog</span>
+    <span class="n">profile</span> <span class="o">=</span> <span class="n">catalogue</span><span class="o">.</span><span class="n">profile</span>
+    <span class="n">matching</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">service</span>
+        <span class="k">for</span> <span class="n">service</span> <span class="ow">in</span> <span class="n">profile</span><span class="o">.</span><span class="n">dcat_data_services</span>
+        <span class="k">if</span> <span class="n">MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE</span> <span class="ow">in</span> <span class="n">service</span><span class="o">.</span><span class="n">conforms_to</span>
+        <span class="ow">and</span> <span class="n">DCAT_AP_3_0_1_PROFILE</span> <span class="ow">in</span> <span class="n">service</span><span class="o">.</span><span class="n">conforms_to</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">matching</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"the prototype requires exactly one DCAT-AP companion service"</span><span class="p">)</span>
+    <span class="n">service</span> <span class="o">=</span> <span class="n">matching</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">DcatAPDiscoveryService</span><span class="p">(</span>
+        <span class="n">endpoint</span><span class="o">=</span><span class="n">service</span><span class="o">.</span><span class="n">endpoint_url</span><span class="p">,</span>
+        <span class="n">catalogue_id</span><span class="o">=</span><span class="n">profile</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+        <span class="n">service_id</span><span class="o">=</span><span class="n">service</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+        <span class="n">dsp_version_discovery</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">catalogue</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">connector_root_url</span><span class="si">}</span><span class="s2">/.well-known/dspace-version"</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="create_app">
+<a class="viewcode-back" href="../../reference/autoapi/mc_server/server/index.html#mc_server.server.create_app">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">create_app</span><span class="p">(</span>
+    <span class="n">public_base_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"https://localhost:8000"</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">callback_sender</span><span class="p">:</span> <span class="n">WebhookSender</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">sessions</span><span class="p">:</span> <span class="n">AnonymousSessions</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Create the file, data-plane, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery apps.</span>
+
+<span class="sd">    :param public_base_url: Public HTTPS origin.</span>
+<span class="sd">    :param callback_sender: Optional callback transport for controlled deployments or tests.</span>
+<span class="sd">    :param sessions: Optional anonymous-session issuer, for example with a fixed key</span>
+<span class="sd">        and clock in tests; by default one with a random per-process key. The</span>
+<span class="sd">        Tier 2 connector shares its clock, for agreement timestamps and to</span>
+<span class="sd">        decide which sessions have expired.</span>
+<span class="sd">    :return: Composed ASGI application, exposing the issuer as</span>
+<span class="sd">        ``app.state.prototype_sessions``.</span>
+<span class="sd">    """</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">public_base_url</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">sessions</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">sessions</span> <span class="o">=</span> <span class="n">AnonymousSessions</span><span class="p">()</span>
+    <span class="n">dsp_service</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/services/dsp"</span>
+    <span class="n">publications</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">MCDSPDatasetPublication</span><span class="p">(</span>
+            <span class="n">_dataset</span><span class="p">(</span>
+                <span class="n">base</span><span class="p">,</span>
+                <span class="s2">"dataset1"</span><span class="p">,</span>
+                <span class="s2">"Tabular example"</span><span class="p">,</span>
+                <span class="s2">"A small public CSV dataset."</span><span class="p">,</span>
+                <span class="s2">"/files/dataset1.csv"</span><span class="p">,</span>
+                <span class="n">DATASET1</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">license</span><span class="o">=</span><span class="n">LICENSE</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">MCDSPDatasetPublication</span><span class="p">(</span>
+            <span class="n">_dataset</span><span class="p">(</span>
+                <span class="n">base</span><span class="p">,</span>
+                <span class="s2">"dataset2"</span><span class="p">,</span>
+                <span class="s2">"JSON example"</span><span class="p">,</span>
+                <span class="s2">"A small public JSON dataset."</span><span class="p">,</span>
+                <span class="s2">"/files/dataset2.json"</span><span class="p">,</span>
+                <span class="n">DATASET2</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">license</span><span class="o">=</span><span class="n">LICENSE</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">MCDSPDatasetPublication</span><span class="p">(</span>
+            <span class="n">Dataset</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/datasets/dataset3"</span><span class="p">,</span>
+                <span class="s2">"Partner-held example"</span><span class="p">,</span>
+                <span class="s2">"A dataset obtained only through contract negotiation and transfer at a partner's DSP"</span>
+                <span class="s2">" connector, and therefore not in the Tier 1 catalogue."</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/participants/example"</span><span class="p">,</span>
+                <span class="s2">"Materials Commons prototype publisher"</span><span class="p">,</span>
+                <span class="p">(</span>
+                    <span class="n">DatasetDistribution</span><span class="p">(</span>
+                        <span class="n">access_url</span><span class="o">=</span><span class="s2">"https://partner.example/dsp/2025-1"</span><span class="p">,</span>
+                        <span class="n">format_iri</span><span class="o">=</span><span class="n">EU_FILE_TYPE_CSV</span><span class="p">,</span>
+                        <span class="n">media_type_iri</span><span class="o">=</span><span class="n">IANA_MEDIA_TYPE_CSV</span><span class="p">,</span>
+                    <span class="p">),</span>
+                <span class="p">),</span>
+            <span class="p">),</span>
+            <span class="n">license</span><span class="o">=</span><span class="n">LICENSE</span><span class="p">,</span>
+            <span class="n">access_service_id</span><span class="o">=</span><span class="n">PARTNER_SERVICE</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">MCDSPDatasetPublication</span><span class="p">(</span>
+            <span class="n">_dataset</span><span class="p">(</span>
+                <span class="n">base</span><span class="p">,</span>
+                <span class="n">_PROTECTED</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+                <span class="s2">"Negotiated-access example"</span><span class="p">,</span>
+                <span class="s2">"A small CSV dataset with no download URL, obtained only through contract negotiation and"</span>
+                <span class="s2">" transfer at this provider, whose data plane serves it to a started transfer's credential."</span><span class="p">,</span>
+                <span class="n">_DATA_MOUNT</span> <span class="o">+</span> <span class="n">_PROTECTED</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+                <span class="n">_PROTECTED</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span>
+            <span class="p">),</span>
+            <span class="n">license</span><span class="o">=</span><span class="n">LICENSE</span><span class="p">,</span>
+            <span class="n">access_service_id</span><span class="o">=</span><span class="n">dsp_service</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="n">SqlStore</span><span class="p">(</span><span class="n">Backend</span><span class="o">.</span><span class="n">sqlite</span><span class="p">(),</span> <span class="n">entry_families</span><span class="o">=</span><span class="p">(</span><span class="n">MCDSP_PUBLICATION_DECLARATION</span><span class="p">,))</span>
+    <span class="k">for</span> <span class="n">publication</span> <span class="ow">in</span> <span class="n">publications</span><span class="p">:</span>
+        <span class="n">store</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">MCDSPPublicationRecord</span><span class="p">(</span><span class="n">dataset</span><span class="o">=</span><span class="n">publication</span><span class="p">))</span>
+    <span class="n">store</span><span class="o">.</span><span class="n">save</span><span class="p">(</span>
+        <span class="n">MCDSPPublicationRecord</span><span class="p">(</span>
+            <span class="n">service</span><span class="o">=</span><span class="n">Service</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/services/mc-dcat-ap"</span><span class="p">,</span>
+                <span class="s2">"Materials Commons Tier 0 DCAT-AP catalogue"</span><span class="p">,</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/mc-dcat-ap/prototype/"</span><span class="p">,</span>
+                <span class="p">(</span><span class="n">MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE</span><span class="p">,</span> <span class="n">DCAT_AP_3_0_1_PROFILE</span><span class="p">),</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">store</span><span class="o">.</span><span class="n">save</span><span class="p">(</span>
+        <span class="n">MCDSPPublicationRecord</span><span class="p">(</span>
+            <span class="n">service</span><span class="o">=</span><span class="n">Service</span><span class="p">(</span>
+                <span class="n">PARTNER_SERVICE</span><span class="p">,</span>
+                <span class="s2">"Partner DSP connector (illustrative)"</span><span class="p">,</span>
+                <span class="s2">"https://partner.example/dsp/2025-1"</span><span class="p">,</span>
+                <span class="p">(</span><span class="n">DSP_SPECIFICATION_IRI</span><span class="p">,),</span>
+                <span class="n">serves_dataset_ids</span><span class="o">=</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/datasets/dataset3"</span><span class="p">,),</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">provider</span> <span class="o">=</span> <span class="n">MCDSPProvider</span><span class="p">(</span>
+        <span class="n">Tier1Config</span><span class="p">(</span>
+            <span class="n">public_base_url</span><span class="o">=</span><span class="n">base</span><span class="p">,</span>
+            <span class="n">dsp_mount</span><span class="o">=</span><span class="s2">"/dsp"</span><span class="p">,</span>
+            <span class="n">service_id</span><span class="o">=</span><span class="n">dsp_service</span><span class="p">,</span>
+            <span class="n">service_title</span><span class="o">=</span><span class="s2">"Materials Commons Tier 2 DSP service"</span><span class="p">,</span>
+            <span class="n">participant_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/participants/example"</span><span class="p">,</span>
+            <span class="n">catalog_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/catalogues/prototype"</span><span class="p">,</span>
+            <span class="n">catalog_title</span><span class="o">=</span><span class="s2">"Materials Commons prototype catalogue"</span><span class="p">,</span>
+            <span class="n">catalog_description</span><span class="o">=</span><span class="p">(</span>
+                <span class="s2">"Two public files, one dataset obtained only through this provider's DSP connector and"</span>
+                <span class="s2">" one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."</span>
+            <span class="p">),</span>
+            <span class="n">dcat_ap_content_negotiation</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">tier1_config</span><span class="o">=</span><span class="n">Tier1Config</span><span class="p">(</span>
+            <span class="n">public_base_url</span><span class="o">=</span><span class="n">base</span><span class="p">,</span>
+            <span class="n">dsp_mount</span><span class="o">=</span><span class="s2">"/dsp/tier1"</span><span class="p">,</span>
+            <span class="n">service_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/services/dsp-tier1"</span><span class="p">,</span>
+            <span class="n">service_title</span><span class="o">=</span><span class="s2">"Materials Commons Tier 1 catalogue service"</span><span class="p">,</span>
+            <span class="n">participant_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/participants/example"</span><span class="p">,</span>
+            <span class="n">catalog_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/catalogues/prototype-tier1"</span><span class="p">,</span>
+            <span class="n">catalog_title</span><span class="o">=</span><span class="s2">"Materials Commons prototype Tier 1 catalogue"</span><span class="p">,</span>
+            <span class="n">catalog_description</span><span class="o">=</span><span class="p">(</span>
+                <span class="s2">"Two public files, catalogued by the Tier 1 catalogue endpoint of a Tier 2 DSP provider"</span>
+                <span class="s2">" and published as a Tier 0 DCAT-AP catalogue."</span>
+            <span class="p">),</span>
+            <span class="n">dcat_ap_content_negotiation</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">authenticator</span><span class="o">=</span><span class="n">sessions</span><span class="p">,</span>
+        <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span>
+        <span class="n">callback_sender</span><span class="o">=</span><span class="n">callback_sender</span><span class="p">,</span>
+        <span class="n">utc_clock</span><span class="o">=</span><span class="n">sessions</span><span class="o">.</span><span class="n">clock</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">app</span> <span class="o">=</span> <span class="n">compose_asgi_apps</span><span class="p">(</span>
+        <span class="p">[</span>
+            <span class="n">ASGIAppMount</span><span class="p">(</span>
+                <span class="s2">"/files"</span><span class="p">,</span>
+                <span class="n">create_file_map_app</span><span class="p">({</span><span class="s2">"/dataset1.csv"</span><span class="p">:</span> <span class="n">DATASET1</span><span class="p">,</span> <span class="s2">"/dataset2.json"</span><span class="p">:</span> <span class="n">DATASET2</span><span class="p">}),</span>
+            <span class="p">),</span>
+            <span class="n">ASGIAppMount</span><span class="p">(</span>
+                <span class="n">_DATA_MOUNT</span><span class="p">,</span>
+                <span class="n">create_data_plane_app</span><span class="p">(</span><span class="n">provider</span><span class="p">,</span> <span class="p">{</span><span class="n">_PROTECTED</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/datasets/</span><span class="si">{</span><span class="n">_PROTECTED</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">_PROTECTED</span><span class="p">[</span><span class="mi">2</span><span class="p">])}),</span>
+            <span class="p">),</span>
+            <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/dsp"</span><span class="p">,</span> <span class="n">create_dsp_app</span><span class="p">(</span><span class="n">provider</span><span class="p">)),</span>
+            <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/dsp/tier1"</span><span class="p">,</span> <span class="n">create_tier1_app</span><span class="p">(</span><span class="n">provider</span><span class="o">.</span><span class="n">tier1_catalog</span><span class="p">)),</span>
+            <span class="n">ASGIAppMount</span><span class="p">(</span>
+                <span class="s2">"/mc-dcat-ap/prototype"</span><span class="p">,</span>
+                <span class="n">create_dcat_ap_get_app</span><span class="p">(</span><span class="n">provider</span><span class="o">.</span><span class="n">tier1_catalog</span><span class="o">.</span><span class="n">dcat_catalogue</span><span class="p">),</span>
+            <span class="p">),</span>
+        <span class="p">],</span>
+        <span class="n">root</span><span class="o">=</span><span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">create_discovery_app</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">_dcat_ap_discovery</span><span class="p">(</span><span class="n">provider</span><span class="p">))),</span>
+    <span class="p">)</span>
+    <span class="c1"># An exact-path route ahead of the mounts: Mount("/dsp") would otherwise take the</span>
+    <span class="c1"># request, and a Mount("/dsp/session") never matches the bare path.</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">routes</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">Route</span><span class="p">(</span><span class="n">_SESSION_PATH</span><span class="p">,</span> <span class="n">endpoint</span><span class="o">=</span><span class="n">_SessionEndpoint</span><span class="p">(</span><span class="n">create_anonymous_session_app</span><span class="p">(</span><span class="n">sessions</span><span class="p">))))</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">add_middleware</span><span class="p">(</span><span class="n">_RejectControlCharacters</span><span class="p">)</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">prototype_sessions</span> <span class="o">=</span> <span class="n">sessions</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">prototype_store</span> <span class="o">=</span> <span class="n">store</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">state</span><span class="o">.</span><span class="n">prototype_provider</span> <span class="o">=</span> <span class="n">provider</span>
+    <span class="k">return</span> <span class="n">app</span></div>
+
+
+
+<div class="viewcode-block" id="main">
+<a class="viewcode-back" href="../../reference/autoapi/mc_server/server/index.html#mc_server.server.main">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Run behind an HTTPS-terminating deployment proxy."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">uvicorn</span>
+
+    <span class="n">uvicorn</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
+        <span class="n">create_app</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"MC_SERVER_BASE_URL"</span><span class="p">,</span> <span class="s2">"https://localhost:8000"</span><span class="p">)),</span>
+        <span class="n">host</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"MC_DSP_HOST"</span><span class="p">,</span> <span class="s2">"127.0.0.1"</span><span class="p">),</span>
+        <span class="n">port</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"MC_DSP_PORT"</span><span class="p">,</span> <span class="s2">"8000"</span><span class="p">)),</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"create_app"</span><span class="p">,</span> <span class="s2">"main"</span><span class="p">]</span>
+</pre></div>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          
+          
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, The mc-dsp-server AUTHORS
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer no-toc">
+      
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=fe42cd0d"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../../_static/selector.js?v=d8e9b3ce"></script>
+    <script>window.HTTK_DOCS_VERSIONING = {"channel":"dev","version":"dev:main","versionPathDepth":2};</script>
+    </body>
+</html>

@@ -1,0 +1,239 @@
+mc_server.tier1.errors
+======================
+
+.. py:module:: mc_server.tier1.errors
+
+.. autoapi-nested-parse::
+
+   DSP protocol error model shared by the catalogue and the connector.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   mc_server.tier1.errors.ErrorKind
+   mc_server.tier1.errors.ProcessKind
+   mc_server.tier1.errors.DSP_CONTEXT
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   mc_server.tier1.errors.DspProtocolError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.tier1.errors.DspRoute
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier1.errors.error_document
+   mc_server.tier1.errors.error_kind
+   mc_server.tier1.errors.classify_route
+   mc_server.tier1.errors.process_error_document
+   mc_server.tier1.errors.process_not_found
+   mc_server.tier1.errors.authentication_failed
+   mc_server.tier1.errors.schema_error
+   mc_server.tier1.errors.protocol_error_document
+
+
+Module Contents
+---------------
+
+.. py:type:: ErrorKind
+   :canonical: Literal['catalog', 'negotiation', 'transfer']
+
+
+.. py:type:: ProcessKind
+   :canonical: Literal['negotiation', 'transfer']
+
+
+   The DSP areas whose endpoints address stateful processes.
+
+.. py:data:: DSP_CONTEXT
+   :value: 'https://w3id.org/dspace/2025/1/context.jsonld'
+
+
+   Protected official DSP JSON-LD context required by the 2025-1 schemas.
+
+.. py:exception:: DspProtocolError(kind, status_code, detail, *, code = None, provider_pid = None, consumer_pid = None)
+
+   Bases: :py:obj:`Exception`
+
+
+   Represent a protocol failure that an HTTP adapter can serialize directly.
+
+   :param kind: DSP area whose official error document must be emitted.
+   :param status_code: HTTP status suitable for the adapter response.
+   :param detail: Safe human-readable failure detail.
+   :param code: Optional machine-readable DSP error code.
+   :param provider_pid: Provider process identifier, when one is known.
+   :param consumer_pid: Consumer process identifier, when one is known.
+
+
+   .. py:attribute:: kind
+      :type:  ErrorKind
+
+
+   .. py:attribute:: status_code
+
+
+   .. py:attribute:: detail
+
+
+   .. py:attribute:: code
+      :value: None
+
+
+
+   .. py:attribute:: provider_pid
+      :value: None
+
+
+
+   .. py:attribute:: consumer_pid
+      :value: None
+
+
+
+   .. py:method:: as_document()
+
+      Serialize this failure as the official DSP JSON error document.
+
+      :return: Error document for the exception's DSP area.
+
+
+
+.. py:function:: error_document(kind, reason, *, code = None, provider_pid = None, consumer_pid = None)
+
+   Build the official DSP JSON error document of one area.
+
+   :param kind: DSP area whose error document is built.
+   :param reason: Safe human-readable failure reason.
+   :param code: Optional machine-readable DSP error code.
+   :param provider_pid: Provider process identifier, when one is included.
+   :param consumer_pid: Consumer process identifier, when one is included.
+   :return: Fresh error document.
+
+
+.. py:function:: error_kind(operation_id)
+
+   Return the DSP area whose error document an operation emits.
+
+   The classification is static: ``negotiation_*`` and ``agreement_*``
+   operations are ``"negotiation"``, ``transfer_*`` operations are
+   ``"transfer"``, and every other operation, including ``version_discovery``
+   and the catalogue requests, is ``"catalog"``. A test pins this against the
+   error schemas each contract operation declares.
+
+   :param operation_id: Contract operation id.
+   :return: The DSP error kind of the operation.
+
+
+.. py:class:: DspRoute
+
+   Bases: :py:obj:`NamedTuple`
+
+
+   The DSP area of a request path, as :func:`classify_route` determines it.
+
+   :param kind: DSP error kind of the route's area.
+   :param provider_pid: For a process area, the segment after the area name,
+       which the router binds as the provider process identifier; ``""`` when
+       absent or outside a process area.
+   :param creation: Whether the path is exactly a process area's creation path,
+       ``/<version>/negotiations/request`` or ``/<version>/transfers/request``.
+
+
+   .. py:attribute:: kind
+      :type:  ErrorKind
+
+
+   .. py:attribute:: provider_pid
+      :type:  str
+
+
+   .. py:attribute:: creation
+      :type:  bool
+
+
+.. py:function:: classify_route(path, root_path = '')
+
+   Classify a request path by the DSP area its route belongs to.
+
+   The route-relative path is ``path`` without a ``root_path`` prefix that ends
+   at a segment boundary. It belongs to a process area when its first segments
+   are exactly the DSP version and ``negotiations`` or ``transfers``.
+
+   :param path: Decoded request path.
+   :param root_path: Mount prefix of the serving application.
+   :return: The route's area, provider process segment and creation flag.
+
+
+.. py:function:: process_error_document(kind, reason, code, provider_pid = '')
+
+   Build a negotiation or transfer error document that echoes no request body value.
+
+   ``providerPid`` is the route's provider process segment, or ``""`` when it is
+   absent, is ``request`` or cannot be encoded; ``consumerPid`` is always ``""``.
+
+   :param kind: Process area.
+   :param reason: Safe human-readable failure reason.
+   :param code: Machine-readable DSP error code.
+   :param provider_pid: Provider process segment of the route, if any.
+   :return: Fresh error document.
+
+
+.. py:function:: process_not_found(kind, provider_pid = '')
+
+   Return the one uniform not-found error of a negotiation or transfer endpoint.
+
+   The same error answers, for an authenticated party, an unknown process, a
+   process owned by another party, an unknown or foreign agreement, and an
+   unrouted path under a process area, so none of these cases can be told
+   apart. It depends only on the area and the route's provider process segment.
+
+   :param kind: Process area.
+   :param provider_pid: Provider process segment of the route, if any.
+   :return: 404 ``not-found`` error with fixed reason and an empty ``consumerPid``.
+
+
+.. py:function:: authentication_failed(kind, provider_pid, *, status_code, code, reason)
+
+   Return the error of a negotiation or transfer request that authenticates no party.
+
+   Like :func:`process_not_found`, it depends only on the area, the route's
+   provider process segment and the authenticator's answer, so it reveals
+   nothing about whether the process exists.
+
+   :param kind: Process area.
+   :param provider_pid: Provider process segment of the route, if any.
+   :param status_code: ``401``, or ``400`` for a malformed request.
+   :param code: Authenticator's error code.
+   :param reason: Authenticator's reason.
+   :return: Error with an empty ``consumerPid``.
+
+
+.. py:function:: schema_error(operation_id, detail, path, body)
+
+   Convert adapter validation errors into official protocol error objects.
+
+
+.. py:function:: protocol_error_document(error, path, body)
+
+   Fill mandatory process correlation fields when malformed input omitted them.
+
+

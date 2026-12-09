@@ -1,0 +1,48 @@
+mc_server.tier2.connector.serializers
+=====================================
+
+.. py:module:: mc_server.tier2.connector.serializers
+
+.. autoapi-nested-parse::
+
+   JSON projections for DSP contract-negotiation and transfer-process records.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier2.connector.serializers.serialize_agreement
+   mc_server.tier2.connector.serializers.serialize_negotiation
+   mc_server.tier2.connector.serializers.serialize_transfer
+
+
+Module Contents
+---------------
+
+.. py:function:: serialize_agreement(agreement)
+
+   Serialize an immutable agreement record as a fresh JSON policy.
+
+   :param agreement: Agreement record to serialize.
+   :return: Fresh agreement policy object.
+
+
+.. py:function:: serialize_negotiation(record)
+
+   Serialize a negotiation process at its acknowledged state.
+
+   :param record: Negotiation snapshot to serialize.
+   :return: Fresh DSP contract-negotiation document.
+
+
+.. py:function:: serialize_transfer(record)
+
+   Serialize a transfer process at its acknowledged state.
+
+   :param record: Transfer snapshot to serialize.
+   :return: Fresh DSP transfer-process document.
+
+

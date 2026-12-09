@@ -1,0 +1,216 @@
+mc_server.tier1.catalogue
+=========================
+
+.. py:module:: mc_server.tier1.catalogue
+
+.. autoapi-nested-parse::
+
+   Tier 1 catalogue service: live publication snapshots and DSP catalogue documents.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.tier1.catalogue.CatalogueRepresentation
+   mc_server.tier1.catalogue.CatalogService
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier1.catalogue.catalogue_fingerprint
+   mc_server.tier1.catalogue.build_catalogue
+
+
+Module Contents
+---------------
+
+.. py:class:: CatalogueRepresentation
+
+   Describe the HTTP representation selected for one catalogue response.
+
+   :param media_type: Response media type declared by the DSP OpenAPI contract.
+   :param dcat: Whether to render the context-substituted DCAT-AP representation.
+
+
+   .. py:attribute:: media_type
+      :type:  str
+
+
+   .. py:attribute:: dcat
+      :type:  bool
+      :value: False
+
+
+
+.. py:function:: catalogue_fingerprint(document)
+
+   Return the snapshot fingerprint of a complete DSP catalogue document.
+
+   :param document: Complete, unpaginated DSP catalogue document.
+   :return: First 32 hexadecimal digits of the SHA-256 of its canonical JSON.
+
+
+.. py:function:: build_catalogue(config, publications, *, beyond_tier1 = False, dsp_conformant = False)
+
+   Build and validate one catalogue snapshot.
+
+   By default the snapshot is the Tier 1 catalogue: the Tier 1-conforming
+   subset of the source, skipping datasets obtained only through a DSP
+   connector (``access_service_id``). With ``beyond_tier1`` every dataset is
+   admitted, such a dataset's distribution names that connector as its access
+   service and has no download URL, and neither the own access service nor the
+   catalogue makes a Tier 1 or Tier 0 conformance claim; a Tier 0 companion
+   service is then listed only if it serves every dataset of the catalogue, as
+   Tier 1 Section 9.2 requires, since otherwise it is the companion of another
+   catalogue. An ``access_service_id`` equal to ``config.service_id`` names the
+   catalogue's own access service: the dataset is obtained only through this
+   connector, which lists it in its ``dcat:servesDataset``. A service
+   publication without explicit ``serves_dataset_ids`` serves the directly
+   downloadable datasets, those without ``access_service_id``. With
+   ``dsp_conformant`` the own access service's ``dct:conformsTo`` starts with the
+   DSP specification IRI, a claim Tier 1 Section 8.6 permits only to a provider
+   that also implements negotiation and transfer and meets DSP in full.
+
+   :param config: Catalogue configuration.
+   :param publications: Current dataset and service publications.
+   :param beyond_tier1: Whether datasets beyond Tier 1 are admitted.
+   :param dsp_conformant: Whether the own access service claims DSP conformance.
+   :return: Validated immutable catalogue snapshot.
+   :raises ValueError: If the publications violate a catalogue requirement,
+       including a dataset publication without a licence or with an access
+       service that is not a listed DSP connector explicitly serving it.
+   :raises TypeError: If a dataset publication has no resolved offer identifier.
+
+
+.. py:class:: CatalogService(config, *, store = None, publications = None, beyond_tier1 = False, dsp_conformant = False)
+
+   Serve a live DSP catalogue (by default the Tier 1 catalogue), its datasets, and the DCAT-AP projection.
+
+   Every call reads the publication source afresh and builds a validated
+   snapshot. A DSP connector may read :attr:`profile` and :meth:`dataset_maps`
+   to validate offers and resolve distributions; the catalogue never depends
+   on a connector.
+
+   :param config: Validated catalogue configuration.
+   :param store: Caller-owned entry store containing the DSP publication
+       family. Exactly one of ``store`` and ``publications`` is required.
+   :param publications: Inline dataset and service publication envelopes.
+       Exactly one of ``publications`` and ``store`` is required.
+   :param beyond_tier1: Whether the catalogue also admits datasets beyond Tier 1
+       (see :func:`~mc_server.tier1.catalogue.build_catalogue`); such a catalogue is not a Tier 1 catalogue.
+   :param dsp_conformant: Whether the catalogue's own access service claims DSP
+       conformance; only a provider that meets DSP in full may set it.
+
+
+   .. py:attribute:: config
+
+
+   .. py:attribute:: beyond_tier1
+      :value: False
+
+
+
+   .. py:attribute:: dsp_conformant
+      :value: False
+
+
+
+   .. py:property:: profile
+      :type: mc_server.tier1.models.CatalogueProfile
+
+
+      Return a freshly validated catalogue snapshot.
+
+
+   .. py:method:: dataset_maps()
+
+      Return the current catalogue snapshot with dataset and offer lookups.
+
+      :return: The snapshot, its datasets keyed by dataset id, and its
+          datasets keyed by offer id.
+
+
+
+   .. py:method:: version_document()
+
+      Return the DSP 2025-1 HTTPS version-discovery document.
+
+      :return: Plain DSP protocol-version document.
+
+
+
+   .. py:method:: select_catalogue_representation(accept)
+
+      Select the catalogue representation for an HTTP ``Accept`` field (Tier 1 section 9.4).
+
+      DCAT-AP is selected only when profile selection is enabled and ``Accept``
+      holds exactly one media range, ``application/ld+json`` with no quality
+      other than 1 and exactly one ``profile`` parameter naming the DCAT-AP
+      3.0.1 profile. Otherwise the DSP ``application/json`` representation is
+      served when acceptable.
+
+      :param accept: Raw HTTP ``Accept`` field, or ``None`` when absent.
+      :return: Selected representation.
+      :raises DspProtocolError: If no available representation is acceptable.
+
+
+
+   .. py:method:: catalogue(request, representation, *, page = None, snapshot = None)
+
+      Return one page of the current catalogue snapshot with its response headers.
+
+      Without ``page`` and ``snapshot`` the first page of the current snapshot
+      is returned. A page reference names a page number and the snapshot
+      fingerprint; it is honoured only while the snapshot is unchanged. Only
+      the top-level ``dataset`` array differs between pages. ``Link`` carries
+      absolute ``next``/``previous`` page references and, for DCAT-AP, the
+      profile; ``ETag`` carries the snapshot fingerprint as a weak validator, shared
+      by the semantically equivalent DSP and DCAT-AP representations.
+
+      :param request: Catalog request message JSON.
+      :param representation: Value returned by :meth:`select_catalogue_representation`.
+      :param page: Opaque page number from a page link, if any.
+      :param snapshot: Opaque snapshot fingerprint from a page link, if any.
+      :return: The page document and its response headers.
+      :raises DspProtocolError: If the request is malformed, carries a non-empty
+          filter, or names an unknown or expired page.
+
+
+
+   .. py:method:: datasets_by_id()
+
+      Return the datasets of the current catalogue snapshot keyed by dataset id.
+
+      Unlike :attr:`profile`, a publication source that admits no dataset is
+      not an error here: the result is then empty.
+
+      :return: The snapshot's datasets keyed by dataset id.
+      :raises ValueError: If the publications violate any other catalogue
+          requirement (see :func:`~mc_server.tier1.catalogue.build_catalogue`).
+
+
+
+   .. py:method:: dsp_dataset(dataset_id)
+
+      Return one DSP dataset only when its ID exactly matches.
+
+      :param dataset_id: Requested dataset identifier.
+      :return: Plain DSP dataset document.
+      :raises DspProtocolError: If the identifier is absent or unknown.
+
+
+
+   .. py:method:: dcat_catalogue()
+
+      Return the complete, unpaginated catalogue under the DCAT-AP context.
+
+      :return: Plain DCAT-AP JSON-LD catalogue document.
+
+
+

@@ -1,0 +1,104 @@
+mc_server.tier1.serializers
+===========================
+
+.. py:module:: mc_server.tier1.serializers
+
+.. autoapi-nested-parse::
+
+   JSON projections for the DSP/DCAT catalogue documents.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier1.serializers.dcat_context
+   mc_server.tier1.serializers.offer_policy
+   mc_server.tier1.serializers.serialize_data_service
+   mc_server.tier1.serializers.serialize_distribution
+   mc_server.tier1.serializers.serialize_dsp_dataset
+   mc_server.tier1.serializers.serialize_catalogue
+   mc_server.tier1.serializers.serialize_dsp_dataset_document
+   mc_server.tier1.serializers.version_document
+
+
+Module Contents
+---------------
+
+.. py:function:: dcat_context()
+
+   Return a fresh owned DCAT-AP JSON-LD context that replaces the DSP context.
+
+   :return: Context coercing every ``endpointURL`` to an RDF IRI.
+
+
+.. py:function:: offer_policy(profile)
+
+   Serialize a dataset's unconditional ODRL ``use`` offer as catalogued.
+
+   The catalogue form carries no ``target``: the enclosing dataset is the target.
+
+   :param profile: Dataset whose offer is serialized.
+   :return: Fresh JSON policy object.
+
+
+.. py:function:: serialize_data_service(service)
+
+   Serialize a DSP data service embedded in a distribution.
+
+   :param service: Data-service profile to serialize.
+   :return: Fresh DSP data-service object.
+
+
+.. py:function:: serialize_distribution(distribution)
+
+   Serialize the DSP distribution with its embedded service and access URL.
+
+   A service listed in the catalogue's ``service`` array is embedded with the
+   same serializer, so both copies are identical.
+
+   The SPDX checksum algorithm node carries its ``spdx:ChecksumAlgorithm``
+   ``@type`` so the graph validates against the pinned DCAT-AP SHACL shapes;
+   that is a DCAT-AP conformance choice, not part of DSP.
+
+   :param distribution: Distribution profile to serialize.
+   :return: Fresh DSP distribution object.
+
+
+.. py:function:: serialize_dsp_dataset(profile)
+
+   Serialize one dataset in its DSP catalogue projection.
+
+   :param profile: Dataset profile.
+   :return: Fresh DSP dataset object.
+
+
+.. py:function:: serialize_catalogue(profile)
+
+   Serialize the complete catalogue under the official DSP context.
+
+   The DCAT-AP representation carries the same value with only the top-level
+   context replaced by :func:`dcat_context`.
+
+   :param profile: Catalogue snapshot.
+   :return: Fresh complete DSP catalogue document.
+
+
+.. py:function:: serialize_dsp_dataset_document(profile)
+
+   Serialize one dataset as a DSP root response document.
+
+   :param profile: Dataset profile.
+   :return: Fresh DSP dataset document.
+
+
+.. py:function:: version_document(service_id)
+
+   Serialize the DSP HTTPS version-discovery response.
+
+   :param service_id: Configured service identifier.
+   :return: Fresh protocol version document.
+
+

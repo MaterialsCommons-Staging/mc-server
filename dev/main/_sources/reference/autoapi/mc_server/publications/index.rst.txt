@@ -1,0 +1,225 @@
+mc_server.publications
+======================
+
+.. py:module:: mc_server.publications
+
+.. autoapi-nested-parse::
+
+   Shared durable publication model for the Materials Commons tier implementations.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   mc_server.publications.EU_FILE_TYPE_CSV
+   mc_server.publications.EU_FILE_TYPE_JSON
+   mc_server.publications.IANA_MEDIA_TYPE_CSV
+   mc_server.publications.IANA_MEDIA_TYPE_JSON
+   mc_server.publications.MCDSP_PUBLICATION_DECLARATION
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   mc_server.publications.MCDSPDatasetPublication
+   mc_server.publications.MCDSPPublicationRecord
+   mc_server.publications.MCDSPPublicationEntry
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.publications.nonempty
+   mc_server.publications.https_url
+
+
+Module Contents
+---------------
+
+.. py:function:: nonempty(field_name, value)
+
+   Return ``value`` if it is a non-blank string.
+
+   :param field_name: Field name used in the error message.
+   :param value: Value to check.
+   :return: The unchanged string.
+   :raises ValueError: If ``value`` is not a non-blank string.
+
+
+.. py:function:: https_url(field_name, value, *, reject_query = False)
+
+   Return ``value`` if it is an absolute HTTPS URL.
+
+   :param field_name: Field name used in the error message.
+   :param value: Value to check.
+   :param reject_query: Whether a query component is rejected.
+   :return: The unchanged URL.
+   :raises ValueError: If ``value`` is not an absolute HTTPS URL.
+
+
+.. py:data:: EU_FILE_TYPE_CSV
+   :value: 'http://publications.europa.eu/resource/authority/file-type/CSV'
+
+
+.. py:data:: EU_FILE_TYPE_JSON
+   :value: 'http://publications.europa.eu/resource/authority/file-type/JSON'
+
+
+.. py:data:: IANA_MEDIA_TYPE_CSV
+   :value: 'https://www.iana.org/assignments/media-types/text/csv'
+
+
+.. py:data:: IANA_MEDIA_TYPE_JSON
+   :value: 'https://www.iana.org/assignments/media-types/application/json'
+
+
+.. py:class:: MCDSPDatasetPublication(dataset, offer_id = None, *, license = None, access_service_id = None)
+
+   Attach the one DSP-specific offer identifier to a neutral dataset.
+
+   The dataset owns its distribution metadata.  The minimal DSP profile
+   accepts exactly one distribution, downloadable unless ``access_service_id``
+   is set, and infers its CSV or JSON
+   format/media-type IRIs only when either is absent.  Other representations
+   must provide both IRIs in the neutral distribution.  No file is opened,
+   measured, or hashed by this envelope.
+
+   :param dataset: Neutral dataset (or record) to publish.
+   :param offer_id: Optional absolute IRI of the offer; defaults to ``<dataset id>#offer``.
+   :param license: IRI of the distribution's licence; required for Tier 1 catalogue
+       publication, where it is serialized as the distribution's ``dct:license``.
+   :param access_service_id: Optional absolute IRI of a DSP connector ``DataService``
+       through which the distribution is obtained by contract negotiation and
+       transfer: either the catalogue's own access service, or another
+       connector published as a service record in the same source. Such a
+       distribution has no direct download: ``access_url`` is serialized only as
+       ``dcat:accessURL``, never as ``dcat:downloadURL``, which places the
+       dataset beyond Tier 1. For another connector it is typically that
+       connector's endpoint; for the own one it is the URL the own data plane
+       serves to a started transfer's credential.
+
+
+   .. py:attribute:: dataset
+      :type:  httk.core.DatasetRecord
+
+
+   .. py:attribute:: offer_id
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: license
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: access_service_id
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:property:: distribution
+      :type: httk.core.DatasetDistribution
+
+
+      Return the sole neutral distribution accepted by this profile.
+
+
+   .. py:property:: distribution_id
+      :type: str
+
+
+      Return the declared distribution IRI or the profile default.
+
+
+   .. py:property:: file_format
+      :type: str
+
+
+      Return the explicit or CSV/JSON-inferred EU file-type IRI.
+
+
+   .. py:property:: media_type
+      :type: str
+
+
+      Return the explicit or CSV/JSON-inferred IANA media-type IRI.
+
+
+   .. py:property:: access_url
+      :type: str
+
+
+      Return the sole distribution's validated HTTPS access URL.
+
+
+   .. py:property:: byte_size
+      :type: int | None
+
+
+      Return publisher-supplied size metadata from the distribution.
+
+
+   .. py:property:: sha256
+      :type: str | None
+
+
+      Return publisher-supplied checksum metadata from the distribution.
+
+
+   .. py:method:: create(obj)
+      :classmethod:
+
+
+
+.. py:class:: MCDSPPublicationRecord(dataset = None, service = None)
+
+   Store exactly one dataset publication or catalogue service envelope.
+
+
+   .. py:attribute:: dataset
+      :type:  MCDSPDatasetPublication | None
+      :value: None
+
+
+
+   .. py:attribute:: service
+      :type:  httk.core.ServiceRecord | None
+      :value: None
+
+
+
+   .. py:method:: create(obj)
+      :classmethod:
+
+
+
+.. py:class:: MCDSPPublicationEntry
+
+   Non-OPTIMADE logical family for durable DSP publication records.
+
+
+   .. py:attribute:: type
+      :value: 'dsp-publications'
+
+
+
+   .. py:attribute:: definition_id
+      :value: None
+
+
+
+.. py:data:: MCDSP_PUBLICATION_DECLARATION
+
+   Application-local store declaration for the prototype publication envelope.
+

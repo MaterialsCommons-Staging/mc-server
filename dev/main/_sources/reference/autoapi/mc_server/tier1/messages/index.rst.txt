@@ -1,0 +1,39 @@
+mc_server.tier1.messages
+========================
+
+.. py:module:: mc_server.tier1.messages
+
+.. autoapi-nested-parse::
+
+   Generic DSP message validators shared by the catalogue and the connector.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   mc_server.tier1.messages.dsp_context
+   mc_server.tier1.messages.message_object
+   mc_server.tier1.messages.validate_common_message
+
+
+Module Contents
+---------------
+
+.. py:function:: dsp_context()
+
+   Return a fresh official DSP context array for a response document.
+
+
+.. py:function:: message_object(message, kind)
+
+   Copy a plain protocol message or raise a classified bad-request error.
+
+
+.. py:function:: validate_common_message(message, type_name, kind)
+
+   Validate the official protected context and concrete DSP message type.
+
+
