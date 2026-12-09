@@ -1,5 +1,9 @@
 # *mc-dsp-server*
 
+!!! warning "Prototype"
+
+    This is prototype software and not yet fit for production use.
+
 *mc-dsp-server* is a prototype server for the Materials Commons tiers. Each
 tier is a package:
 

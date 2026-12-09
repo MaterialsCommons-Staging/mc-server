@@ -1,4 +1,8 @@
 # mc-dsp-server
+
+> [!WARNING]
+> This is prototype software and not yet fit for production use.
+
 Prototype server for the Materials Commons tiers, in Python.
 
 The Materials Commons tiers are publication levels of the Materials Commons data
