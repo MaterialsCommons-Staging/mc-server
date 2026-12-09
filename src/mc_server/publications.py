@@ -93,12 +93,15 @@ class MCDSPDatasetPublication:
     :param offer_id: Optional absolute IRI of the offer; defaults to ``<dataset id>#offer``.
     :param license: IRI of the distribution's licence; required for Tier 1 catalogue
         publication, where it is serialized as the distribution's ``dct:license``.
-    :param access_service_id: Optional absolute IRI of a DSP connector ``DataService``,
-        published as a service record in the same source, through which the
-        distribution is obtained by contract negotiation and transfer. Such a
+    :param access_service_id: Optional absolute IRI of a DSP connector ``DataService``
+        through which the distribution is obtained by contract negotiation and
+        transfer: either the catalogue's own access service, or another
+        connector published as a service record in the same source. Such a
         distribution has no direct download: ``access_url`` is serialized only as
-        ``dcat:accessURL`` (typically the connector endpoint), never as
-        ``dcat:downloadURL``, which places the dataset beyond Tier 1.
+        ``dcat:accessURL``, never as ``dcat:downloadURL``, which places the
+        dataset beyond Tier 1. For another connector it is typically that
+        connector's endpoint; for the own one it is the URL the own data plane
+        serves to a started transfer's credential.
     """
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(

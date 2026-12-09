@@ -1,8 +1,11 @@
 """Run the composed Materials Commons tiers prototype.
 
-The application serves the two data files under ``/files``; the Tier 2 DSP
-provider under ``/dsp``, whose catalogue holds all three example datasets,
-including one obtained only through a partner's DSP connector, and which adds
+The application serves the two public data files under ``/files``; the
+provider's own data plane under ``/data``, which serves the file of the
+negotiated-access dataset only to a started transfer's credential; the Tier 2
+DSP provider under ``/dsp``, whose catalogue holds all four example datasets,
+including the negotiated-access one and one obtained only through a partner's
+DSP connector, and which adds
 contract negotiation and transfer (paginated, with DCAT-AP profile selection),
 bound to anonymous-session bearer tokens issued by ``POST /dsp/session``; the
 separate Tier 1 catalogue of the two Tier 1-conforming datasets under
@@ -47,14 +50,18 @@ from mc_server.tier0 import (
     create_discovery_app,
 )
 from mc_server.tier1 import DSP_SPECIFICATION_IRI, Tier1Config, create_tier1_app, unrouted_error
-from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app
 
 LICENSE = "http://creativecommons.org/licenses/by/4.0/"
 PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 DATASET1 = PACKAGE_DIRECTORY / "dataset1.csv"
 DATASET2 = PACKAGE_DIRECTORY / "dataset2.json"
+DATASET4 = PACKAGE_DIRECTORY / "dataset4.csv"
 PARTNER_SERVICE = "https://partner.example/services/dsp"
 _SESSION_PATH = "/dsp/session"
+_DATA_MOUNT = "/data"
+_PROTECTED = ("dataset4", "/dataset4.csv", DATASET4)
+"""The negotiated-access dataset's name, data-plane path and file: one row for its publication and the data plane."""
 _NO_STORE = {"Cache-Control": "no-store"}
 
 
@@ -114,7 +121,7 @@ class _RejectControlCharacters:
         await JSONResponse(document, status_code=404, headers=headers)(scope, receive, send)
 
 
-def _dataset(base: str, identity: str, title: str, description: str, filename: str, path: Path) -> Dataset:
+def _dataset(base: str, identity: str, title: str, description: str, access_url: str, path: Path) -> Dataset:
     content = path.read_bytes()
     return Dataset(
         f"{base}/datasets/{identity}",
@@ -124,7 +131,7 @@ def _dataset(base: str, identity: str, title: str, description: str, filename: s
         "Materials Commons prototype publisher",
         (
             DatasetDistribution(
-                access_url=f"/files/{filename}",
+                access_url=access_url,
                 byte_size=len(content),
                 sha256=hashlib.sha256(content).hexdigest(),
             ),
@@ -159,7 +166,7 @@ def create_app(
     callback_sender: WebhookSender | None = None,
     sessions: AnonymousSessions | None = None,
 ):
-    """Create the file, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery applications.
+    """Create the file, data-plane, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery apps.
 
     :param public_base_url: Public HTTPS origin.
     :param callback_sender: Optional callback transport for controlled deployments or tests.
@@ -173,6 +180,7 @@ def create_app(
     base = public_base_url.rstrip("/")
     if sessions is None:
         sessions = AnonymousSessions()
+    dsp_service = f"{base}/services/dsp"
     publications = (
         MCDSPDatasetPublication(
             _dataset(
@@ -180,7 +188,7 @@ def create_app(
                 "dataset1",
                 "Tabular example",
                 "A small public CSV dataset.",
-                "dataset1.csv",
+                "/files/dataset1.csv",
                 DATASET1,
             ),
             license=LICENSE,
@@ -191,7 +199,7 @@ def create_app(
                 "dataset2",
                 "JSON example",
                 "A small public JSON dataset.",
-                "dataset2.json",
+                "/files/dataset2.json",
                 DATASET2,
             ),
             license=LICENSE,
@@ -214,6 +222,19 @@ def create_app(
             ),
             license=LICENSE,
             access_service_id=PARTNER_SERVICE,
+        ),
+        MCDSPDatasetPublication(
+            _dataset(
+                base,
+                _PROTECTED[0],
+                "Negotiated-access example",
+                "A small CSV dataset with no download URL, obtained only through contract negotiation and"
+                " transfer at this provider, whose data plane serves it to a started transfer's credential.",
+                _DATA_MOUNT + _PROTECTED[1],
+                _PROTECTED[2],
+            ),
+            license=LICENSE,
+            access_service_id=dsp_service,
         ),
     )
     store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
@@ -244,14 +265,14 @@ def create_app(
         Tier1Config(
             public_base_url=base,
             dsp_mount="/dsp",
-            service_id=f"{base}/services/dsp",
+            service_id=dsp_service,
             service_title="Materials Commons Tier 2 DSP service",
             participant_id=f"{base}/participants/example",
             catalog_id=f"{base}/catalogues/prototype",
             catalog_title="Materials Commons prototype catalogue",
             catalog_description=(
-                "Two public files and one dataset held at a partner's DSP connector, catalogued by a"
-                " Tier 2 DSP provider."
+                "Two public files, one dataset obtained only through this provider's DSP connector and"
+                " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
             ),
             dcat_ap_content_negotiation=True,
         ),
@@ -279,6 +300,10 @@ def create_app(
             ASGIAppMount(
                 "/files",
                 create_file_map_app({"/dataset1.csv": DATASET1, "/dataset2.json": DATASET2}),
+            ),
+            ASGIAppMount(
+                _DATA_MOUNT,
+                create_data_plane_app(provider, {_PROTECTED[1]: (f"{base}/datasets/{_PROTECTED[0]}", _PROTECTED[2])}),
             ),
             ASGIAppMount("/dsp", create_dsp_app(provider)),
             ASGIAppMount("/dsp/tier1", create_tier1_app(provider.tier1_catalog)),

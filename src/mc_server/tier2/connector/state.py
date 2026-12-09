@@ -1,6 +1,7 @@
 """Locked, non-durable state repository for DSP negotiations and transfers."""
 
 import asyncio
+import hmac
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
@@ -39,6 +40,7 @@ class DspState:
         self._transfers: dict[str, TransferRecord] = {}
         self._transfers_by_consumer: dict[tuple[str, str], str] = {}
         self._agreements: dict[tuple[str, str], str] = {}
+        self._data_credentials: dict[str, str] = {}
         self._next_token = 0
 
     async def create_negotiation(self, record: NegotiationRecord) -> NegotiationRecord:
@@ -200,12 +202,16 @@ class DspState:
         *,
         expected_states: frozenset[str],
         transition: str,
+        data_credential_sha256: str | None = None,
     ) -> tuple[TransferRecord, str]:
         """Reserve an outbound transfer transition without holding the lock for I/O.
 
         :param provider_pid: Provider transfer-process identifier to transition.
         :param expected_states: States from which the transition is valid.
         :param transition: Descriptive local transition name.
+        :param data_credential_sha256: Digest of a data credential this
+            transition carries. It replaces the transfer's previous credential,
+            which stops resolving, and is bound to this reservation.
         :return: Pre-transition snapshot and unique reservation token.
         :raises KeyError: If no such process exists.
         :raises TransitionRejected: If another callback is pending or the state is invalid.
@@ -220,8 +226,35 @@ class DspState:
                 allow_out_of_sync=transition == "termination",
             )
             token = self._new_token(transition)
-            self._transfers[provider_pid] = replace(record, pending_transition=token)
+            if data_credential_sha256 is None:
+                self._transfers[provider_pid] = replace(record, pending_transition=token)
+                return record, token
+            if record.data_credential_sha256 is not None:
+                self._data_credentials.pop(record.data_credential_sha256, None)
+            self._data_credentials[data_credential_sha256] = provider_pid
+            self._transfers[provider_pid] = replace(
+                record,
+                pending_transition=token,
+                data_credential_sha256=data_credential_sha256,
+                data_credential_reservation=token,
+            )
             return record, token
+
+    async def data_credential_transfer(self, data_credential_sha256: str) -> TransferRecord | None:
+        """Return the transfer whose current data credential has this digest.
+
+        :param data_credential_sha256: SHA-256 hex digest of a presented credential.
+        :return: Snapshot of that transfer, or ``None`` when no current credential has it.
+        """
+        async with self._lock:
+            provider_pid = self._data_credentials.get(data_credential_sha256)
+            if provider_pid is None:
+                return None
+            record = self._transfers[provider_pid]
+            stored = record.data_credential_sha256
+            if stored is None or not hmac.compare_digest(stored, data_credential_sha256):
+                return None
+            return record
 
     async def commit_negotiation(
         self,

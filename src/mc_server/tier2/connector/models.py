@@ -85,6 +85,11 @@ class TransferRecord:
         delivery, or ``TERMINATED`` after an unacknowledged expiry termination.
     :param consumer_expires_at: Aware time from which ``consumer`` can no longer
         authenticate, or ``None`` if it never expires.
+    :param data_credential_sha256: SHA-256 hex digest of the data credential of
+        the latest provider start of a transfer that the provider's own data
+        plane serves, or ``None``; the credential itself is never stored.
+    :param data_credential_reservation: Reservation token of the start that
+        carries that credential.
     :param pending_transition: Reserved transition token, if a callback is currently in flight.
     :param delivery: Local delivery health for the latest callback.
     """
@@ -97,6 +102,8 @@ class TransferRecord:
     format: str
     state: str
     consumer_expires_at: datetime | None = None
+    data_credential_sha256: str | None = None
+    data_credential_reservation: str | None = None
     pending_transition: str | None = None
     delivery: DeliveryStatus = field(default_factory=DeliveryStatus)
 

@@ -57,7 +57,7 @@ class DistributionProfile:
     :param byte_size: Optional size of the file in bytes.
     :param sha256: Optional lowercase hexadecimal SHA-256 checksum.
     :param download_url: Direct download URL, absent when the data are obtained
-        only through another DSP connector.
+        only through a DSP connector, this catalogue's own or another.
     """
 
     id: str

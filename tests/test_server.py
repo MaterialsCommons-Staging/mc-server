@@ -232,7 +232,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     base = "https://provider.example"
     tier1_profile = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
     dsp_specification = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err2/"
-    datasets = [f"{base}/datasets/dataset{index}" for index in (1, 2, 3)]
+    datasets = [f"{base}/datasets/dataset{index}" for index in (1, 2, 3, 4)]
     app = create_app(base)
     with TestClient(app) as client:
         assert client.get("/dsp/.well-known/dspace-version").json() == {
@@ -279,7 +279,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
         DCAT_AP_3_0_1_PROFILE,
     ]
     assert _standards(catalogue) == [DCAT_AP_3_0_1_PROFILE]
-    assert own["dcat:servesDataset"] == [{"@id": dataset} for dataset in datasets[:2]]
+    assert own["dcat:servesDataset"] == [{"@id": dataset} for dataset in (*datasets[:2], datasets[3])]
     assert set(services) == {f"{base}/services/dsp", "https://partner.example/services/dsp"}, "no Tier 0 companion"
     assert {"@id": dsp_specification, "@type": "dct:Standard"} in partner["dct:conformsTo"]
     [distribution] = catalogue["dataset"][2]["distribution"]
@@ -289,6 +289,11 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     for dataset in catalogue["dataset"][:2]:
         assert dataset["distribution"][0]["accessService"] == own
         assert "dcat:downloadURL" in dataset["distribution"][0]
+    # dataset4 is held here but obtained only through this connector: its access URL is the data plane.
+    [distribution] = catalogue["dataset"][3]["distribution"]
+    assert distribution["dcat:accessURL"] == {"@id": f"{base}/data/dataset4.csv"}
+    assert "dcat:downloadURL" not in distribution
+    assert distribution["accessService"] == own
 
     # The profiled representation carries the same catalogue, download URLs where they exist included.
     # It meets the base profile schema; only the Tier 1 schema requires a download URL everywhere.
@@ -297,7 +302,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     contract.validate(f"{_SCHEMA_PREFIX}-base", profiled_document)
     with pytest.raises(OpenAPISchemaError):
         contract.validate(_SCHEMA_PREFIX, profiled_document)
-    del profiled_document["dataset"][2]
+    del profiled_document["dataset"][2:]
     contract.validate(_SCHEMA_PREFIX, profiled_document)
     profiled_document = profiled.json()
     assert profiled_document["@context"] != catalogue["@context"]
@@ -309,7 +314,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     document = app.state.prototype_provider.catalog.dcat_catalogue()
     graph = Graph().parse(data=json.dumps(document), format="json-ld")
     counts = {name: len(set(graph.subjects(RDF.type, _DCAT[name]))) for name in ("Catalog", "Dataset", "Distribution")}
-    assert counts == {"Catalog": 1, "Dataset": 3, "Distribution": 3}
+    assert counts == {"Catalog": 1, "Dataset": 4, "Distribution": 4}
     for profile in _PROFILES:
         assert _violations(Graph().parse(data=json.dumps(document), format="json-ld"), profile) == []
 
@@ -361,6 +366,8 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
         }
     # The late dataset joins the Tier 0 service; the Tier 2 catalogue, which also holds dataset3, does not list it.
     expected = [{"@id": f"{base}/datasets/{item}"} for item in ("dataset1", "dataset2", "late")]
+    # The own Tier 2 access service also serves dataset4, obtained only through it.
+    own_expected = [{"@id": f"{base}/datasets/{item}"} for item in ("dataset1", "dataset2", "dataset4", "late")]
     for name in ("tier0", "tier1"):
         services = documents[name]["service"]
         [companion] = [service for service in services if service["@id"] == f"{base}/services/mc-dcat-ap"]
@@ -368,7 +375,7 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
     tier2_services = {service["@id"] for service in documents["tier2"]["service"]}
     assert f"{base}/services/mc-dcat-ap" not in tier2_services
     tier2_own = [service for service in documents["tier2"]["service"] if service["@id"] == f"{base}/services/dsp"]
-    assert tier2_own[0]["dcat:servesDataset"] == expected
+    assert tier2_own[0]["dcat:servesDataset"] == own_expected
     assert f"{base}/datasets/dataset3" in str(documents["tier2"]["dataset"])
 
 

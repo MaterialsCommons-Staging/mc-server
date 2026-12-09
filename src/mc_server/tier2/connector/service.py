@@ -1,7 +1,9 @@
 """Stateful DSP connector: contract negotiation and transfer-process control plane."""
 
 import asyncio
+import hashlib
 import logging
+import secrets
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -205,6 +207,56 @@ class ConnectorService:
         if profile is None or profile.distribution.data_service.id != self._catalog.config.service_id:
             return None
         return profile
+
+    async def authorize_data_access(self, credential: str, dataset_id: str | None) -> DatasetProfile | None:
+        """Return the dataset a data credential currently grants, if it is ``dataset_id``.
+
+        The credential is the one most recently sent in a start of a transfer of
+        a dataset served only through this connector. It is accepted while all
+        of these hold: the transfer is ``STARTED``, or the start carrying it is
+        still being delivered; the consumer's authentication has not expired by
+        the connector's clock; the transfer is not out of sync after an
+        undelivered callback; and the agreement's target is ``dataset_id``,
+        still served here in the transfer's format and still without a download
+        URL. Nothing is revoked explicitly: suspension, completion, termination,
+        expiry, a callback that could not be delivered and withdrawal from the
+        catalogue end the access as they happen, and a consumer resume after a
+        suspension restores it.
+
+        :param credential: Credential as presented.
+        :param dataset_id: Dataset the request addresses, or ``None`` for an unknown resource.
+        :return: The live dataset profile, or ``None`` when the credential grants nothing here.
+        :raises TypeError: If the connector's clock does not return an aware datetime.
+        """
+        digest = hashlib.sha256(credential.encode("utf-8", "surrogatepass")).hexdigest()
+        transfer = await self._state.data_credential_transfer(digest)
+        now = self._utc_clock()
+        if not isinstance(now, datetime) or now.utcoffset() is None:
+            raise TypeError("utc_clock must return an aware datetime")
+        if transfer is None or dataset_id is None:
+            return None
+        starting = (
+            transfer.pending_transition is not None
+            and transfer.pending_transition == transfer.data_credential_reservation
+        )
+        if (transfer.state != "STARTED" and not starting) or transfer.delivery.out_of_sync:
+            return None
+        if transfer.consumer_expires_at is not None and not now < transfer.consumer_expires_at:
+            return None
+        agreement_with_state = await self._state.agreement(transfer.consumer, transfer.agreement_id)
+        if agreement_with_state is None or agreement_with_state[1] != "FINALIZED":
+            return None
+        agreement = agreement_with_state[0]
+        if agreement.target != dataset_id:
+            return None
+        publication = self._served_dataset(dataset_id)
+        if (
+            publication is None
+            or publication.distribution.file_format != transfer.format
+            or publication.distribution.download_url is not None
+        ):
+            return None
+        return publication
 
     def automatic_batch(self) -> AutomaticBatch:
         """Create a response-local holder for automatic callback actions.
@@ -851,6 +903,13 @@ class ConnectorService:
         carries that distribution's access URL (Tier 1 Section 12.3). Otherwise
         nothing is sent and the error is ``invalid-agreement``.
 
+        A distribution with no download URL is served only through this
+        connector's own data plane. Each such start, including a provider
+        resume, mints a new data credential and sends it as the data address's
+        ``authorization`` endpoint property with ``authType`` ``bearer`` (DSP
+        2025-1). The credential replaces the transfer's previous one when the
+        start is reserved; see :meth:`authorize_data_access` for when it is accepted.
+
         :param provider_pid: Provider transfer-process identifier.
         :raises DspProtocolError: If the agreement or its dataset no longer
             authorize the transfer, or state or callback delivery is invalid.
@@ -880,12 +939,21 @@ class ConnectorService:
             "endpointType": HTTP_ENDPOINT_TYPE,
             "endpoint": publication.distribution.access_url,
         }
+        credential_sha256: str | None = None
+        if publication.distribution.download_url is None:
+            credential = secrets.token_urlsafe(32)
+            credential_sha256 = hashlib.sha256(credential.encode("ascii")).hexdigest()
+            data_address["endpointProperties"] = [
+                {"@type": "EndpointProperty", "name": "authorization", "value": credential},
+                {"@type": "EndpointProperty", "name": "authType", "value": "bearer"},
+            ]
         await self._send_transfer(
             provider_pid,
             expected_states=frozenset({"REQUESTED", "SUSPENDED"}),
             target_state="STARTED",
             path_part="start",
             transition="start",
+            data_credential_sha256=credential_sha256,
             build=lambda record: {
                 "@context": [DSP_CONTEXT],
                 "@type": "TransferStartMessage",
@@ -1068,6 +1136,7 @@ class ConnectorService:
         build: Callable[[TransferRecord], dict[str, JsonValue]],
         termination: bool = False,
         abandon: bool = False,
+        data_credential_sha256: str | None = None,
     ) -> None:
         """Reserve, deliver, and conditionally commit one transfer callback.
 
@@ -1080,6 +1149,7 @@ class ConnectorService:
                 provider_pid,
                 expected_states=expected_states,
                 transition=transition,
+                data_credential_sha256=data_credential_sha256,
             )
         except KeyError as error:
             raise process_not_found("transfer", provider_pid) from error

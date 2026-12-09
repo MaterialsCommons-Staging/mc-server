@@ -14,15 +14,17 @@ from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve.jsondata import JsonValue
 from starlette.testclient import TestClient
 from starlette.types import Receive, Scope, Send
+from starlette.websockets import WebSocketDisconnect
 
 from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.server import DATASET4 as DATASET4_FILE
 from mc_server.server import PARTNER_SERVICE
 from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
 from mc_server.tier1 import DSP_CONTEXT
 from mc_server.tier1.errors import DspProtocolError
-from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app
 from mc_server.tier2.connector.service import HTTP_ENDPOINT_TYPE
 from mc_server.tier2.validation import mcdsp_contract
 
@@ -38,7 +40,12 @@ ERROR_SCHEMAS = {
     "ContractNegotiationError": "https://w3id.org/dspace/2025/1/negotiation/contract-negotiation-error-schema.json",
     "TransferError": "https://w3id.org/dspace/2025/1/transfer/transfer-error-schema.json",
 }
-OFFER = {"@id": f"{DATASET}#offer", "@type": "Offer", "target": DATASET, "permission": [{"action": "use"}]}
+OFFER: dict[str, JsonValue] = {
+    "@id": f"{DATASET}#offer",
+    "@type": "Offer",
+    "target": DATASET,
+    "permission": [{"action": "use"}],
+}
 
 
 def _message(type_name: str, **members: JsonValue) -> dict[str, JsonValue]:
@@ -70,6 +77,8 @@ class Harness:
     now: datetime = START
     fail_callbacks: bool = False
     hold_terminations: bool = False
+    gate: asyncio.Event | None = None
+    """While set to an unset event, start callbacks wait for it before answering."""
     callbacks: list[tuple[str, dict[str, JsonValue]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -77,6 +86,8 @@ class Harness:
             self.callbacks.append((url, message))
             if self.hold_terminations and "Termination" in str(message["@type"]):
                 await asyncio.Event().wait()
+            if self.gate is not None and message["@type"] == "TransferStartMessage":
+                await self.gate.wait()
             return 503 if self.fail_callbacks else 204
 
         self.sessions = AnonymousSessions(key=KEY, clock=lambda: self.now)
@@ -89,6 +100,8 @@ class Harness:
         return self
 
     def __exit__(self, *exc_info: object) -> None:
+        if self.gate is not None and self.client.portal is not None:
+            self.client.portal.call(self.gate.set)  # a failed test never leaves a held start hanging
         self.client.__exit__(*exc_info)
 
     def token(self) -> str:
@@ -115,20 +128,22 @@ class Harness:
 
         self.client.portal.call(run)  # type: ignore[union-attr]
 
-    def negotiate(self, token: str, consumer_pid: str = "c1", *, automatic: bool = True) -> str:
+    def negotiate(
+        self, token: str, consumer_pid: str = "c1", *, automatic: bool = True, offer: dict[str, JsonValue] = OFFER
+    ) -> str:
         self.provider.connector.automatic_progression = automatic
         response = self.client.post(
             "/dsp/2025-1/negotiations/request",
-            json=_message("ContractRequestMessage", consumerPid=consumer_pid, callbackAddress=CALLBACK, offer=OFFER),
+            json=_message("ContractRequestMessage", consumerPid=consumer_pid, callbackAddress=CALLBACK, offer=offer),
             headers=_bearer(token),
         )
         assert response.status_code == 201, response.text
         self.drain()
         return response.json()["providerPid"]
 
-    def finalize(self, token: str, consumer_pid: str = "c1") -> tuple[str, str]:
+    def finalize(self, token: str, consumer_pid: str = "c1", *, offer: dict[str, JsonValue] = OFFER) -> tuple[str, str]:
         """Negotiate, verify and finalize through HTTP; return the process and agreement identifiers."""
-        pid = self.negotiate(token, consumer_pid)
+        pid = self.negotiate(token, consumer_pid, offer=offer)
         agreement = self.callbacks[-1][1]["agreement"]
         assert isinstance(agreement, dict)
         response = self.client.post(
@@ -1459,3 +1474,408 @@ def test_session_and_control_character_paths_are_route_relative_under_a_root_pat
         other = client.get("/dspx%0A")
         assert other.status_code == 404
         assert "@type" not in other.text
+
+
+# The negotiated-access dataset: no download URL, served by the provider's own data plane.
+DATASET4 = f"{BASE}/datasets/dataset4"
+OFFER4: dict[str, JsonValue] = {
+    "@id": f"{DATASET4}#offer",
+    "@type": "Offer",
+    "target": DATASET4,
+    "permission": [{"action": "use"}],
+}
+DATA_PATH = "/data/dataset4.csv"
+_DATA_REALM = 'Bearer realm="tag:materialscommons.eu,2026:dsp/prototype-data-plane"'
+_DENIED = (
+    401,
+    f'{_DATA_REALM}, error="invalid_token", error_description="the data credential does not grant this resource"',
+)
+
+
+def _credential(harness: Harness, consumer_pid: str) -> str:
+    """Return the credential of the latest start message sent for ``consumer_pid``."""
+    start = [
+        message
+        for _url, message in harness.callbacks
+        if message["@type"] == "TransferStartMessage" and message["consumerPid"] == consumer_pid
+    ][-1]
+    address = start["dataAddress"]
+    assert isinstance(address, dict)
+    properties = {item["name"]: item["value"] for item in address["endpointProperties"]}  # type: ignore[index,union-attr]
+    assert properties["authType"] == "bearer"
+    return str(properties["authorization"])
+
+
+def _negotiated_transfer(harness: Harness, token: str, consumer_pid: str = "p1", *, automatic: bool = True) -> str:
+    """Negotiate dataset4 and request its transfer; return the transfer process identifier."""
+    _pid, agreement = harness.finalize(token, f"n-{consumer_pid}", offer=OFFER4)
+    response = harness.transfer(token, agreement, consumer_pid, automatic=automatic)
+    assert response.status_code == 201, response.text
+    return response.json()["providerPid"]
+
+
+def _pull(harness: Harness, credential: str | None, path: str = DATA_PATH, method: str = "GET"):
+    headers = {} if credential is None else {"Authorization": f"Bearer {credential}"}
+    return harness.client.request(method, path, headers=headers)
+
+
+def _denied(response) -> bool:
+    return (response.status_code, response.headers.get("www-authenticate")) == _DENIED
+
+
+def test_the_negotiated_access_dataset_is_pulled_with_the_start_messages_credential() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        transfer = _negotiated_transfer(harness, token)
+        start = harness.callbacks[-1][1]
+        mcdsp_contract().validate("https://w3id.org/dspace/2025/1/transfer/transfer-start-message-schema.json", start)
+        address = start["dataAddress"]
+        assert isinstance(address, dict)
+        assert address["endpoint"] == f"{BASE}{DATA_PATH}"
+        credential = _credential(harness, "p1")
+        assert address["endpointProperties"] == [
+            {"@type": "EndpointProperty", "name": "authorization", "value": credential},
+            {"@type": "EndpointProperty", "name": "authType", "value": "bearer"},
+        ]
+        assert len(credential) >= 43
+        pulled = _pull(harness, credential)
+        assert pulled.status_code == 200, pulled.text
+        assert pulled.content == DATASET4_FILE.read_bytes()
+        assert pulled.headers["content-type"].startswith("text/csv")
+        assert pulled.headers["cache-control"] == "no-store"
+        head = _pull(harness, credential, method="HEAD")
+        assert head.status_code == 200 and head.content == b""
+        assert head.headers["content-length"] == str(len(pulled.content))
+        assert head.headers["content-type"] == pulled.headers["content-type"]
+        # The transfer's state and the stored record never reveal the credential.
+        state = harness.client.get(f"/dsp/2025-1/transfers/{transfer}", headers=_bearer(token))
+        assert state.status_code == 200 and credential not in state.text
+        record = harness.client.portal.call(harness.provider.connector._state.transfer, transfer)  # type: ignore[union-attr]
+        assert credential not in repr(record)
+        # A data credential is not a session token, nor a session token a data credential.
+        assert harness.client.get(f"/dsp/2025-1/transfers/{transfer}", headers=_bearer(credential)).status_code == 401
+        assert _denied(_pull(harness, token))
+
+
+def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        required = (401, _DATA_REALM)
+        cases: list[tuple[str, str, list[tuple[str, str]], tuple[int, str]]] = [
+            ("GET", DATA_PATH, [], required),
+            ("GET", DATA_PATH, [("Authorization", f"Basic {credential}")], required),
+            ("GET", DATA_PATH, [("Authorization", credential)], required),
+            (
+                "GET",
+                DATA_PATH,
+                [("Authorization", "Bearer")],
+                (
+                    400,
+                    f'{_DATA_REALM}, error="invalid_request", error_description="the Bearer credential holds no token"',
+                ),
+            ),
+            (
+                "GET",
+                DATA_PATH,
+                [("Authorization", f"Bearer {credential}"), ("Authorization", f"Bearer {credential}")],
+                (
+                    400,
+                    f'{_DATA_REALM}, error="invalid_request", error_description="send exactly one Authorization field"',
+                ),
+            ),
+            ("GET", DATA_PATH, [("Authorization", f"Bearer {credential}x")], _DENIED),
+            ("GET", "/data/unknown.csv", [("Authorization", f"Bearer {credential}")], _DENIED),
+            ("GET", "/data/", [("Authorization", f"Bearer {credential}")], _DENIED),
+            ("GET", "/data/dataset4.csv%0A", [("Authorization", f"Bearer {credential}")], _DENIED),
+            ("GET", "/data/unknown.csv", [], required),
+        ]
+        for method, path, headers, (status, challenge) in cases:
+            response = harness.client.request(method, path, headers=headers)
+            assert (response.status_code, response.headers.get("www-authenticate")) == (status, challenge), path
+            assert response.headers["cache-control"] == "no-store"
+            assert response.json()["error"]
+        # A credential that grants nothing here looks the same on a known and an unknown path.
+        assert _wire(_pull(harness, "x" * 43)) == _wire(_pull(harness, "x" * 43, "/data/unknown.csv"))
+        assert _wire(_pull(harness, credential, "/data/unknown.csv")) == _wire(_pull(harness, "x" * 43))
+        for path in (DATA_PATH, "/data/unknown.csv"):
+            refused = harness.client.post(path, headers=_bearer(credential))
+            assert refused.status_code == 405 and refused.headers["allow"] == "GET, HEAD"
+            assert refused.headers["cache-control"] == "no-store"
+        assert _pull(harness, credential).status_code == 200
+
+
+def test_the_credential_follows_the_transfer_state() -> None:
+    """Suspension, completion, termination and a provider resume end it; a consumer resume restores it."""
+    with Harness() as harness:
+        token = harness.token()
+        connector = harness.provider.connector
+        transfer = _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        process = f"/dsp/2025-1/transfers/{transfer}"
+
+        def consumer_message(path_part: str, type_name: str) -> None:
+            response = harness.client.post(
+                f"{process}/{path_part}",
+                json=_message(type_name, providerPid=transfer, consumerPid="p1", code="c", reason=["r"])
+                if type_name != "TransferStartMessage"
+                else _message(type_name, providerPid=transfer, consumerPid="p1"),
+                headers=_bearer(token),
+            )
+            assert response.status_code == 200, response.text
+
+        consumer_message("suspension", "TransferSuspensionMessage")
+        assert _denied(_pull(harness, credential))
+        consumer_message("start", "TransferStartMessage")
+        assert _pull(harness, credential).status_code == 200
+
+        harness.call(lambda: connector.suspend_transfer(transfer))
+        assert _denied(_pull(harness, credential))
+        consumer_message("start", "TransferStartMessage")  # a consumer resume undoes a provider suspension
+        assert _pull(harness, credential).status_code == 200
+        harness.call(lambda: connector.suspend_transfer(transfer))
+        harness.call(lambda: connector.start_transfer(transfer))
+        renewed = _credential(harness, "p1")
+        assert renewed != credential
+        assert _denied(_pull(harness, credential))
+        assert _pull(harness, renewed).status_code == 200
+        assert list(connector._state._data_credentials.values()) == [transfer]
+
+        consumer_message("completion", "TransferCompletionMessage")
+        assert _denied(_pull(harness, renewed))
+
+        for index, terminate in enumerate(("consumer", "provider")):
+            consumer_pid = f"q{index}"
+            other = _negotiated_transfer(harness, token, consumer_pid)
+            granted = _credential(harness, consumer_pid)
+            assert _pull(harness, granted).status_code == 200
+            if terminate == "consumer":
+                response = harness.client.post(
+                    f"/dsp/2025-1/transfers/{other}/termination",
+                    json=_message(
+                        "TransferTerminationMessage",
+                        providerPid=other,
+                        consumerPid=consumer_pid,
+                        code="c",
+                        reason=["r"],
+                    ),
+                    headers=_bearer(token),
+                )
+                assert response.status_code == 200, response.text
+            else:
+                harness.call(lambda other=other: connector.terminate_transfer(other))
+            assert _denied(_pull(harness, granted))
+
+
+@pytest.mark.parametrize("change", ["expired", "withdrawn", "downloadable", "format"])
+def test_the_credential_ends_with_the_session_or_the_datasets_publication(change: str) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        assert _pull(harness, credential).status_code == 200
+        catalog = harness.provider.catalog
+        if change == "expired":
+            harness.now = EXPIRY  # before any sweep has run
+        else:
+            replaced = []
+            for item in catalog._publications():
+                if item.dataset is not None and item.dataset.dataset.id == DATASET4:
+                    if change == "withdrawn":
+                        continue
+                    old = item.dataset.dataset
+                    distribution = (
+                        DatasetDistribution(access_url="/files/dataset4.csv")
+                        if change == "downloadable"
+                        else DatasetDistribution(access_url="/data/dataset4.json")
+                    )
+                    item = MCDSPPublicationRecord(
+                        dataset=MCDSPDatasetPublication(
+                            Dataset(
+                                old.id,
+                                old.title,
+                                old.description,
+                                old.publisher_id,
+                                old.publisher_name,
+                                (distribution,),
+                            ),
+                            license=item.dataset.license,
+                            access_service_id=None if change == "downloadable" else item.dataset.access_service_id,
+                        )
+                    )
+                replaced.append(item)
+            catalog._inline_publications = tuple(replaced)
+        assert _denied(_pull(harness, credential))
+        if change == "expired":
+            harness.now = EXPIRY - timedelta(microseconds=1)
+            assert _pull(harness, credential).status_code == 200
+
+
+def test_a_credential_works_while_its_start_is_in_flight_and_dies_if_delivery_fails() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        connector = harness.provider.connector
+        transfer = _negotiated_transfer(harness, token, automatic=False)
+        harness.gate = asyncio.Event()
+        portal = harness.client.portal
+        assert portal is not None
+        delivery = portal.start_task_soon(connector.start_transfer, transfer)
+        deadline = time.monotonic() + 10
+        while not any(m["@type"] == "TransferStartMessage" for _u, m in harness.callbacks):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        credential = _credential(harness, "p1")
+        assert portal.call(connector._state.transfer, transfer).state == "REQUESTED"  # type: ignore[union-attr]
+        assert _pull(harness, credential).status_code == 200  # the consumer may pull before the commit
+        assert list(connector._state._data_credentials.values()) == [transfer]
+        harness.fail_callbacks = True
+        portal.call(harness.gate.set)
+        with pytest.raises(DspProtocolError):
+            delivery.result(timeout=10)
+        harness.drain()
+        assert _denied(_pull(harness, credential))
+
+
+def test_a_replayed_transfer_request_during_a_pending_start_mints_one_credential() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        connector = harness.provider.connector
+        _pid, agreement = harness.finalize(token, "n1", offer=OFFER4)
+        harness.gate = asyncio.Event()
+        request = _message(
+            "TransferRequestMessage", consumerPid="p1", callbackAddress=CALLBACK, agreementId=agreement, format=CSV
+        )
+        connector.automatic_progression = True
+        first = harness.client.post("/dsp/2025-1/transfers/request", json=request, headers=_bearer(token))
+        assert first.status_code == 201, first.text
+        deadline = time.monotonic() + 10
+        while not any(m["@type"] == "TransferStartMessage" for _u, m in harness.callbacks):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        replay = harness.client.post("/dsp/2025-1/transfers/request", json=request, headers=_bearer(token))
+        assert replay.status_code == 201 and replay.json() == first.json()
+        harness.client.portal.call(harness.gate.set)  # type: ignore[union-attr]
+        harness.drain()
+        starts = [m for _u, m in harness.callbacks if m["@type"] == "TransferStartMessage"]
+        assert len(starts) == 1
+        assert list(connector._state._data_credentials.values()) == [first.json()["providerPid"]]
+        assert _pull(harness, _credential(harness, "p1")).status_code == 200
+
+
+def test_a_failed_provider_resume_ends_both_credentials() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        connector = harness.provider.connector
+        transfer = _negotiated_transfer(harness, token)
+        old = _credential(harness, "p1")
+        harness.call(lambda: connector.suspend_transfer(transfer))
+        harness.fail_callbacks = True
+        with pytest.raises(DspProtocolError):
+            harness.call(lambda: connector.start_transfer(transfer))
+        harness.drain()
+        new = _credential(harness, "p1")
+        assert new != old
+        assert _denied(_pull(harness, old)) and _denied(_pull(harness, new))
+
+
+def test_credentials_never_reach_the_logs(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG), Harness() as harness:
+        token = harness.token()
+        connector = harness.provider.connector
+        transfer = _negotiated_transfer(harness, token)
+        credentials = [_credential(harness, "p1")]
+        harness.call(lambda: connector.suspend_transfer(transfer))
+        harness.fail_callbacks = True
+        harness.call(lambda: connector._run_automatic(connector.start_transfer(transfer)))
+        harness.drain()
+        credentials.append(_credential(harness, "p1"))
+        _pull(harness, credentials[0])
+    assert "automatic DSP callback failed" in caplog.text
+    for credential in credentials:
+        assert credential not in caplog.text
+
+
+def test_a_credential_grants_only_its_own_agreements_dataset() -> None:
+    """With two datasets on one data plane, a transfer's credential opens only its own dataset's file."""
+    with Harness() as harness:
+        other = f"{BASE}/datasets/other"
+        provider = harness.provider
+        catalog = provider.catalog
+        catalog._inline_publications = (
+            *catalog._publications(),
+            MCDSPPublicationRecord(
+                dataset=MCDSPDatasetPublication(
+                    Dataset(
+                        other,
+                        "Other",
+                        "A second negotiated-access dataset.",
+                        f"{BASE}/participants/example",
+                        "Materials Commons prototype publisher",
+                        (DatasetDistribution(access_url="/data/other.csv"),),
+                    ),
+                    license="http://creativecommons.org/licenses/by/4.0/",
+                    access_service_id=provider.config.service_id,
+                )
+            ),
+        )
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        files = {"/dataset4.csv": (DATASET4, DATASET4_FILE), "/other.csv": (other, DATASET4_FILE)}
+        with TestClient(create_data_plane_app(provider, files)) as client:
+            own = client.get("/dataset4.csv", headers=_bearer(credential))
+            foreign = client.get("/other.csv", headers=_bearer(credential))
+        assert own.status_code == 200
+        assert _denied(foreign)
+
+
+@pytest.mark.parametrize("action", ["suspend", "complete", "terminate"])
+def test_an_undelivered_provider_callback_ends_the_credential(action: str) -> None:
+    """A consumer that refuses the provider's callbacks keeps no access through the out-of-sync transfer."""
+    with Harness() as harness:
+        token = harness.token()
+        connector = harness.provider.connector
+        transfer = _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        harness.fail_callbacks = True
+        method = {
+            "suspend": connector.suspend_transfer,
+            "complete": connector.complete_transfer,
+            "terminate": connector.terminate_transfer,
+        }[action]
+        with pytest.raises(DspProtocolError):
+            harness.call(lambda: method(transfer))
+        harness.drain()
+        record = harness.client.portal.call(connector._state.transfer, transfer)  # type: ignore[union-attr]
+        assert record.delivery.out_of_sync
+        assert _denied(_pull(harness, credential))
+
+
+def test_the_expiry_sweep_ends_the_credential() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        harness.now = EXPIRY
+        harness.sweep()
+        harness.now = EXPIRY - timedelta(microseconds=1)  # only the sweep's termination refuses it now
+        assert _denied(_pull(harness, credential))
+
+
+def test_the_data_plane_closes_websockets_and_resolves_paths_under_a_root_path() -> None:
+    harness = Harness()
+
+    async def mounted(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            scope = {**scope, "root_path": "/api", "path": "/api" + scope["path"]}
+        await harness.app(scope, receive, send)
+
+    with harness, TestClient(mounted) as client:
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        assert client.get(DATA_PATH, headers=_bearer(credential)).content == DATASET4_FILE.read_bytes()
+        assert _denied(client.get("/data/unknown.csv", headers=_bearer(credential)))
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(DATA_PATH) as socket:
+            socket.receive_text()

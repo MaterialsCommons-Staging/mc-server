@@ -100,16 +100,18 @@ def build_catalogue(
     """Build and validate one catalogue snapshot.
 
     By default the snapshot is the Tier 1 catalogue: the Tier 1-conforming
-    subset of the source, skipping datasets obtained through another DSP
+    subset of the source, skipping datasets obtained only through a DSP
     connector (``access_service_id``). With ``beyond_tier1`` every dataset is
     admitted, such a dataset's distribution names that connector as its access
     service and has no download URL, and neither the own access service nor the
     catalogue makes a Tier 1 or Tier 0 conformance claim; a Tier 0 companion
     service is then listed only if it serves every dataset of the catalogue, as
     Tier 1 Section 9.2 requires, since otherwise it is the companion of another
-    catalogue. A service publication
-    without explicit ``serves_dataset_ids`` serves the datasets whose
-    distributions reference the catalogue's own access service. With
+    catalogue. An ``access_service_id`` equal to ``config.service_id`` names the
+    catalogue's own access service: the dataset is obtained only through this
+    connector, which lists it in its ``dcat:servesDataset``. A service
+    publication without explicit ``serves_dataset_ids`` serves the directly
+    downloadable datasets, those without ``access_service_id``. With
     ``dsp_conformant`` the own access service's ``dct:conformsTo`` starts with the
     DSP specification IRI, a claim Tier 1 Section 8.6 permits only to a provider
     that also implements negotiation and transfer and meets DSP in full.
@@ -149,8 +151,13 @@ def build_catalogue(
 
     dataset_ids = tuple(publication.dataset.id for publication in declarations)
     dataset_id_set = set(dataset_ids)
-    own_dataset_ids = tuple(
+    downloadable_ids = tuple(
         publication.dataset.id for publication in declarations if publication.access_service_id is None
+    )
+    own_dataset_ids = tuple(
+        publication.dataset.id
+        for publication in declarations
+        if publication.access_service_id in (None, config.service_id)
     )
     source_dataset_ids = {publication.dataset.id for publication in all_declarations}
     service_ids = [service.id for service in services]
@@ -164,7 +171,7 @@ def build_catalogue(
         if not is_https_url(service.endpoint_url):
             raise ValueError("catalogue service endpoint_url must be an absolute HTTPS URL")
         if service.serves_dataset_ids is None:
-            served_ids = own_dataset_ids
+            served_ids = downloadable_ids
         else:
             unknown = sorted(set(service.serves_dataset_ids).difference(source_dataset_ids))
             if unknown:
@@ -221,7 +228,9 @@ def build_catalogue(
         access_url = config.resolve_access_url(publication.access_url)
         access_service: DataServiceProfile | DcatDataServiceProfile = data_service
         download_url: str | None = access_url
-        if publication.access_service_id is not None:
+        if publication.access_service_id == config.service_id:
+            download_url = None
+        elif publication.access_service_id is not None:
             connector = next((item for item in services if item.id == publication.access_service_id), None)
             if connector is None:
                 raise ValueError("a dataset access_service_id must name a catalogue service publication")

@@ -263,11 +263,11 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
         assert previous.json() == first.json()
         pages = [first.json(), second.json()]
         identities = [dataset["@id"] for page in pages for dataset in page["dataset"]]
-        assert sorted(identities) == sorted(f"{BASE}/datasets/dataset{index}" for index in (1, 2, 3))
-        assert [len(page["dataset"]) for page in pages] == [2, 1]
+        assert sorted(identities) == sorted(f"{BASE}/datasets/dataset{index}" for index in (1, 2, 3, 4))
+        assert [len(page["dataset"]) for page in pages] == [2, 2]
         common = [{key: value for key, value in page.items() if key != "dataset"} for page in pages]
         assert common[0] == common[1]
-        assert len(common[0]["service"][0]["dcat:servesDataset"]) == 2
+        assert len(common[0]["service"][0]["dcat:servesDataset"]) == 3  # dataset4: only through this connector
 
         profiled = client.post(next_url.removeprefix(root), json=_catalog_request(), headers={"Accept": PROFILED})
         assert profiled.status_code == 200
@@ -307,13 +307,13 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
             path = links(response).get("next")
             path = None if path is None else path.removeprefix(root)
         stored = {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None}
-        assert len(collected) == len(set(collected)) == len(stored) == 4
+        assert len(collected) == len(set(collected)) == len(stored) == 5
         assert set(collected) == stored
 
     with TestClient(app) as client:
         single = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
     assert single.status_code == 200
-    assert len(single.json()["dataset"]) == 4
+    assert len(single.json()["dataset"]) == 5
     assert "link" not in single.headers
     assert single.headers["etag"] == f'W/"{catalogue_fingerprint(single.json())}"'
 
@@ -372,11 +372,13 @@ def test_root_relative_distribution_urls_resolve_at_the_protocol_boundary() -> N
         "/files/dataset1.csv",
         "/files/dataset2.json",
         "https://partner.example/dsp/2025-1",
+        "/data/dataset4.csv",
     }
     assert {dataset.distribution.access_url for dataset in provider.catalog.profile.datasets} == {
         "https://provider.example/files/dataset1.csv",
         "https://provider.example/files/dataset2.json",
         "https://partner.example/dsp/2025-1",
+        "https://provider.example/data/dataset4.csv",
     }
 
 
@@ -428,3 +430,34 @@ def test_beyond_tier1_access_service_must_be_a_listed_dsp_connector_serving_the_
     publications = (MCDSPPublicationRecord(dataset=_publication("one")), *source)
     with pytest.raises(ValueError, match=message):
         build_catalogue(_catalogue().config, publications, beyond_tier1=True)
+
+
+def test_a_dataset_obtained_only_through_the_own_connector() -> None:
+    """``access_service_id`` naming the catalogue's own access service: served by it, never downloadable.
+
+    A companion service without explicit datasets serves only the directly downloadable ones.
+    """
+    config = _catalogue().config
+    own = MCDSPPublicationRecord(dataset=replace(_publication("negotiated"), access_service_id=config.service_id))
+    companion = MCDSPPublicationRecord(
+        service=Service(
+            "https://provider.example/services/companion",
+            "Companion",
+            "https://provider.example/companion/",
+            (DCAT_AP_3_0_1_PROFILE,),
+        )
+    )
+    source = (MCDSPPublicationRecord(dataset=_publication("dataset1")), own, companion)
+    downloadable, negotiated = f"{BASE}/datasets/dataset1", f"{BASE}/datasets/negotiated"
+    tier1 = build_catalogue(config, source)
+    assert [item.dataset.id for item in tier1.datasets] == [downloadable]
+    beyond = build_catalogue(config, source, beyond_tier1=True, dsp_conformant=True)
+    profiles = {item.dataset.id: item for item in beyond.datasets}
+    assert beyond.data_service.serves_dataset_ids == (downloadable, negotiated)
+    [listed] = beyond.dcat_data_services
+    assert listed.serves_dataset_ids == (downloadable,)
+    distribution = profiles[negotiated].distribution
+    assert distribution.data_service == beyond.data_service
+    assert distribution.download_url is None
+    assert distribution.access_url == f"{BASE}/files/negotiated.json"
+    assert profiles[downloadable].distribution.download_url == f"{BASE}/files/dataset1.json"

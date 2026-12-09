@@ -23,8 +23,9 @@ This site documents the *mc-dsp-server* package. For the full documentation of
 
 Dependencies run `tier2` → `tier1` → `tier0`; `tier2` and `anonymous_session`
 never import each other. The composed server mounts one Tier 2 provider at
-`/dsp`, whose catalogue holds three datasets, one of them obtained only through
-a partner's DSP connector; the session endpoint at `/dsp/session`; the Tier 1
+`/dsp`, whose catalogue holds four datasets, one obtained only through a
+partner's DSP connector and one only through this provider's connector; the
+provider's data plane at `/data`; the session endpoint at `/dsp/session`; the Tier 1
 catalogue of the other two at `/dsp/tier1`, listed as the second version entry
 at `/dsp`; the Tier 0 companion of the Tier 1 catalogue at
 `/mc-dcat-ap/prototype/`; and Tier 0 discovery at the root. The specifications
@@ -80,6 +81,25 @@ and learns only from the provider's termination callback that they ended; DSP's
 `404` rule for a client that is not authorized is read as covering authorization
 only, so authentication failures answer RFC 6750's `401`; and outbound callbacks
 carry no `Authorization` header.
+
+## Negotiated-access dataset
+
+`dataset4` has no download URL. Its catalogue entry gives this provider's DSP
+service as the access service and `/data/dataset4.csv` as the access URL, and
+the Tier 1 and Tier 0 catalogues omit it. A transfer start for it carries a
+fresh per-transfer credential in the DSP data address's `endpointProperties`
+(`authorization`, with `authType` `bearer`). The consumer pulls the file with
+`Authorization: Bearer <credential>`. The provider stores only the credential's
+SHA-256 digest. It checks live state on every request, so access ends when the
+transfer is suspended, completed or terminated, when a callback to the consumer
+cannot be delivered, when the session expires, or when the dataset is
+withdrawn.
+
+The data plane answers as an RFC 6750 protected resource. A missing credential
+gets `401` with a bare challenge, an empty `Bearer` credential or a repeated
+`Authorization` field gets `400` `invalid_request`, and a credential that
+grants nothing, on any path, gets the same `401` `invalid_token`. These endpoint-property names and the data-plane
+realm are prototype choices made ahead of the Tier 2 specification.
 
 Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
 `/dsp/tier1` answer with `application/json` DSP error documents.
