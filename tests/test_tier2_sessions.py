@@ -1,0 +1,1137 @@
+"""Consumer binding of the Tier 2 provider: anonymous sessions, uniform 404s and DSP JSON errors."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Self
+
+import pytest
+from httk.core import Dataset, DatasetDistribution, Service
+from httk.serve.jsondata import JsonValue
+from starlette.testclient import TestClient
+from starlette.types import Receive, Scope, Send
+
+from mc_server import create_app
+from mc_server.anonymous_session import AnonymousSessions
+from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.server import PARTNER_SERVICE
+from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
+from mc_server.tier1 import DSP_CONTEXT
+from mc_server.tier1.errors import DspProtocolError
+from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier2.connector.service import HTTP_ENDPOINT_TYPE
+from mc_server.tier2.validation import mcdsp_contract
+
+BASE = "https://provider.example"
+KEY = bytes(range(32, 64))
+START = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+DATASET = f"{BASE}/datasets/dataset1"
+CSV = "http://publications.europa.eu/resource/authority/file-type/CSV"
+CALLBACK = "https://consumer.example/callback"
+MISSING = "urn:uuid:00000000-0000-4000-8000-000000000000"
+ERROR_SCHEMAS = {
+    "CatalogError": "https://w3id.org/dspace/2025/1/catalog/catalog-error-schema.json",
+    "ContractNegotiationError": "https://w3id.org/dspace/2025/1/negotiation/contract-negotiation-error-schema.json",
+    "TransferError": "https://w3id.org/dspace/2025/1/transfer/transfer-error-schema.json",
+}
+OFFER = {"@id": f"{DATASET}#offer", "@type": "Offer", "target": DATASET, "permission": [{"action": "use"}]}
+
+
+def _message(type_name: str, **members: JsonValue) -> dict[str, JsonValue]:
+    return {"@context": [DSP_CONTEXT], "@type": type_name, **members}
+
+
+def _wire(response) -> tuple[object, ...]:
+    """Return what a client can observe of a response, for byte-for-byte comparisons."""
+    headers = response.headers
+    return (
+        response.status_code,
+        response.content,
+        headers.get("content-type"),
+        headers.get("content-length"),
+        headers.get("cache-control"),
+    )
+
+
+def _validated_error(response) -> dict[str, JsonValue]:
+    """Return a JSON DSP error body after validating it against its vendored schema."""
+    assert response.headers["content-type"] == "application/json"
+    document = response.json()
+    mcdsp_contract().validate(ERROR_SCHEMAS[document["@type"]], document)
+    return document
+
+
+@dataclass
+class Harness:
+    """One composed application with a fixed session key, a settable clock and recorded callbacks."""
+
+    now: datetime = START
+    fail_callbacks: bool = False
+    callbacks: list[tuple[str, dict[str, JsonValue]]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        async def sender(url: str, message: dict[str, JsonValue]) -> int:
+            self.callbacks.append((url, message))
+            return 503 if self.fail_callbacks else 204
+
+        self.sessions = AnonymousSessions(key=KEY, clock=lambda: self.now)
+        self.app = create_app(BASE, callback_sender=sender, sessions=self.sessions)
+        self.provider: MCDSPProvider = self.app.state.prototype_provider
+        self.client = TestClient(self.app, follow_redirects=False)
+
+    def __enter__(self) -> Self:
+        self.client.__enter__()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.client.__exit__(*exc_info)
+
+    def token(self) -> str:
+        response = self.client.post("/dsp/session")
+        assert response.status_code == 200
+        return response.json()["access_token"]
+
+    def identity(self, token: str) -> str:
+        identity = self.sessions.authenticate(f"Bearer {token}")
+        assert identity is not None
+        return identity
+
+    def drain(self) -> None:
+        self.client.portal.call(self.provider.connector.drain_automatic)  # type: ignore[union-attr]
+
+    def call(self, action: Callable[[], object]) -> None:
+        async def run() -> None:
+            await action()  # type: ignore[misc]
+
+        self.client.portal.call(run)  # type: ignore[union-attr]
+
+    def negotiate(self, token: str, consumer_pid: str = "c1", *, automatic: bool = True) -> str:
+        self.provider.connector.automatic_progression = automatic
+        response = self.client.post(
+            "/dsp/2025-1/negotiations/request",
+            json=_message("ContractRequestMessage", consumerPid=consumer_pid, callbackAddress=CALLBACK, offer=OFFER),
+            headers=_bearer(token),
+        )
+        assert response.status_code == 201, response.text
+        self.drain()
+        return response.json()["providerPid"]
+
+    def finalize(self, token: str, consumer_pid: str = "c1") -> tuple[str, str]:
+        """Negotiate, verify and finalize through HTTP; return the process and agreement identifiers."""
+        pid = self.negotiate(token, consumer_pid)
+        agreement = self.callbacks[-1][1]["agreement"]
+        assert isinstance(agreement, dict)
+        response = self.client.post(
+            f"/dsp/2025-1/negotiations/{pid}/agreement/verification",
+            json=_message("ContractAgreementVerificationMessage", providerPid=pid, consumerPid=consumer_pid),
+            headers=_bearer(token),
+        )
+        assert response.status_code == 200, response.text
+        self.drain()
+        assert self.negotiation_state(token, pid) == "FINALIZED"
+        return pid, str(agreement["@id"])
+
+    def transfer(self, token: str, agreement: str, consumer_pid: str = "t1", *, automatic: bool = True):
+        self.provider.connector.automatic_progression = automatic
+        response = self.client.post(
+            "/dsp/2025-1/transfers/request",
+            json=_message(
+                "TransferRequestMessage",
+                consumerPid=consumer_pid,
+                callbackAddress=CALLBACK,
+                agreementId=agreement,
+                format=CSV,
+            ),
+            headers=_bearer(token),
+        )
+        self.drain()
+        return response
+
+    def negotiation_state(self, token: str, pid: str) -> str:
+        response = self.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
+        assert response.status_code == 200, response.text
+        return response.json()["state"]
+
+    def transfer_state(self, token: str, pid: str) -> str:
+        response = self.client.get(f"/dsp/2025-1/transfers/{pid}", headers=_bearer(token))
+        assert response.status_code == 200, response.text
+        return response.json()["state"]
+
+
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _expired_token() -> str:
+    """A token under the harness key that expired before the harness clock starts."""
+    issued = AnonymousSessions(key=KEY, lifetime=timedelta(seconds=60), clock=lambda: START - timedelta(hours=1))
+    return issued.issue()
+
+
+def _tampered(token: str) -> str:
+    middle = len(token) // 2
+    return token[:middle] + ("A" if token[middle] != "A" else "B") + token[middle + 1 :]
+
+
+def test_full_http_flow_with_a_session_token_binds_the_agreement_to_the_session() -> None:
+    """Automatic agreement, verification, finalization, transfer request and start, all through HTTP."""
+    with Harness() as harness:
+        token = harness.token()
+        pid, agreement_id = harness.finalize(token)
+        agreement = next(message for _url, message in harness.callbacks if "agreement" in message)["agreement"]
+        assert isinstance(agreement, dict)
+        assert agreement["assignee"] == harness.identity(token)
+        assert agreement["assignee"] != token and token not in str(harness.callbacks)
+        assert [message["@type"] for _url, message in harness.callbacks] == [
+            "ContractAgreementMessage",
+            "ContractNegotiationEventMessage",
+        ]
+        response = harness.transfer(token, agreement_id)
+        assert response.status_code == 201, response.text
+        assert response.headers["cache-control"] == "no-store"
+        transfer = response.json()["providerPid"]
+        assert transfer.startswith("urn:uuid:") and "/" not in transfer
+        assert harness.transfer_state(token, transfer) == "STARTED"
+        start = harness.callbacks[-1][1]
+        assert start["@type"] == "TransferStartMessage"
+        assert start["dataAddress"] == {
+            "@type": "DataAddress",
+            "endpointType": "https://w3id.org/idsa/v4.1/HTTP",
+            "endpoint": f"{BASE}/files/dataset1.csv",
+        }
+        assert pid != transfer
+
+
+_NEGOTIATION_EVENT = _message(
+    "ContractNegotiationEventMessage", providerPid="{pid}", consumerPid="c1", eventType="ACCEPTED"
+)
+_TRANSFER_COMPLETION = _message("TransferCompletionMessage", providerPid="{pid}", consumerPid="t1")
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "negotiation_request",
+        "negotiation_state",
+        "negotiation_event",
+        "transfer_request",
+        "transfer_state",
+        "transfer_completion",
+    ],
+)
+def test_every_authorization_failure_gets_the_same_404(endpoint: str) -> None:
+    """Missing, malformed, tampered, expired, duplicated or foreign tokens cannot be told from an unknown process."""
+    with Harness() as harness, Harness() as empty:
+        owner = harness.token()
+        foreign = harness.token()
+        _pid, agreement = harness.finalize(owner)
+        transfer = harness.transfer(owner, agreement).json()["providerPid"]
+        negotiation = harness.negotiate(owner, "c2")
+        method, path, body = {
+            "negotiation_request": (
+                "POST",
+                "/dsp/2025-1/negotiations/request",
+                _message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
+            ),
+            "negotiation_state": ("GET", f"/dsp/2025-1/negotiations/{negotiation}", None),
+            "negotiation_event": (
+                "POST",
+                f"/dsp/2025-1/negotiations/{negotiation}/events",
+                {**_NEGOTIATION_EVENT, "providerPid": negotiation, "consumerPid": "c2"},
+            ),
+            "transfer_request": (
+                "POST",
+                "/dsp/2025-1/transfers/request",
+                _message(
+                    "TransferRequestMessage",
+                    consumerPid="t9",
+                    callbackAddress=CALLBACK,
+                    agreementId=agreement,
+                    format=CSV,
+                ),
+            ),
+            "transfer_state": ("GET", f"/dsp/2025-1/transfers/{transfer}", None),
+            "transfer_completion": (
+                "POST",
+                f"/dsp/2025-1/transfers/{transfer}/completion",
+                {**_TRANSFER_COMPLETION, "providerPid": transfer},
+            ),
+        }[endpoint]
+        variants: list[list[tuple[str, str]]] = [
+            [],
+            [("Authorization", "")],
+            [("Authorization", owner)],
+            [("Authorization", f"Basic {owner}")],
+            [("Authorization", f"Bearer {owner}x")],
+            [("Authorization", f"Bearer {_tampered(owner)}")],
+            [("Authorization", f"Bearer {_expired_token()}")],
+            [("Authorization", f"Bearer {owner}"), ("Authorization", f"Bearer {owner}")],
+            [("Authorization", ""), ("Authorization", f"Bearer {owner}")],
+            [("Authorization", f"Bearer {owner}"), ("Authorization", "")],
+            [("Authorization", f"Bearer {owner}"), ("Authorization", f"Bearer {foreign}")],
+            [("Authorization", f"Bearer {foreign}"), ("Authorization", f"Bearer {owner}")],
+        ]
+        clients = [harness.client] * len(variants)
+        if endpoint != "negotiation_request":
+            # A foreign session, and the owner's own session where the process or agreement does not exist.
+            variants += [[("Authorization", f"Bearer {foreign}")], [("Authorization", f"Bearer {owner}")]]
+            clients += [harness.client, empty.client]
+        if endpoint == "transfer_request":
+            variants.append([("Authorization", f"Bearer {owner}")])
+            clients.append(harness.client)
+        callbacks = len(harness.callbacks)
+        bodies = set()
+        for index, (headers, client) in enumerate(zip(variants, clients, strict=True)):
+            payload = body
+            if endpoint == "transfer_request" and index == len(variants) - 1:
+                payload = {**body, "agreementId": MISSING}  # type: ignore[dict-item]
+            response = client.request(method, path, json=payload, headers=headers)
+            assert response.status_code == 404, (headers, response.text)
+            assert response.headers["cache-control"] == "no-store"
+            document = _validated_error(response)
+            assert document["code"] == "not-found"
+            assert document["consumerPid"] == ""
+            bodies.add(_wire(response))
+        assert len(bodies) == 1
+        harness.drain()
+        assert len(harness.callbacks) == callbacks
+        assert harness.negotiation_state(owner, negotiation) == "AGREED"
+        assert harness.transfer_state(owner, transfer) == "STARTED"
+        if method == "POST":
+            # The gate runs before body validation: a malformed body is a 404, not a 400, without a
+            # valid token and, on a process address, with another session's valid token.
+            refusals = [{}] if path.endswith("/request") else [{}, _bearer(foreign)]
+            for headers in refusals:
+                malformed = harness.client.post(
+                    path, content=b"{not json", headers={**headers, "Content-Type": "application/json"}
+                )
+                assert malformed.status_code == 404
+                assert _wire(malformed) in bodies
+
+
+@dataclass(frozen=True)
+class _Case:
+    operation: str
+    method: str
+    path: str
+    body: dict[str, JsonValue] | None
+    setup: str
+
+    @property
+    def connector_method(self) -> str:
+        """Name of the connector operation the route binds."""
+        return {
+            "negotiation_state": "get_negotiation",
+            "negotiation_counter_request": "counter_request",
+            "negotiation_event": "negotiation_event",
+            "agreement_verification": "verify_agreement",
+            "negotiation_termination": "receive_negotiation_termination",
+            "negotiation_termination_out_of_sync": "receive_negotiation_termination",
+            "transfer_state": "get_transfer",
+            "transfer_start": "resume_transfer",
+            "transfer_suspension": "receive_transfer_suspension",
+            "transfer_completion": "receive_transfer_completion",
+            "transfer_termination": "receive_transfer_termination",
+            "transfer_termination_out_of_sync": "receive_transfer_termination",
+        }[self.operation]
+
+
+_CASES = [
+    _Case("negotiation_state", "GET", "/dsp/2025-1/negotiations/{pid}", None, "agreed"),
+    _Case(
+        "negotiation_counter_request",
+        "POST",
+        "/dsp/2025-1/negotiations/{pid}/request",
+        _message("ContractRequestMessage", providerPid="{pid}", consumerPid="c1", offer=OFFER),
+        "offered",
+    ),
+    _Case("negotiation_event", "POST", "/dsp/2025-1/negotiations/{pid}/events", _NEGOTIATION_EVENT, "offered"),
+    _Case(
+        "agreement_verification",
+        "POST",
+        "/dsp/2025-1/negotiations/{pid}/agreement/verification",
+        _message("ContractAgreementVerificationMessage", providerPid="{pid}", consumerPid="c1"),
+        "agreed",
+    ),
+    _Case(
+        "negotiation_termination",
+        "POST",
+        "/dsp/2025-1/negotiations/{pid}/termination",
+        _message("ContractNegotiationTerminationMessage", providerPid="{pid}", consumerPid="c1", code="stop"),
+        "agreed",
+    ),
+    _Case(
+        "negotiation_termination_out_of_sync",
+        "POST",
+        "/dsp/2025-1/negotiations/{pid}/termination",
+        _message("ContractNegotiationTerminationMessage", providerPid="{pid}", consumerPid="c1", code="stop"),
+        "negotiation_out_of_sync",
+    ),
+    _Case("transfer_state", "GET", "/dsp/2025-1/transfers/{pid}", None, "started"),
+    _Case(
+        "transfer_start",
+        "POST",
+        "/dsp/2025-1/transfers/{pid}/start",
+        _message("TransferStartMessage", providerPid="{pid}", consumerPid="t1"),
+        "suspended",
+    ),
+    _Case(
+        "transfer_suspension",
+        "POST",
+        "/dsp/2025-1/transfers/{pid}/suspension",
+        _message("TransferSuspensionMessage", providerPid="{pid}", consumerPid="t1", code="pause"),
+        "started",
+    ),
+    _Case("transfer_completion", "POST", "/dsp/2025-1/transfers/{pid}/completion", _TRANSFER_COMPLETION, "started"),
+    _Case(
+        "transfer_termination",
+        "POST",
+        "/dsp/2025-1/transfers/{pid}/termination",
+        _message("TransferTerminationMessage", providerPid="{pid}", consumerPid="t1", code="stop"),
+        "started",
+    ),
+    _Case(
+        "transfer_termination_out_of_sync",
+        "POST",
+        "/dsp/2025-1/transfers/{pid}/termination",
+        _message("TransferTerminationMessage", providerPid="{pid}", consumerPid="t1", code="stop"),
+        "transfer_out_of_sync",
+    ),
+]
+
+
+def _prepare(harness: Harness, owner: str, setup: str) -> tuple[str, Callable[[], str]]:
+    """Bring one of the owner's processes into the case's state; return its identifier and a state reader."""
+    connector = harness.provider.connector
+    if setup in {"agreed", "offered", "negotiation_out_of_sync"}:
+        pid = harness.negotiate(owner, automatic=setup == "agreed")
+        if setup == "offered":
+            harness.call(lambda: connector.send_offer(pid))
+        elif setup == "negotiation_out_of_sync":
+            harness.fail_callbacks = True
+            with pytest.raises(DspProtocolError):
+                harness.call(lambda: connector.send_agreement(pid))
+            harness.fail_callbacks = False
+        return pid, lambda: harness.negotiation_state(owner, pid)
+    _negotiation, agreement = harness.finalize(owner)
+    response = harness.transfer(owner, agreement, automatic=setup != "transfer_out_of_sync")
+    assert response.status_code == 201, response.text
+    pid = response.json()["providerPid"]
+    if setup == "suspended":
+        harness.call(lambda: connector.suspend_transfer(pid))
+    elif setup == "transfer_out_of_sync":
+        harness.fail_callbacks = True
+        with pytest.raises(DspProtocolError):
+            harness.call(lambda: connector.start_transfer(pid))
+        harness.fail_callbacks = False
+    return pid, lambda: harness.transfer_state(owner, pid)
+
+
+@pytest.mark.parametrize("case", _CASES, ids=[case.operation for case in _CASES])
+def test_consumer_operations_only_reach_the_owners_processes(case: _Case) -> None:
+    """A second session gets the unknown-process 404 on every operation, and the process is untouched."""
+    with Harness() as harness, Harness() as empty:
+        owner, foreign = harness.token(), harness.token()
+        pid, state = _prepare(harness, owner, case.setup)
+        before, callbacks = state(), len(harness.callbacks)
+        out_of_sync = case.setup.endswith("out_of_sync")
+        path = case.path.format(pid=pid)
+        body = None if case.body is None else {**case.body, "providerPid": pid}
+        refused = harness.client.request(case.method, path, json=body, headers=_bearer(foreign))
+        unknown = empty.client.request(case.method, path, json=body, headers=_bearer(foreign))
+        assert refused.status_code == unknown.status_code == 404
+        assert _wire(refused) == _wire(unknown)
+        assert _validated_error(refused)["providerPid"] == pid
+        # The connector refuses another party on its own, without the HTTP gate.
+        method = getattr(harness.provider.connector, case.connector_method)
+        arguments = (pid,) if body is None else (pid, body)
+        with pytest.raises(DspProtocolError) as refusal:
+            harness.call(lambda: method(*arguments, consumer=harness.identity(foreign)))
+        assert refusal.value.status_code == 404
+        assert refusal.value.as_document() == refused.json()
+        harness.drain()
+        assert state() == before
+        assert len(harness.callbacks) == callbacks
+        # The owner's identical request is accepted.
+        accepted = harness.client.request(case.method, path, json=body, headers=_bearer(owner))
+        assert accepted.status_code == 200, accepted.text
+        if out_of_sync:
+            assert state() == "TERMINATED"
+
+
+def test_foreign_verification_never_finalizes() -> None:
+    with Harness() as harness:
+        owner, foreign = harness.token(), harness.token()
+        pid = harness.negotiate(owner)
+        callbacks = len(harness.callbacks)
+        refused = harness.client.post(
+            f"/dsp/2025-1/negotiations/{pid}/agreement/verification",
+            json=_message("ContractAgreementVerificationMessage", providerPid=pid, consumerPid="c1"),
+            headers=_bearer(foreign),
+        )
+        assert refused.status_code == 404
+        harness.drain()
+        assert harness.negotiation_state(owner, pid) == "AGREED"
+        assert len(harness.callbacks) == callbacks
+
+
+def test_transfers_are_bound_to_the_agreements_session() -> None:
+    with Harness() as harness:
+        alice, bob = harness.token(), harness.token()
+        _pid, alices = harness.finalize(alice)
+        _other, bobs = harness.finalize(bob)
+        stolen = harness.transfer(bob, alices, "1")
+        unknown = harness.transfer(bob, MISSING, "1")
+        assert stolen.status_code == unknown.status_code == 404
+        assert _wire(stolen) == _wire(unknown)
+        first = harness.transfer(alice, alices, "1")
+        second = harness.transfer(bob, bobs, "1")
+        assert first.status_code == second.status_code == 201
+        assert first.json()["providerPid"] != second.json()["providerPid"]
+        # An identical retry by the same session recovers its original process; another session's
+        # transfer with the same consumerPid is never recovered.
+        callbacks = len(harness.callbacks)
+        retry = harness.transfer(alice, alices, "1")
+        assert retry.status_code == 201
+        assert retry.json() == {**first.json(), "state": "STARTED"}
+        assert len(harness.callbacks) == callbacks
+        assert harness.transfer(bob, alices, "2").status_code == 404
+
+
+def test_a_second_session_negotiates_independently() -> None:
+    with Harness() as harness:
+        alice, bob = harness.token(), harness.token()
+        first = harness.negotiate(alice, "1")
+        second = harness.negotiate(bob, "1")
+        assert first != second
+        agreements = [message["agreement"] for _url, message in harness.callbacks if "agreement" in message]
+        assert [agreement["assignee"] for agreement in agreements] == [  # type: ignore[index]
+            harness.identity(alice),
+            harness.identity(bob),
+        ]
+
+
+def test_expired_session_loses_access_to_its_own_processes() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        assert harness.negotiation_state(token, pid) == "AGREED"
+        harness.now = START + timedelta(hours=24, seconds=1)
+        expired = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
+        unknown = harness.client.get(f"/dsp/2025-1/negotiations/{pid}")
+        assert expired.status_code == 404
+        assert _wire(expired) == _wire(unknown)
+
+
+def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        lowercase = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers={"Authorization": f"bearer {token}"})
+        assert lowercase.status_code == 200
+        garbage = {"Authorization": "Bearer !!! garbage"}
+        for response in (
+            harness.client.get("/dsp/.well-known/dspace-version", headers=garbage),
+            harness.client.get("/dsp/tier1/.well-known/dspace-version", headers=garbage),
+            harness.client.post("/dsp/2025-1/catalog/request", json=_message("CatalogRequestMessage"), headers=garbage),
+            harness.client.get(f"/dsp/2025-1/catalog/datasets/{DATASET}", headers=garbage),
+            harness.client.post("/dsp/tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage")),
+        ):
+            assert response.status_code == 200, response.text
+            assert "cache-control" not in response.headers
+        profiled = harness.client.post(
+            "/dsp/2025-1/catalog/request",
+            json=_message("CatalogRequestMessage"),
+            headers={"Accept": DCAT_AP_MEDIA_TYPE},
+        )
+        assert profiled.status_code == 200
+        assert profiled.headers["content-type"] == DCAT_AP_MEDIA_TYPE
+
+
+def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry_only() -> None:
+    with Harness() as harness:
+        provider = harness.client.get("/dsp/.well-known/dspace-version").json()
+        tier1 = harness.client.get("/dsp/tier1/.well-known/dspace-version").json()
+    schema = "https://w3id.org/dspace/2025/1/common/protocol-version-schema.json"
+    mcdsp_contract().validate(schema, provider)
+    mcdsp_contract().validate(schema, tier1)
+    own, listed = provider["protocolVersions"]
+    assert own["auth"] == {"protocol": "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version": "1"}
+    assert "identifierType" not in own
+    assert "auth" not in listed
+    assert all("auth" not in entry for entry in tier1["protocolVersions"])
+
+
+def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> None:
+    """Defence in depth: the request scope supplies no party, so the operation answers the uniform 404."""
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        gated = harness.client.get(f"/dsp/2025-1/negotiations/{pid}")
+    app = create_dsp_app(harness.provider)
+    app.user_middleware.clear()
+    with TestClient(app) as client:
+        bare = client.get(f"/2025-1/negotiations/{pid}")
+        request = client.post(
+            "/2025-1/negotiations/request",
+            json=_message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
+        )
+    assert bare.status_code == request.status_code == 404
+    # The removed gate is what adds Cache-Control: no-store; everything else is identical.
+    assert _wire(bare)[:4] == _wire(gated)[:4]
+    assert _validated_error(request)["providerPid"] == ""
+
+
+def test_unknown_paths_and_methods_answer_dsp_json_errors() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        own = _bearer(token)
+        checks = [
+            ("GET", "/dsp/2025-1/nope", {}, 404, "CatalogError", None),
+            ("GET", "/dsp/nope", {}, 404, "CatalogError", None),
+            ("POST", "/dsp/2025-1/catalog/request/", {}, 404, "CatalogError", None),
+            ("GET", "/dsp/2025-1/catalog/request", {}, 405, "CatalogError", "POST"),
+            ("GET", "/dsp/tier1/2025-1/nope", {}, 404, "CatalogError", None),
+            ("GET", "/dsp/tier1/2025-1/catalog/request", {}, 405, "CatalogError", "POST"),
+            ("POST", "/dsp/tier1/2025-1/negotiations/request", {}, 404, "ContractNegotiationError", None),
+            ("GET", "/dsp/tier1/2025-1/negotiations/x/events", {}, 404, "ContractNegotiationError", None),
+            ("GET", "/dsp/tier1/2025-1/transfers/x", {}, 404, "TransferError", None),
+            ("PUT", "/dsp/tier1/2025-1/transfers/request", {}, 404, "TransferError", None),
+            ("GET", f"/dsp/2025-1/negotiations/{pid}/nope", own, 404, "ContractNegotiationError", None),
+            ("GET", f"/dsp/2025-1/negotiations/{pid}/events", own, 405, "ContractNegotiationError", "POST"),
+            ("PUT", f"/dsp/2025-1/negotiations/{pid}", own, 405, "ContractNegotiationError", "GET, HEAD"),
+            ("GET", "/dsp/2025-1/transfers/request", own, 404, "TransferError", None),
+            # The provider-process route shadows the creation paths for other methods, but the
+            # creation path itself allows only POST.
+            ("PUT", "/dsp/2025-1/transfers/request", own, 405, "TransferError", "POST"),
+            ("DELETE", "/dsp/2025-1/negotiations/request", own, 405, "ContractNegotiationError", "POST"),
+        ]
+        for method, path, headers, status, type_name, allow in checks:
+            response = harness.client.request(method, path, headers=headers)
+            assert response.status_code == status, (method, path, response.text)
+            document = _validated_error(response)
+            assert document["@type"] == type_name
+            assert document["code"] == ("not-found" if status == 404 else "method-not-allowed")
+            assert response.headers.get("allow") == allow, (method, path)
+            if type_name != "CatalogError":
+                assert document["consumerPid"] == ""
+                assert response.headers["cache-control"] == "no-store", (method, path)
+            else:
+                assert "cache-control" not in response.headers
+        unrouted = harness.client.get(f"/dsp/2025-1/negotiations/{pid}/nope", headers=own)
+        missing = harness.client.get(f"/dsp/2025-1/negotiations/{pid}/nope")
+        assert _wire(unrouted) == _wire(missing)
+
+
+def test_unexpected_failures_answer_a_json_internal_error() -> None:
+    harness = Harness()
+    harness.app.state.prototype_store.save(
+        MCDSPPublicationRecord(
+            dataset=MCDSPDatasetPublication(
+                Dataset(
+                    f"{BASE}/datasets/invalid",
+                    "Invalid",
+                    "A deliberately unlicensed live-store addition.",
+                    f"{BASE}/participants/example",
+                    "Materials Commons prototype publisher",
+                    (DatasetDistribution(access_url="/files/invalid.json"),),
+                ),
+                license=None,
+            )
+        )
+    )
+    with TestClient(harness.app, raise_server_exceptions=False) as client:
+        response = client.post("/dsp/2025-1/catalog/request", json=_message("CatalogRequestMessage"))
+    assert response.status_code == 500
+    document = _validated_error(response)
+    assert document == {
+        "@context": [DSP_CONTEXT],
+        "@type": "CatalogError",
+        "reason": ["internal error"],
+        "code": "internal-error",
+    }
+
+
+def test_verification_refuses_an_agreement_whose_dataset_left_the_catalogue() -> None:
+    """DSP: a Provider MUST respond with an error if the Agreement cannot be validated."""
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        callbacks = len(harness.callbacks)
+        catalog = harness.provider.catalog
+        remaining = tuple(
+            item for item in catalog._publications() if item.dataset is None or item.dataset.dataset.id != DATASET
+        )
+        catalog._inline_publications = remaining
+        response = harness.client.post(
+            f"/dsp/2025-1/negotiations/{pid}/agreement/verification",
+            json=_message("ContractAgreementVerificationMessage", providerPid=pid, consumerPid="c1"),
+            headers=_bearer(token),
+        )
+        assert response.status_code == 400
+        assert _validated_error(response)["code"] == "invalid-agreement"
+        harness.drain()
+        assert harness.negotiation_state(token, pid) == "AGREED"
+        assert len(harness.callbacks) == callbacks
+
+
+def _republish(harness: Harness, access_url: str | None, *, partner: bool = False) -> None:
+    """Replace the live dataset publication of :data:`DATASET`, or withdraw every dataset when ``None``.
+
+    With ``partner`` the dataset is republished as held at the partner's DSP
+    connector, which is then listed as serving it.
+    """
+    catalog = harness.provider.catalog
+    publications = catalog._publications()
+    if access_url is None:
+        catalog._inline_publications = tuple(item for item in publications if item.dataset is None)
+        return
+    replaced = []
+    for item in publications:
+        if item.dataset is not None and item.dataset.dataset.id == DATASET:
+            old = item.dataset.dataset
+            distribution = (
+                DatasetDistribution(access_url=access_url, format_iri=CSV, media_type_iri=IANA_MEDIA_TYPE_CSV)
+                if partner
+                else DatasetDistribution(access_url=access_url)
+            )
+            dataset = Dataset(old.id, old.title, old.description, old.publisher_id, old.publisher_name, (distribution,))
+            item = MCDSPPublicationRecord(
+                dataset=MCDSPDatasetPublication(
+                    dataset, license=item.dataset.license, access_service_id=PARTNER_SERVICE if partner else None
+                )
+            )
+        elif partner and item.service is not None and item.service.id == PARTNER_SERVICE:
+            service = item.service
+            item = MCDSPPublicationRecord(
+                service=Service(
+                    service.id,
+                    service.title,
+                    service.endpoint_url,
+                    tuple(service.conforms_to),
+                    serves_dataset_ids=(*(service.serves_dataset_ids or ()), DATASET),
+                )
+            )
+        replaced.append(item)
+    catalog._inline_publications = tuple(replaced)
+
+
+def _data_address(endpoint: str) -> dict[str, JsonValue]:
+    return {"@type": "DataAddress", "endpointType": HTTP_ENDPOINT_TYPE, "endpoint": endpoint}
+
+
+def _requested_transfer(harness: Harness, token: str) -> str:
+    """Finalize an agreement and request a transfer that is not started automatically."""
+    _pid, agreement = harness.finalize(token)
+    response = harness.transfer(token, agreement, automatic=False)
+    assert response.status_code == 201, response.text
+    return response.json()["providerPid"]
+
+
+def test_start_messages_carry_the_live_access_url_of_the_served_distribution() -> None:
+    """Tier 1 Section 12.3: the endpoint is the resolved access URL of the distribution selected by format."""
+    with Harness() as harness:
+        token = harness.token()
+        transfer = _requested_transfer(harness, token)
+        _republish(harness, "/files/moved.csv")
+        connector = harness.provider.connector
+        harness.call(lambda: connector.start_transfer(transfer))
+        assert harness.callbacks[-1][1]["dataAddress"] == _data_address(f"{BASE}/files/moved.csv")
+        harness.call(lambda: connector.suspend_transfer(transfer))
+        _republish(harness, "/files/again.csv")
+        harness.call(lambda: connector.start_transfer(transfer))
+        assert harness.callbacks[-1][1]["@type"] == "TransferStartMessage"
+        assert harness.callbacks[-1][1]["dataAddress"] == _data_address(f"{BASE}/files/again.csv")
+
+
+@pytest.mark.parametrize("change", ["partner-held", "format", "withdrawn"])
+def test_a_transfer_is_not_started_for_a_dataset_no_longer_served_in_its_format(change: str) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        transfer = _requested_transfer(harness, token)
+        _pid, agreement = harness.finalize(token, "c2")
+        if change == "partner-held":
+            _republish(harness, "https://partner.example/dsp/2025-1", partner=True)
+        elif change == "format":
+            _republish(harness, "/files/dataset1.json")
+        else:
+            _republish(harness, None)
+        callbacks = len(harness.callbacks)
+        connector = harness.provider.connector
+        with pytest.raises(DspProtocolError) as refusal:
+            harness.call(lambda: connector.start_transfer(transfer))
+        assert refusal.value.status_code == 400
+        assert refusal.value.code == "invalid-agreement"
+        assert refusal.value.provider_pid == transfer
+        assert refusal.value.consumer_pid == "t1"
+        assert len(harness.callbacks) == callbacks
+        assert harness.transfer_state(token, transfer) == "REQUESTED"
+        fresh = harness.transfer(token, agreement, "t2")
+        assert fresh.status_code == 400
+        expected = "unsupported-format" if change == "format" else "invalid-agreement"
+        assert _validated_error(fresh)["code"] == expected
+        assert len(harness.callbacks) == callbacks
+
+
+def test_identical_transfer_replay_survives_a_catalogue_change() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _pid, agreement = harness.finalize(token)
+        first = harness.transfer(token, agreement)
+        assert first.status_code == 201, first.text
+        _republish(harness, "/files/moved.json")
+        replay = harness.transfer(token, agreement)
+        assert replay.status_code == 201, replay.text
+        assert replay.json() == first.json() | {"state": "STARTED"}
+        fresh = harness.transfer(token, agreement, "t2")
+        assert fresh.status_code == 400
+        assert _validated_error(fresh)["code"] == "unsupported-format"
+        _republish(harness, None)
+        assert harness.transfer(token, agreement).status_code == 201
+        withdrawn = harness.transfer(token, agreement, "t3")
+        assert withdrawn.status_code == 400
+        assert _validated_error(withdrawn)["code"] == "invalid-agreement"
+
+
+def test_transfer_agreement_is_resolved_before_the_other_message_checks() -> None:
+    with Harness() as harness:
+        alice, bob = harness.token(), harness.token()
+        _pid, agreement = harness.finalize(alice)
+        invalid = _message(
+            "TransferRequestMessage",
+            consumerPid="t1",
+            callbackAddress="http://consumer.example/callback",
+            agreementId=agreement,
+            format="urn:unsupported",
+            dataAddress={"@type": "DataAddress", "endpointType": HTTP_ENDPOINT_TYPE},
+        )
+        stolen = harness.client.post("/dsp/2025-1/transfers/request", json=invalid, headers=_bearer(bob))
+        unknown = harness.client.post(
+            "/dsp/2025-1/transfers/request", json={**invalid, "agreementId": MISSING}, headers=_bearer(alice)
+        )
+        assert stolen.status_code == unknown.status_code == 404
+        assert _wire(stolen) == _wire(unknown)
+        own = harness.client.post("/dsp/2025-1/transfers/request", json=invalid, headers=_bearer(alice))
+        assert own.status_code == 400
+        assert _validated_error(own)["code"] == "invalid-callback"
+
+
+def test_verification_with_no_published_dataset_is_an_invalid_agreement() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        callbacks = len(harness.callbacks)
+        _republish(harness, None)
+        verification = _message("ContractAgreementVerificationMessage", providerPid=pid, consumerPid="c1")
+        path = f"/dsp/2025-1/negotiations/{pid}/agreement/verification"
+        response = harness.client.post(path, json=verification, headers=_bearer(token))
+        assert response.status_code == 400, response.text
+        assert _validated_error(response)["code"] == "invalid-agreement"
+        harness.drain()
+        assert harness.negotiation_state(token, pid) == "AGREED"
+        assert len(harness.callbacks) == callbacks
+        # A publication source that is present but invalid is still an internal error.
+        catalog = harness.provider.catalog
+        unlicensed = Dataset(
+            f"{BASE}/datasets/invalid",
+            "Invalid",
+            "A deliberately unlicensed addition.",
+            f"{BASE}/participants/example",
+            "Materials Commons prototype publisher",
+            (DatasetDistribution(access_url="/files/invalid.json"),),
+        )
+        catalog._inline_publications = (
+            MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(unlicensed, license=None)),
+        )
+        with TestClient(harness.app, raise_server_exceptions=False) as client:
+            failed = client.post(path, json=verification, headers=_bearer(token))
+        assert failed.status_code == 500
+        assert failed.headers["cache-control"] == "no-store"
+        assert _validated_error(failed) == {
+            "@context": [DSP_CONTEXT],
+            "@type": "ContractNegotiationError",
+            "reason": ["internal error"],
+            "code": "internal-error",
+            "providerPid": pid,
+            "consumerPid": "",
+        }
+        assert harness.negotiation_state(token, pid) == "AGREED"
+
+
+@pytest.mark.parametrize("identifier", ["supplier/1", "supplier\n1", "supplier\x7f1"])
+def test_provider_identifiers_must_be_single_path_segments(identifier: str) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _pid, agreement = harness.finalize(token)
+        connector = harness.provider.connector
+        connector._uuid_factory = lambda: identifier
+        negotiations = dict(connector._state._negotiations)
+        request: dict[str, object] = {
+            **_message("ContractRequestMessage", consumerPid="c2", callbackAddress=CALLBACK, offer=OFFER)
+        }
+        with pytest.raises(RuntimeError, match="single path segment"):
+            harness.call(lambda: connector.request_negotiation(request, consumer=harness.identity(token)))
+        transfer: dict[str, object] = {
+            **_message(
+                "TransferRequestMessage", consumerPid="t1", callbackAddress=CALLBACK, agreementId=agreement, format=CSV
+            )
+        }
+        with pytest.raises(RuntimeError, match="single path segment"):
+            harness.call(lambda: connector.request_transfer(transfer, consumer=harness.identity(token)))
+        assert connector._state._negotiations == negotiations
+        assert connector._state._transfers == {}
+        assert connector._state._transfers_by_consumer == {}
+
+
+@pytest.mark.parametrize("area", ["negotiations", "transfers"])
+def test_only_the_exact_creation_paths_skip_the_ownership_check(area: str) -> None:
+    """``/request/request`` addresses a provider process called ``request``: the gate answers before the body."""
+    with Harness() as harness:
+        token = harness.token()
+        unknown = harness.client.post(
+            f"/dsp/2025-1/{area}/request/request",
+            content=b"{}",
+            headers={**_bearer(harness.token()), "Content-Type": "application/json"},
+        )
+        for suffix in ("request/request", "request/start", "request/termination"):
+            response = harness.client.post(
+                f"/dsp/2025-1/{area}/{suffix}",
+                content=b"{not json",
+                headers={**_bearer(token), "Content-Type": "application/json"},
+            )
+            assert response.status_code == 404, (suffix, response.text)
+            document = _validated_error(response)
+            assert document["providerPid"] == ""
+            assert response.headers["cache-control"] == "no-store"
+            assert _wire(response) == _wire(unknown)
+        creation = harness.client.post(
+            f"/dsp/2025-1/{area}/request",
+            content=b"{not json",
+            headers={**_bearer(token), "Content-Type": "application/json"},
+        )
+        assert creation.status_code == 400
+
+
+def test_control_characters_in_dsp_paths_answer_404_before_routing() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        negotiations = len(harness.provider.connector._state._negotiations)
+        request = _message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER)
+        checks = [
+            ("GET", f"/dsp/2025-1/negotiations/{pid}%0A", None, "ContractNegotiationError"),
+            ("POST", "/dsp/2025-1/negotiations/request%0A", request, "ContractNegotiationError"),
+            ("GET", f"/dsp/2025-1/transfers/{pid}%7F", None, "TransferError"),
+            ("POST", "/dsp/2025-1/catalog/request%0A", _message("CatalogRequestMessage"), "CatalogError"),
+            ("POST", "/dsp/tier1/2025-1/catalog/request%0A", _message("CatalogRequestMessage"), "CatalogError"),
+            ("GET", "/dsp/.well-known/dspace-version%0A", None, "CatalogError"),
+        ]
+        for method, path, body, type_name in checks:
+            response = harness.client.request(method, path, json=body, headers=_bearer(token))
+            assert response.status_code == 404, (path, response.text)
+            document = _validated_error(response)
+            assert document["@type"] == type_name
+            assert document["code"] == "not-found"
+            if type_name == "CatalogError":
+                assert "cache-control" not in response.headers
+            else:
+                assert document["consumerPid"] == ""
+                assert response.headers["cache-control"] == "no-store"
+        assert len(harness.provider.connector._state._negotiations) == negotiations
+        session = harness.client.post("/dsp/session%0A")
+        assert session.status_code == 404
+        assert session.headers["content-type"] == "application/json"
+        assert "access_token" not in session.text
+
+
+def test_an_empty_party_identifier_is_not_authenticated() -> None:
+    class Empty:
+        @property
+        def auth(self) -> dict[str, JsonValue]:
+            return {"protocol": "urn:example:empty", "version": "1"}
+
+        def authenticate(self, authorization: str | None) -> str | None:
+            return ""
+
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        expected = harness.client.get(f"/dsp/2025-1/negotiations/{MISSING}")
+        harness.provider.authenticator = Empty()
+        refused = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
+        created = harness.client.post(
+            "/dsp/2025-1/negotiations/request",
+            json=_message("ContractRequestMessage", consumerPid="c9", callbackAddress=CALLBACK, offer=OFFER),
+            headers=_bearer(token),
+        )
+        assert refused.status_code == created.status_code == expected.status_code == 404
+        assert _validated_error(created)["providerPid"] == ""
+        assert refused.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("method", ["HEAD", "PUT", "DELETE", "OPTIONS", "PATCH"])
+def test_other_methods_on_a_foreign_process_get_the_uniform_404(method: str) -> None:
+    with Harness() as harness, Harness() as empty:
+        owner, foreign = harness.token(), harness.token()
+        pid = harness.negotiate(owner)
+        for path, allow in (
+            (f"/dsp/2025-1/negotiations/{pid}", "GET, HEAD"),
+            (f"/dsp/2025-1/negotiations/{pid}/events", "POST"),
+        ):
+            refused = harness.client.request(method, path, headers=_bearer(foreign))
+            unknown = empty.client.request(method, path, headers=_bearer(foreign))
+            assert refused.status_code == 404
+            assert _wire(refused) == _wire(unknown)
+            assert "allow" not in refused.headers
+            if method != "HEAD":
+                assert _validated_error(refused)["providerPid"] == pid
+            owned = harness.client.request(method, path, headers=_bearer(owner))
+            if method == "HEAD" and allow == "GET, HEAD":
+                assert owned.status_code == 200
+                continue
+            assert owned.status_code == 405
+            assert owned.headers["allow"] == allow
+            assert owned.headers["cache-control"] == "no-store"
+
+
+def test_internal_errors_under_the_tier1_catalogue_are_json() -> None:
+    harness = Harness()
+    unlicensed = Dataset(
+        f"{BASE}/datasets/invalid",
+        "Invalid",
+        "A deliberately unlicensed addition.",
+        f"{BASE}/participants/example",
+        "Materials Commons prototype publisher",
+        (DatasetDistribution(access_url="/files/invalid.json"),),
+    )
+    harness.app.state.prototype_store.save(
+        MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(unlicensed, license=None))
+    )
+    with TestClient(harness.app, raise_server_exceptions=False) as client:
+        response = client.post("/dsp/tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage"))
+    assert response.status_code == 500
+    assert "cache-control" not in response.headers
+    assert _validated_error(response) == {
+        "@context": [DSP_CONTEXT],
+        "@type": "CatalogError",
+        "reason": ["internal error"],
+        "code": "internal-error",
+    }
+
+
+def test_successful_negotiation_and_transfer_responses_are_not_stored() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token)
+        state = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(token))
+        assert state.status_code == 200
+        assert state.headers["cache-control"] == "no-store"
+        verified = harness.client.post(
+            f"/dsp/2025-1/negotiations/{pid}/agreement/verification",
+            json=_message("ContractAgreementVerificationMessage", providerPid=pid, consumerPid="c1"),
+            headers=_bearer(token),
+        )
+        assert verified.status_code == 200
+        assert verified.headers["cache-control"] == "no-store"
+
+
+def _unlicensed() -> MCDSPPublicationRecord:
+    """A publication that makes the catalogue invalid."""
+    dataset = Dataset(
+        f"{BASE}/datasets/invalid",
+        "Invalid",
+        "A deliberately unlicensed addition.",
+        f"{BASE}/participants/example",
+        "Materials Commons prototype publisher",
+        (DatasetDistribution(access_url="/files/invalid.json"),),
+    )
+    return MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(dataset, license=None))
+
+
+def test_a_negotiation_request_with_no_published_dataset_is_an_invalid_offer() -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _republish(harness, None)
+        response = harness.client.post(
+            "/dsp/2025-1/negotiations/request",
+            json=_message("ContractRequestMessage", consumerPid="c1", callbackAddress=CALLBACK, offer=OFFER),
+            headers=_bearer(token),
+        )
+        assert response.status_code == 400, response.text
+        assert _validated_error(response)["code"] == "invalid-offer"
+        assert harness.provider.connector._state._negotiations == {}
+
+
+def test_an_agreement_for_a_withdrawn_dataset_terminates_the_negotiation(caplog: pytest.LogCaptureFixture) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token, automatic=False)
+        second = harness.negotiate(token, "c2", automatic=False)
+        _republish(harness, None)
+        connector = harness.provider.connector
+        with pytest.raises(DspProtocolError) as refusal:
+            harness.call(lambda: connector.send_agreement(pid))
+        assert (refusal.value.status_code, refusal.value.code) == (400, "invalid-offer")
+        assert (refusal.value.provider_pid, refusal.value.consumer_pid) == (pid, "c1")
+        assert harness.negotiation_state(token, pid) == "TERMINATED"
+        termination = harness.callbacks[-1][1]
+        assert termination["@type"] == "ContractNegotiationTerminationMessage"
+        assert termination["code"] == "invalid-offer"
+        # As an automatic callback, the refusal is a logged protocol failure, not an unexpected one.
+        with caplog.at_level("WARNING", logger="mc_server.tier2.connector.service"):
+            harness.call(lambda: connector._run_automatic(connector.send_agreement(second)))
+        assert "automatic DSP callback failed" in caplog.text
+        assert "unexpected" not in caplog.text
+        assert harness.negotiation_state(token, second) == "TERMINATED"
+        # In a state that admits no agreement, the state error comes first and nothing is terminated.
+        with pytest.raises(DspProtocolError) as wrong_state:
+            harness.call(lambda: connector.send_agreement(second))
+        assert wrong_state.value.code == "invalid-transition"
+
+
+@pytest.mark.parametrize("source", ["empty", "invalid"])
+def test_a_wrong_state_verification_is_an_invalid_transition_whatever_the_catalogue(source: str) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        pid = harness.negotiate(token, automatic=False)
+        if source == "empty":
+            _republish(harness, None)
+        else:
+            harness.provider.catalog._inline_publications = (_unlicensed(),)
+        response = harness.client.post(
+            f"/dsp/2025-1/negotiations/{pid}/agreement/verification",
+            json=_message("ContractAgreementVerificationMessage", providerPid=pid, consumerPid="c1"),
+            headers=_bearer(token),
+        )
+        assert response.status_code == 400, response.text
+        assert _validated_error(response)["code"] == "invalid-transition"
+        assert harness.negotiation_state(token, pid) == "REQUESTED"
+
+
+def test_session_and_control_character_paths_are_route_relative_under_a_root_path() -> None:
+    harness = Harness()
+
+    async def mounted(scope: Scope, receive: Receive, send: Send) -> None:
+        # As behind a server root path or a mount, the prefix is in both root_path and path.
+        if scope["type"] == "http":
+            scope = {**scope, "root_path": "/api", "path": "/api" + scope["path"]}
+        await harness.app(scope, receive, send)
+
+    with TestClient(mounted, follow_redirects=False) as client:
+        issued = client.post("/dsp/session")
+        assert issued.status_code == 200, issued.text
+        token = issued.json()["access_token"]
+        assert harness.sessions.authenticate(f"Bearer {token}") is not None
+        assert client.post("/dsp/session%0A").status_code == 404
+        gated = client.get(f"/dsp/2025-1/negotiations/{MISSING}%0A", headers=_bearer(token))
+        assert gated.status_code == 404
+        assert gated.headers["cache-control"] == "no-store"
+        assert _validated_error(gated)["@type"] == "ContractNegotiationError"
+        catalogue = client.post("/dsp/2025-1/catalog/request%0A", json=_message("CatalogRequestMessage"))
+        assert catalogue.status_code == 404
+        assert _validated_error(catalogue)["@type"] == "CatalogError"
+        # Only a whole /dsp segment is a DSP path: anything else is left to routing.
+        other = client.get("/dspx%0A")
+        assert other.status_code == 404
+        assert "@type" not in other.text

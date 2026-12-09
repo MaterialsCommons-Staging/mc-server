@@ -20,6 +20,7 @@ from starlette.testclient import TestClient
 
 import mc_server.tier1
 import mc_server.tier2
+from mc_server.anonymous_session import AnonymousSessions
 from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
 from mc_server.tier1 import DSP_CONTEXT, CatalogService, Tier1Config
@@ -88,7 +89,7 @@ def test_static_error_kinds_match_every_contract_declared_error_schema() -> None
     # forces the mapping (and this test) to be extended, rather than silently
     # covering only a subset of the kinds that exist.
     assert schema_kinds == {"catalog", "negotiation", "transfer"} == set(get_args(ErrorKind.__value__))
-    assert assertions == 28  # non-trivial and exact: pins the contract's declared error-status count too
+    assert assertions == 29  # non-trivial and exact: pins the contract's declared error-status count too
 
     # version_discovery declares NO error response at all, so no DSP error document is ever
     # emitted for it: GET /.well-known/dspace-version takes no body and no parameters, so the
@@ -100,6 +101,20 @@ def test_static_error_kinds_match_every_contract_declared_error_schema() -> None
     declared_error_statuses = [status for status in version_discovery.responses if status >= 400]
     assert declared_error_statuses == []
     assert error_kind("version_discovery") == "catalog"
+
+
+def test_every_negotiation_and_transfer_operation_declares_the_uniform_404() -> None:
+    """Every process operation can answer the uniform not-found error, so it must declare 404."""
+    contract = mcdsp_contract()
+    process_operations = [
+        operation for operation in contract.operations if error_kind(operation.operation_id) != "catalog"
+    ]
+    assert len(process_operations) == 12
+    for operation in process_operations:
+        [(media_type, schema_id)] = operation.response_contracts(404)
+        assert media_type == "application/json"
+        assert schema_id is not None
+        assert _schema_kind(schema_id) == error_kind(operation.operation_id)
 
 
 @pytest.mark.parametrize("contract", [tier1_contract(), mcdsp_contract()], ids=["tier1", "tier2"])
@@ -161,8 +176,15 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
         ),
         license="http://creativecommons.org/licenses/by/4.0/",
     )
+    sessions = AnonymousSessions()
     provider = MCDSPProvider(
         _config(),
+        tier1_config=_config(
+            dsp_mount="/connector/tier1",
+            service_id="https://provider.example/services/tier1",
+            catalog_id="https://provider.example/catalog-tier1",
+        ),
+        authenticator=sessions,
         publications=(MCDSPPublicationRecord(dataset=publication),),
     )
     offer = {
@@ -181,6 +203,7 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
                 "callbackAddress": "https://consumer.example/callback",
                 "offer": offer,
             },
+            headers={"Authorization": f"Bearer {sessions.issue()}"},
         )
     assert response.status_code == 201
 
@@ -313,7 +336,7 @@ def test_every_raisable_protocol_error_pair_is_declared() -> None:
     # letting an undeclared status slip toward an OpenAPIContractError at runtime.
     assert undeclared == set()
     # Pins the exact count of calls the scan could not check at all (neither part of
-    # the pair was literal), mirroring the `assertions == 27` discipline above: if a
+    # the pair was literal), mirroring the `assertions == 29` discipline above: if a
     # new fully-unchecked call site appears, this test forces a decision rather than
     # silently letting coverage shrink.
     assert fully_skipped == _EXPECTED_FULLY_SKIPPED

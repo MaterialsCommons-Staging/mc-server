@@ -20,31 +20,117 @@ on `httk-serve` and `httk-store`.
   standalone; a standalone Tier 1 makes no DSP conformance claim and has no
   negotiation or transfer routes.
 - `mc_server.tier2`: the DSP provider: a catalogue plus contract negotiation
-  and the transfer process (`MCDSPProvider`, `create_dsp_app`). It makes no
-  DSP conformance claim: without consumer identity an agreement's `assignee`
-  names the consumer's process rather than the party, and a transfer is not
-  bound to the agreement's consumer. By default its
-  catalogue admits only Tier 1-conforming datasets, so its single DSP version
-  entry is also a Tier 1 entry. Given a `tier1_config`, the catalogue is split
-  (Tier 1 Section 6): the provider's catalogue also holds datasets beyond Tier 1
-  (here, one without a direct download, obtained through another DSP
+  and the transfer process (`MCDSPProvider`, `create_dsp_app`). Every
+  negotiation, agreement and transfer is bound to the consumer party that an
+  authenticator (`mc_server.tier2.authentication.ConsumerAuthenticator`, a
+  structural interface) identifies
+  from the request's `Authorization` header, so the provider's own access
+  service claims DSP conformance (Tier 1 Section 8.6). The catalogue is always
+  split (Tier 1 Section 6): the provider's catalogue also holds datasets beyond
+  Tier 1 (here, one without a direct download, obtained through another DSP
   connector), and the Tier 1-conforming subset is served as a separate Tier 1
-  catalogue listed under a second version entry with its own path. Both
-  catalogues offer DCAT-AP by `Accept` profile; in the provider's catalogue a
-  distribution beyond Tier 1 has no `dcat:downloadURL`, and the Tier 0
-  companion of the Tier 1 catalogue is not listed.
+  catalogue listed under a second version entry with its own path; that Tier 1
+  catalogue makes no DSP claim. Both catalogues offer DCAT-AP by `Accept`
+  profile; in the provider's catalogue a distribution beyond Tier 1 has no
+  `dcat:downloadURL`, and the Tier 0 companion of the Tier 1 catalogue is not
+  listed.
+- `mc_server.anonymous_session`: stateless anonymous-session bearer tokens and
+  the endpoint that issues them (`AnonymousSessions`,
+  `create_anonymous_session_app`). It knows nothing about DSP; the composed
+  server hands it to the provider as its authenticator.
 
 Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
+`tier2` and `anonymous_session` never import each other.
 
 `mc_server.create_app` composes one deployment: the data files under `/files`,
 a Tier 2 provider at `/dsp` whose catalogue holds all three example datasets
 (the third is held at a partner's DSP connector, so it is beyond Tier 1), the
-Tier 1 catalogue of the other two at `/dsp/tier1`, listed as the second entry
-of `/dsp/.well-known/dspace-version`, the complete Tier 1 catalogue under the
+anonymous-session endpoint at `/dsp/session`, the Tier 1 catalogue of the other
+two at `/dsp/tier1`, listed as the second entry of
+`/dsp/.well-known/dspace-version`, the complete Tier 1 catalogue under the
 DCAT-AP context at `/mc-dcat-ap/prototype/` as the Tier 0 companion, and Tier 0
 discovery at the root pointing at `/dsp/tier1/.well-known/dspace-version`. Run
 it with `mc-dsp-server` behind an HTTPS-terminating proxy.
+
+## Anonymous sessions
+
+DSP requires a provider to ensure that the party requesting a transfer under
+an agreement is the party that negotiated it, by a mechanism outside DSP
+("The semantics of such tokens are not part of this specification"). Consumers
+of these public datasets have no prior relationship with the provider, so the
+provider issues anonymous session tokens over a public endpoint.
+
+- **Obtaining a token.** `POST /dsp/session`, with no authorization and any (or
+  no) body, returns `200` with `application/json`
+  `{"access_token": "...", "token_type": "Bearer", "expires_in": 86400}` and
+  `Cache-Control: no-store`. The field names are borrowed from OAuth 2.0, but
+  this is not an OAuth 2.0 token endpoint. Clients find it by convention: it is
+  `<root>/session` for the version-discovery root `<root>` (here `/dsp`), outside
+  the versioned DSP paths. Other methods answer `405` with `Allow: POST`.
+- **Discovery.** The provider's entry in `/dsp/.well-known/dspace-version`
+  carries `"auth": {"protocol":
+  "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
+  "1"}`. The Tier 1 catalogue's entry carries no `auth`.
+- **Using it.** Every request to a contract negotiation or transfer endpoint
+  (`/dsp/2025-1/negotiations/...`, `/dsp/2025-1/transfers/...`) must carry exactly
+  one `Authorization: Bearer <token>` field. Version discovery, the catalogue,
+  the dataset request and the session endpoint need none.
+- **Failures.** A missing, duplicated, unrecognised, malformed, tampered or
+  expired token, and a process or agreement of another session, all receive the
+  same `404` DSP error document as an unknown process (DSP: "If the client is
+  not authorized, the Consumer or Provider MUST return an HTTP 404 (Not Found)
+  response"). The token, and for a request addressing a provider process
+  (`/dsp/2025-1/negotiations/<providerPid>...`, `/dsp/2025-1/transfers/<providerPid>...`)
+  also the ownership of that process, are checked before the method or body is
+  examined. The `agreementId` of a transfer request is resolved for the session
+  right after the body passes schema validation, which depends only on the body
+  and not on whether the agreement exists, and before any other check. RFC
+  6750's `401`/`WWW-Authenticate` is deliberately not used. Every negotiation
+  and transfer response carries `Cache-Control: no-store`.
+- **What a token is.** The token is opaque to clients. It is a random session
+  identifier and an expiry, authenticated with HMAC-SHA256 under a server key
+  that is random per process; nothing is stored, and there is no renewal or
+  revocation. It is valid for at least `expires_in` seconds (24 hours by
+  default). It guarantees only the continuity of one anonymous session: whoever
+  holds the token is that session. A restart invalidates all tokens, as it
+  already loses all in-memory negotiation and transfer state.
+- **Binding.** A process belongs to the session that created it. An agreement's
+  `assignee` is the session's party identifier `urn:uuid:<session id>` (never the
+  token), and only that session can verify it or request a transfer under it.
+
+Deliberate departures and gaps, recorded for the specifications in
+`mc-dsp-tiers`:
+
+- Tier 1 Section 11.5 sets the agreement `assignee` to the Consumer process
+  identifier; this server uses the session's party identifier, as DSP makes
+  `assignee` "a dataspace-specific unique identifier of the Agreement parties".
+- Tier 1 Section 12.2 makes transfer requests idempotent by `consumerPid`; this
+  server scopes idempotency to the pair (session, `consumerPid`), since DSP's
+  idempotency applies when "the same Consumer sent the original message again";
+  two sessions using the same `consumerPid` never see each other's transfer.
+- After a session's token expires, its processes are unreachable to that
+  consumer (it can no longer terminate or complete them), while the provider's
+  own callbacks for them continue.
+- Outbound callbacks to the consumer carry no `Authorization` header, although
+  DSP says requests SHOULD use one.
+- The catalogue stays open and the data address of a started transfer is the
+  public `/files` URL, which needs no token.
+
+Requests under `/dsp` and `/dsp/tier1` that reach no DSP operation answer with
+`application/json` DSP error documents: `404` for an unrouted path (trailing-slash
+variants included, without redirects), `405` with `Allow` for an unsupported
+method (`Allow: POST` on `/negotiations/request` and `/transfers/request`), and
+`500` with no detail for an unexpected failure. A path under `/dsp` whose
+decoded form contains a control character (C0 or DEL) answers the same `404`
+before routing.
+
+The catalogue is read live. Every transfer start, including a resume, carries
+the current access URL of the distribution this connector serves for the
+agreement's dataset, and is refused (`invalid-agreement`, nothing sent) once the
+dataset is withdrawn, moved to another connector or no longer offered in the
+transfer's format. A provider about to send an agreement for a dataset that is
+no longer offered here terminates the negotiation instead (`invalid-offer`).
 
 ## Development
 
@@ -92,14 +178,16 @@ On Linux with Docker, JDK 21, OpenSSL, curl, GNU timeout, and this package insta
 make validate PYTHON=python
 ```
 
-The harness uses verified TLS for both the provider and callbacks, prepares a
-real finalized agreement fixture, and uses Linux host networking on loopback
-ports 8000, 8083 and 8443. No production HTTPS or callback restrictions are
+The harness uses verified TLS for both the provider and callbacks, issues one
+anonymous session token from the server's own session issuer for the TCK's
+`Authorization` header, prepares a real finalized agreement fixture under that
+session, and uses Linux host networking on loopback ports 8000, 8083 and 8443. No production HTTPS or callback restrictions are
 weakened. The CI-only control routes are absent from the normal server.
 
 The target has a 15-minute validator timeout and cleans up its processes and
-container. GitHub retains server/validator output and the image digest as the
-`dsp-tck-log` artifact even on failure. Missing, skipped, aborted, or failed
+container. GitHub retains server/validator output, the image digest and the
+generated configuration with its token redacted as the `dsp-tck-log` artifact
+even on failure. Missing, skipped, aborted, or failed
 selected tests fail the gate. The Python checks remain independent of Docker.
 
 Upstream: [Eclipse DSP TCK](https://github.com/eclipse-dataspacetck/dsp-tck) and

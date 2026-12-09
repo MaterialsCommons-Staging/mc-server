@@ -29,7 +29,7 @@ from httk.serve.jsondata import (
 
 from mc_server.publications import https_url
 from mc_server.tier1.catalogue import CatalogService
-from mc_server.tier1.errors import DSP_CONTEXT, DspProtocolError, ErrorKind
+from mc_server.tier1.errors import DSP_CONTEXT, DspProtocolError, ErrorKind, ProcessKind, process_not_found
 from mc_server.tier1.messages import message_object, validate_common_message
 from mc_server.tier1.models import DatasetProfile
 from mc_server.tier1.serializers import offer_policy
@@ -40,7 +40,7 @@ from .serializers import (
     serialize_negotiation,
     serialize_transfer,
 )
-from .state import DspState
+from .state import DspState, TransitionRejected
 
 type UuidFactory = Callable[[], UUID | str]
 type UtcClock = Callable[[], datetime]
@@ -84,6 +84,13 @@ def _required_string(message: Mapping[str, object], name: str, kind: ErrorKind) 
     return value
 
 
+def _party(consumer: object) -> str:
+    """Require an authenticated party identifier supplied by the caller."""
+    if not isinstance(consumer, str) or consumer == "":
+        raise TypeError("consumer must be a non-empty string")
+    return consumer
+
+
 def _https_callback(value: object, kind: ErrorKind) -> str:
     """Validate the HTTPS callback base URL supplied by a consumer."""
     callback = _required_string({"callbackAddress": value}, "callbackAddress", kind)
@@ -93,11 +100,21 @@ def _https_callback(value: object, kind: ErrorKind) -> str:
         raise DspProtocolError(kind, 400, "callbackAddress must be an HTTPS URL", code="invalid-callback") from error
 
 
+def _path_segment(text: str) -> bool:
+    """Return whether a provider process identifier routes as one request path segment."""
+    return "/" not in text and not any(ord(character) < 0x20 or ord(character) == 0x7F for character in text)
+
+
 class ConnectorService:
     """Manage non-durable DSP contract negotiations and transfer processes.
 
     Business methods accept and return only ordinary JSON dictionaries; a thin
-    HTTP adapter is responsible for route and response-code presentation. All
+    HTTP adapter is responsible for route and response-code presentation. Every
+    consumer-facing method takes the authenticated party identifier ``consumer``.
+    A process belongs to the party that created it, and an agreement to the party
+    that negotiated it (its ``assignee``); for any other party a process or
+    agreement does not exist, and the same uniform not-found error
+    (:func:`~mc_server.tier1.errors.process_not_found`) answers both cases. All
     process state is in memory and is lost on restart. Callback transitions are
     never committed until a peer acknowledges a 2xx response. The connector
     reads the catalogue snapshot (its one-way dependency) to validate message
@@ -110,6 +127,9 @@ class ConnectorService:
     :param callback_sender: Optional asynchronous callback transport. Supplying
         one bypasses default network policy and is useful for deterministic tests.
     :param uuid_factory: Optional source for provider and agreement identifiers.
+        A provider process identifier it yields must be usable as one request
+        path segment; otherwise the request that needs it fails with
+        :class:`RuntimeError` before anything is stored.
     :param utc_clock: Optional UTC clock used for agreement timestamps.
     """
 
@@ -135,6 +155,25 @@ class ConnectorService:
         self._uuid_factory = uuid_factory
         self._utc_clock = utc_clock if utc_clock is not None else lambda: datetime.now(UTC)
         self._automatic_tasks: set[asyncio.Task[None]] = set()
+
+    def _new_provider_pid(self) -> str:
+        """Allocate a provider process identifier that routes as one path segment."""
+        provider_pid = urn_uuid(self._uuid_factory())
+        if not _path_segment(provider_pid):
+            raise RuntimeError("provider process identifiers must be a single path segment without control characters")
+        return provider_pid
+
+    def _served_dataset(self, dataset_id: str) -> DatasetProfile | None:
+        """Return the live dataset this connector serves under ``dataset_id``, if any.
+
+        The dataset must be in the live catalogue and its distribution's access
+        service must be this connector. A publication source without any dataset
+        serves none; other publication failures propagate.
+        """
+        profile = self._catalog.datasets_by_id().get(dataset_id)
+        if profile is None or profile.distribution.data_service.id != self._catalog.config.service_id:
+            return None
+        return profile
 
     def automatic_batch(self) -> AutomaticBatch:
         """Create a response-local holder for automatic callback actions.
@@ -179,33 +218,55 @@ class ConnectorService:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def get_negotiation(self, provider_pid: str) -> dict[str, JsonValue]:
+    async def owns(self, kind: ProcessKind, provider_pid: str, consumer: str) -> bool:
+        """Report whether a party owns one negotiation or transfer process.
+
+        :param kind: Process area of ``provider_pid``.
+        :param provider_pid: Provider process identifier.
+        :param consumer: Authenticated party identifier.
+        :return: Whether the process exists and was created by ``consumer``.
+        """
+        try:
+            if kind == "negotiation":
+                record: NegotiationRecord | TransferRecord = await self._state.negotiation(provider_pid)
+            else:
+                record = await self._state.transfer(provider_pid)
+        except KeyError:
+            return False
+        return record.consumer == consumer
+
+    async def get_negotiation(self, provider_pid: str, *, consumer: str) -> dict[str, JsonValue]:
         """Return one acknowledged negotiation process.
 
         :param provider_pid: Provider negotiation process identifier.
+        :param consumer: Authenticated party identifier.
         :return: Plain DSP negotiation document.
-        :raises DspProtocolError: If the process is unknown.
+        :raises DspProtocolError: If the party owns no such process.
         """
-        return serialize_negotiation(await self._negotiation(provider_pid))
+        return serialize_negotiation(await self._owned_negotiation(provider_pid, consumer))
 
     async def request_negotiation(
         self,
         message: dict[str, object],
         *,
+        consumer: str,
         _automatic_batch: AutomaticBatch | None = None,
     ) -> dict[str, JsonValue]:
         """Accept an initial consumer contract request.
 
         The initial request must omit ``providerPid``, identify the configured
-        offer and dataset exactly, and provide an HTTPS callback. With automatic
-        progression enabled, the agreement callback is scheduled only after
-        the returned process snapshot has been acknowledged to the caller.
+        offer and dataset exactly, and provide an HTTPS callback. The new process
+        belongs to ``consumer``, which becomes the ``assignee`` of its agreement.
+        With automatic progression enabled, the agreement callback is scheduled
+        only after the returned process snapshot has been acknowledged to the caller.
 
         :param message: Contract request message JSON.
+        :param consumer: Authenticated party identifier.
         :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
         :return: Newly created DSP negotiation document.
         :raises DspProtocolError: If message validation fails.
         """
+        consumer = _party(consumer)
         request = message_object(message, "negotiation")
         validate_common_message(request, "ContractRequestMessage", "negotiation")
         if "providerPid" in request:
@@ -219,8 +280,9 @@ class ConnectorService:
         callback = _https_callback(request.get("callbackAddress"), "negotiation")
         policy = self._validate_offer(request.get("offer"), "negotiation")
         record = NegotiationRecord(
-            provider_pid=urn_uuid(self._uuid_factory()),
+            provider_pid=self._new_provider_pid(),
             consumer_pid=consumer_pid,
+            consumer=consumer,
             callback_address=callback,
             state="REQUESTED",
             policy=policy,
@@ -233,16 +295,18 @@ class ConnectorService:
             self._queue_automatic(_automatic_batch, lambda: self.send_agreement(record.provider_pid))
         return serialize_negotiation(record)
 
-    async def counter_request(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def counter_request(self, provider_pid: str, message: dict[str, object], *, consumer: str) -> None:
         """Receive a consumer counter-request after a provider offer.
 
         :param provider_pid: Provider negotiation process identifier from the route.
         :param message: Consumer contract request message JSON.
-        :raises DspProtocolError: If PIDs, policy, or the transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs,
+            policy, or the transition are invalid.
         """
+        record = await self._owned_negotiation(provider_pid, consumer)
         request = message_object(message, "negotiation")
         validate_common_message(request, "ContractRequestMessage", "negotiation")
-        record = await self._negotiation(provider_pid)
         self._assert_process_pids(
             record.provider_pid,
             record.consumer_pid,
@@ -260,16 +324,18 @@ class ConnectorService:
             )
         await self._receive_negotiation(provider_pid, frozenset({"OFFERED"}), "REQUESTED")
 
-    async def negotiation_event(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def negotiation_event(self, provider_pid: str, message: dict[str, object], *, consumer: str) -> None:
         """Receive the only permitted consumer negotiation event, ``ACCEPTED``.
 
         :param provider_pid: Provider negotiation process identifier from the route.
         :param message: Contract-negotiation event message JSON.
-        :raises DspProtocolError: If PIDs, event, or transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs,
+            event, or transition are invalid.
         """
+        record = await self._owned_negotiation(provider_pid, consumer)
         event = message_object(message, "negotiation")
         validate_common_message(event, "ContractNegotiationEventMessage", "negotiation")
-        record = await self._negotiation(provider_pid)
         self._assert_process_pids(record.provider_pid, record.consumer_pid, provider_pid, event, "negotiation")
         if event.get("eventType") != "ACCEPTED":
             raise DspProtocolError(
@@ -285,18 +351,29 @@ class ConnectorService:
         provider_pid: str,
         message: dict[str, object],
         *,
+        consumer: str,
         _automatic_batch: AutomaticBatch | None = None,
     ) -> None:
         """Receive consumer verification of an acknowledged agreement.
 
+        Once the transition from ``AGREED`` is known to be valid, the agreement is
+        validated before the process moves to ``VERIFIED``: its target must be a
+        dataset that the live catalogue still offers at this connector (its
+        ``assignee`` is ``consumer``, the process owner, by construction).
+        Otherwise, including when the publication source holds no dataset at all,
+        the process is left unchanged, no finalization is scheduled and the error
+        is ``invalid-agreement``.
+
         :param provider_pid: Provider negotiation process identifier from the route.
         :param message: Agreement-verification message JSON.
+        :param consumer: Authenticated party identifier.
         :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
-        :raises DspProtocolError: If PIDs, state, or finalization delivery are invalid.
+        :raises DspProtocolError: If the party owns no such process, or PIDs,
+            state, the agreement, or finalization delivery are invalid.
         """
+        record = await self._owned_negotiation(provider_pid, consumer)
         verification = message_object(message, "negotiation")
         validate_common_message(verification, "ContractAgreementVerificationMessage", "negotiation")
-        record = await self._negotiation(provider_pid)
         self._assert_process_pids(
             record.provider_pid,
             record.consumer_pid,
@@ -304,20 +381,41 @@ class ConnectorService:
             verification,
             "negotiation",
         )
-        await self._receive_negotiation(provider_pid, frozenset({"AGREED"}), "VERIFIED")
+
+        def valid_agreement(snapshot: NegotiationRecord) -> None:
+            # Runs under the state lock once the transition is known to be valid, so
+            # a wrong-state verification is an invalid transition whatever the
+            # catalogue holds. Only AGREED is accepted, which always carries the
+            # agreement this party negotiated; the ``None`` test only narrows the type.
+            agreement = snapshot.agreement
+            if agreement is None or self._served_dataset(agreement.target) is None:
+                raise DspProtocolError(
+                    "negotiation",
+                    400,
+                    "the agreement cannot be validated",
+                    code="invalid-agreement",
+                    provider_pid=snapshot.provider_pid,
+                    consumer_pid=snapshot.consumer_pid,
+                )
+
+        await self._receive_negotiation(provider_pid, frozenset({"AGREED"}), "VERIFIED", check=valid_agreement)
         if self.automatic_progression:
             self._queue_automatic(_automatic_batch, lambda: self.finalize_negotiation(provider_pid))
 
-    async def receive_negotiation_termination(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def receive_negotiation_termination(
+        self, provider_pid: str, message: dict[str, object], *, consumer: str
+    ) -> None:
         """Receive consumer termination of a nonterminal negotiation.
 
         :param provider_pid: Provider negotiation process identifier from the route.
         :param message: Negotiation-termination message JSON.
-        :raises DspProtocolError: If PIDs or the transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs or
+            the transition are invalid.
         """
+        record = await self._owned_negotiation(provider_pid, consumer)
         termination = message_object(message, "negotiation")
         validate_common_message(termination, "ContractNegotiationTerminationMessage", "negotiation")
-        record = await self._negotiation(provider_pid)
         self._assert_process_pids(
             record.provider_pid,
             record.consumer_pid,
@@ -331,36 +429,53 @@ class ConnectorService:
             "TERMINATED",
         )
 
-    async def get_transfer(self, provider_pid: str) -> dict[str, JsonValue]:
+    async def get_transfer(self, provider_pid: str, *, consumer: str) -> dict[str, JsonValue]:
         """Return one acknowledged transfer process.
 
         :param provider_pid: Provider transfer-process identifier.
+        :param consumer: Authenticated party identifier.
         :return: Plain DSP transfer-process document.
-        :raises DspProtocolError: If the process is unknown.
+        :raises DspProtocolError: If the party owns no such process.
         """
-        return serialize_transfer(await self._transfer(provider_pid))
+        return serialize_transfer(await self._owned_transfer(provider_pid, consumer))
 
     async def request_transfer(
         self,
         message: dict[str, object],
         *,
+        consumer: str,
         _automatic_batch: AutomaticBatch | None = None,
     ) -> dict[str, JsonValue]:
         """Accept a consumer pull transfer request under a finalized agreement.
 
-        Identical repeated consumer process IDs return the original transfer.
-        A reuse with different agreement, callback, or format is rejected.
+        Only the party that negotiated the agreement may request a transfer
+        under it; for any other party the agreement does not exist. The agreement
+        is resolved right after the message passes schema validation, before any
+        other check. Identical repeated requests by the same party with the same
+        consumer process ID return the original transfer even if the catalogue
+        has changed since; a reuse with different agreement, callback, or format
+        is rejected; recovering a transfer starts nothing by itself. Only a new
+        transfer is checked against the live catalogue: the agreement's target
+        must be a dataset this connector serves, in the requested format. Other
+        parties' consumer process IDs are never considered.
 
         :param message: Transfer request message JSON.
+        :param consumer: Authenticated party identifier.
         :param _automatic_batch: Optional response-local holder used by the HTTP adapter.
         :return: Newly created or idempotently recovered transfer-process document.
-        :raises DspProtocolError: If request validation or callback delivery fails.
+        :raises DspProtocolError: If the party has no such agreement, or request
+            validation or callback delivery fails.
         """
+        consumer = _party(consumer)
         request = message_object(message, "transfer")
         validate_common_message(request, "TransferRequestMessage", "transfer")
+        agreement_id = _required_string(request, "agreementId", "transfer")
+        agreement_with_state = await self._state.agreement(consumer, agreement_id)
+        if agreement_with_state is None:
+            raise process_not_found("transfer")
+        agreement, agreement_state = agreement_with_state
         consumer_pid = _required_string(request, "consumerPid", "transfer")
         callback = _https_callback(request.get("callbackAddress"), "transfer")
-        agreement_id = _required_string(request, "agreementId", "transfer")
         if "dataAddress" in request:
             raise DspProtocolError(
                 "transfer",
@@ -368,46 +483,48 @@ class ConnectorService:
                 "consumer dataAddress is not accepted for HttpData-PULL",
                 code="invalid-data-address",
             )
-        agreement_with_state = await self._state.agreement(agreement_id)
-        if agreement_with_state is None:
-            raise DspProtocolError("transfer", 404, "agreement was not found", code="not-found")
-        agreement, agreement_state = agreement_with_state
-        _profile, datasets_by_id, _datasets_by_offer = self._catalog.dataset_maps()
-        publication = datasets_by_id.get(agreement.target)
-        if agreement_state != "FINALIZED" or publication is None:
-            raise DspProtocolError(
-                "transfer",
-                400,
-                "a finalized agreement for a catalogue dataset is required",
-                code="invalid-agreement",
-            )
         requested_format = request.get("format")
-        if requested_format != publication.distribution.file_format:
-            raise DspProtocolError(
-                "transfer",
-                400,
-                "transfer format is not supported",
-                code="unsupported-format",
-            )
-        try:
-            stored, created = await self._state.get_or_create_transfer_for_consumer(
-                consumer_pid,
-                lambda: TransferRecord(
-                    provider_pid=urn_uuid(self._uuid_factory()),
-                    consumer_pid=consumer_pid,
-                    callback_address=callback,
-                    agreement_id=agreement_id,
-                    format=publication.distribution.file_format,
-                    state="REQUESTED",
-                ),
-            )
-        except ValueError as error:
-            raise DspProtocolError("transfer", 400, str(error), code="duplicate-process") from error
+        stored = await self._state.transfer_for_consumer(consumer, consumer_pid)
+        if stored is None:
+            publication = self._served_dataset(agreement.target)
+            if agreement_state != "FINALIZED" or publication is None:
+                raise DspProtocolError(
+                    "transfer",
+                    400,
+                    "a finalized agreement for a catalogue dataset is required",
+                    code="invalid-agreement",
+                )
+            distribution = publication.distribution
+            if requested_format != distribution.file_format:
+                raise DspProtocolError(
+                    "transfer",
+                    400,
+                    "transfer format is not supported",
+                    code="unsupported-format",
+                )
+            try:
+                stored, created = await self._state.get_or_create_transfer_for_consumer(
+                    consumer,
+                    consumer_pid,
+                    lambda: TransferRecord(
+                        provider_pid=self._new_provider_pid(),
+                        consumer_pid=consumer_pid,
+                        consumer=consumer,
+                        callback_address=callback,
+                        agreement_id=agreement_id,
+                        format=distribution.file_format,
+                        state="REQUESTED",
+                    ),
+                )
+            except ValueError as error:
+                raise DspProtocolError("transfer", 400, str(error), code="duplicate-process") from error
+        else:
+            created = False
         if not created:
             if (
                 stored.callback_address != callback
                 or stored.agreement_id != agreement_id
-                or stored.format != publication.distribution.file_format
+                or stored.format != requested_format
             ):
                 raise DspProtocolError(
                     "transfer",
@@ -422,16 +539,18 @@ class ConnectorService:
             self._queue_automatic(_automatic_batch, lambda: self.start_transfer(stored.provider_pid))
         return serialize_transfer(stored)
 
-    async def resume_transfer(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def resume_transfer(self, provider_pid: str, message: dict[str, object], *, consumer: str) -> None:
         """Receive a consumer start message that resumes a suspended transfer.
 
         :param provider_pid: Provider transfer-process identifier from the route.
         :param message: Transfer-start message JSON.
-        :raises DspProtocolError: If PIDs or the transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs or
+            the transition are invalid.
         """
+        record = await self._owned_transfer(provider_pid, consumer)
         start = message_object(message, "transfer")
         validate_common_message(start, "TransferStartMessage", "transfer")
-        record = await self._transfer(provider_pid)
         self._assert_process_pids(record.provider_pid, record.consumer_pid, provider_pid, start, "transfer")
         if "dataAddress" in start:
             raise DspProtocolError(
@@ -442,16 +561,20 @@ class ConnectorService:
             )
         await self._receive_transfer(provider_pid, frozenset({"SUSPENDED"}), "STARTED")
 
-    async def receive_transfer_suspension(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def receive_transfer_suspension(
+        self, provider_pid: str, message: dict[str, object], *, consumer: str
+    ) -> None:
         """Receive consumer suspension of a started transfer.
 
         :param provider_pid: Provider transfer-process identifier from the route.
         :param message: Transfer-suspension message JSON.
-        :raises DspProtocolError: If PIDs or the transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs or
+            the transition are invalid.
         """
+        record = await self._owned_transfer(provider_pid, consumer)
         suspension = message_object(message, "transfer")
         validate_common_message(suspension, "TransferSuspensionMessage", "transfer")
-        record = await self._transfer(provider_pid)
         self._assert_process_pids(
             record.provider_pid,
             record.consumer_pid,
@@ -461,16 +584,20 @@ class ConnectorService:
         )
         await self._receive_transfer(provider_pid, frozenset({"STARTED"}), "SUSPENDED")
 
-    async def receive_transfer_completion(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def receive_transfer_completion(
+        self, provider_pid: str, message: dict[str, object], *, consumer: str
+    ) -> None:
         """Receive consumer completion of a started transfer.
 
         :param provider_pid: Provider transfer-process identifier from the route.
         :param message: Transfer-completion message JSON.
-        :raises DspProtocolError: If PIDs or the transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs or
+            the transition are invalid.
         """
+        record = await self._owned_transfer(provider_pid, consumer)
         completion = message_object(message, "transfer")
         validate_common_message(completion, "TransferCompletionMessage", "transfer")
-        record = await self._transfer(provider_pid)
         self._assert_process_pids(
             record.provider_pid,
             record.consumer_pid,
@@ -480,16 +607,20 @@ class ConnectorService:
         )
         await self._receive_transfer(provider_pid, frozenset({"STARTED"}), "COMPLETED")
 
-    async def receive_transfer_termination(self, provider_pid: str, message: dict[str, object]) -> None:
+    async def receive_transfer_termination(
+        self, provider_pid: str, message: dict[str, object], *, consumer: str
+    ) -> None:
         """Receive consumer termination of a nonterminal transfer.
 
         :param provider_pid: Provider transfer-process identifier from the route.
         :param message: Transfer-termination message JSON.
-        :raises DspProtocolError: If PIDs or the transition are invalid.
+        :param consumer: Authenticated party identifier.
+        :raises DspProtocolError: If the party owns no such process, or PIDs or
+            the transition are invalid.
         """
+        record = await self._owned_transfer(provider_pid, consumer)
         termination = message_object(message, "transfer")
         validate_common_message(termination, "TransferTerminationMessage", "transfer")
-        record = await self._transfer(provider_pid)
         self._assert_process_pids(
             record.provider_pid,
             record.consumer_pid,
@@ -524,11 +655,32 @@ class ConnectorService:
     async def send_agreement(self, provider_pid: str) -> None:
         """Send a provider agreement from ``REQUESTED`` or ``ACCEPTED``.
 
+        When the offered dataset is no longer served at this connector, the
+        provider terminates the negotiation instead (code ``invalid-offer``).
+
         :param provider_pid: Provider negotiation process identifier.
-        :raises DspProtocolError: If state or callback delivery is invalid.
+        :raises DspProtocolError: If the offered dataset is no longer served, or
+            state or callback delivery is invalid.
         :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
         """
         record = await self._negotiation(provider_pid)
+        target = record.policy.get("target")
+        if record.state in {"REQUESTED", "ACCEPTED"} and (
+            not isinstance(target, str) or self._served_dataset(target) is None
+        ):
+            reason = "the offered dataset is no longer offered at this connector"
+            try:
+                await self.terminate_negotiation(provider_pid, code="invalid-offer", reason=reason)
+            except (DspProtocolError, DspTransitionSuperseded):
+                pass
+            raise DspProtocolError(
+                "negotiation",
+                400,
+                reason,
+                code="invalid-offer",
+                provider_pid=record.provider_pid,
+                consumer_pid=record.consumer_pid,
+            )
         agreement = self._new_agreement(record)
         await self._send_negotiation(
             provider_pid,
@@ -601,25 +753,36 @@ class ConnectorService:
         )
 
     async def start_transfer(self, provider_pid: str) -> None:
-        """Send provider transfer start with the configured pull data address.
+        """Send provider transfer start, or resume, with the live pull data address.
+
+        The agreement's target must still be a dataset this connector serves, and
+        its distribution must still have the transfer's format; the data address
+        carries that distribution's access URL (Tier 1 Section 12.3). Otherwise
+        nothing is sent and the error is ``invalid-agreement``.
 
         :param provider_pid: Provider transfer-process identifier.
-        :raises DspProtocolError: If state or callback delivery is invalid.
+        :raises DspProtocolError: If the agreement or its dataset no longer
+            authorize the transfer, or state or callback delivery is invalid.
         :raises DspTransitionSuperseded: If a concurrent transition won the callback commit.
         """
         transfer = await self._transfer(provider_pid)
-        agreement_with_state = await self._state.agreement(transfer.agreement_id)
+        agreement_with_state = await self._state.agreement(transfer.consumer, transfer.agreement_id)
         if agreement_with_state is None:
-            raise DspProtocolError("transfer", 404, "agreement was not found", code="not-found")
+            raise process_not_found("transfer", provider_pid)
         agreement, agreement_state = agreement_with_state
-        _profile, datasets_by_id, _datasets_by_offer = self._catalog.dataset_maps()
-        publication = datasets_by_id.get(agreement.target)
-        if agreement_state != "FINALIZED" or publication is None:
+        publication = self._served_dataset(agreement.target)
+        if (
+            agreement_state != "FINALIZED"
+            or publication is None
+            or publication.distribution.file_format != transfer.format
+        ):
             raise DspProtocolError(
                 "transfer",
                 400,
-                "a finalized agreement for a catalogue dataset is required",
+                "a finalized agreement for a dataset served here in the transfer's format is required",
                 code="invalid-agreement",
+                provider_pid=transfer.provider_pid,
+                consumer_pid=transfer.consumer_pid,
             )
         data_address: dict[str, JsonValue] = {
             "@type": "DataAddress",
@@ -745,8 +908,8 @@ class ConnectorService:
                 transition=transition,
             )
         except KeyError as error:
-            raise DspProtocolError("negotiation", 404, "negotiation was not found", code="not-found") from error
-        except RuntimeError as error:
+            raise process_not_found("negotiation", provider_pid) from error
+        except TransitionRejected as error:
             raise self._transition_error("negotiation", provider_pid, error) from error
         try:
             await deliver_with_retries(
@@ -795,8 +958,8 @@ class ConnectorService:
                 transition=transition,
             )
         except KeyError as error:
-            raise DspProtocolError("transfer", 404, "transfer was not found", code="not-found") from error
-        except RuntimeError as error:
+            raise process_not_found("transfer", provider_pid) from error
+        except TransitionRejected as error:
             raise self._transition_error("transfer", provider_pid, error) from error
         try:
             await deliver_with_retries(
@@ -861,26 +1024,49 @@ class ConnectorService:
             _LOGGER.exception("unexpected automatic DSP callback failure")
 
     async def _negotiation(self, provider_pid: str) -> NegotiationRecord:
-        """Resolve one negotiation or raise the adapter-facing missing error."""
+        """Resolve one negotiation for a provider transition or raise the missing error."""
         try:
             return await self._state.negotiation(provider_pid)
         except KeyError as error:
-            raise DspProtocolError("negotiation", 404, "negotiation was not found", code="not-found") from error
+            raise process_not_found("negotiation", provider_pid) from error
 
     async def _transfer(self, provider_pid: str) -> TransferRecord:
-        """Resolve one transfer or raise the adapter-facing missing error."""
+        """Resolve one transfer for a provider transition or raise the missing error."""
         try:
             return await self._state.transfer(provider_pid)
         except KeyError as error:
-            raise DspProtocolError("transfer", 404, "transfer was not found", code="not-found") from error
+            raise process_not_found("transfer", provider_pid) from error
 
-    async def _receive_negotiation(self, provider_pid: str, expected_states: frozenset[str], state: str) -> None:
+    async def _owned_negotiation(self, provider_pid: str, consumer: str) -> NegotiationRecord:
+        """Resolve a party's own negotiation; another party's is indistinguishable from none."""
+        record = await self._negotiation(provider_pid)
+        if record.consumer != consumer:
+            raise process_not_found("negotiation", provider_pid)
+        return record
+
+    async def _owned_transfer(self, provider_pid: str, consumer: str) -> TransferRecord:
+        """Resolve a party's own transfer; another party's is indistinguishable from none."""
+        record = await self._transfer(provider_pid)
+        if record.consumer != consumer:
+            raise process_not_found("transfer", provider_pid)
+        return record
+
+    async def _receive_negotiation(
+        self,
+        provider_pid: str,
+        expected_states: frozenset[str],
+        state: str,
+        *,
+        check: Callable[[NegotiationRecord], None] | None = None,
+    ) -> None:
         """Atomically accept an inbound negotiation transition."""
         try:
-            await self._state.receive_negotiation(provider_pid, expected_states=expected_states, state=state)
+            await self._state.receive_negotiation(
+                provider_pid, expected_states=expected_states, state=state, check=check
+            )
         except KeyError as error:
-            raise DspProtocolError("negotiation", 404, "negotiation was not found", code="not-found") from error
-        except RuntimeError as error:
+            raise process_not_found("negotiation", provider_pid) from error
+        except TransitionRejected as error:
             raise self._transition_error("negotiation", provider_pid, error) from error
 
     async def _receive_transfer(self, provider_pid: str, expected_states: frozenset[str], state: str) -> None:
@@ -888,8 +1074,8 @@ class ConnectorService:
         try:
             await self._state.receive_transfer(provider_pid, expected_states=expected_states, state=state)
         except KeyError as error:
-            raise DspProtocolError("transfer", 404, "transfer was not found", code="not-found") from error
-        except RuntimeError as error:
+            raise process_not_found("transfer", provider_pid) from error
+        except TransitionRejected as error:
             raise self._transition_error("transfer", provider_pid, error) from error
 
     def _validate_offer(self, value: object, kind: ErrorKind) -> Mapping[str, FrozenJsonValue]:
@@ -906,8 +1092,11 @@ class ConnectorService:
         if not isinstance(policy, dict):
             raise DspProtocolError(kind, 400, "offer must be a JSON object", code="invalid-offer")
         offer_id = policy.get("@id")
-        _catalogue, _datasets_by_id, datasets_by_offer = self._catalog.dataset_maps()
-        profile = datasets_by_offer.get(offer_id) if isinstance(offer_id, str) else None
+        # An empty publication source advertises no offer; other source failures propagate.
+        profile = next(
+            (item for item in self._catalog.datasets_by_id().values() if item.offer_id == offer_id),
+            None,
+        )
         if profile is None:
             raise DspProtocolError(
                 kind,
@@ -975,13 +1164,12 @@ class ConnectorService:
         policy["@id"] = urn_uuid(self._uuid_factory())
         policy["@type"] = "Agreement"
         target = policy.get("target")
-        _profile, datasets_by_id, _datasets_by_offer = self._catalog.dataset_maps()
-        if not isinstance(target, str) or target not in datasets_by_id:
-            raise TypeError("negotiation policy must target a catalogue dataset")
+        if not isinstance(target, str):
+            raise TypeError("negotiation policy must target a dataset")
         policy["target"] = target
         participant_id = self._catalog.config.participant_id
         policy["assigner"] = participant_id
-        policy["assignee"] = record.consumer_pid
+        policy["assignee"] = record.consumer
         policy["timestamp"] = xsd_utc_timestamp(self._utc_clock())
         agreement_id = policy["@id"]
         timestamp = policy["timestamp"]
@@ -995,7 +1183,7 @@ class ConnectorService:
             policy=frozen,
             target=target,
             assigner=participant_id,
-            assignee=record.consumer_pid,
+            assignee=record.consumer,
             timestamp=timestamp,
         )
 
@@ -1014,7 +1202,7 @@ class ConnectorService:
             raise DspProtocolError(kind, 400, "consumerPid does not match the process", code="invalid-pid")
 
     @staticmethod
-    def _transition_error(kind: ErrorKind, provider_pid: str, error: RuntimeError) -> DspProtocolError:
+    def _transition_error(kind: ErrorKind, provider_pid: str, error: TransitionRejected) -> DspProtocolError:
         """Map locked-state rejection to the documented invalid-transition response."""
         return DspProtocolError(kind, 400, str(error), code="invalid-transition", provider_pid=provider_pid)
 

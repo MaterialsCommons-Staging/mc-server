@@ -13,13 +13,14 @@ from httk.serve.jsondata import JsonValue
 from starlette.testclient import TestClient
 
 from mc_server import create_app
+from mc_server.anonymous_session import AnonymousSessions
 from mc_server.publications import (
     MCDSP_PUBLICATION_DECLARATION,
     MCDSPDatasetPublication,
     MCDSPPublicationEntry,
     MCDSPPublicationRecord,
 )
-from mc_server.tier1 import DSP_CONTEXT
+from mc_server.tier1 import DSP_CONTEXT, DSP_SPECIFICATION_IRI
 from mc_server.tier2 import MCDSPProvider
 from mc_server.tier2.validation import mcdsp_contract
 
@@ -147,6 +148,8 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
 
         provider = MCDSPProvider(
             replace(original.config, dcat_ap_content_negotiation=False),
+            tier1_config=original.tier1_catalog.config,
+            authenticator=AnonymousSessions(),
             publications=(MCDSPPublicationRecord(dataset=publication),),
             automatic_progression=False,
             callback_sender=sender,
@@ -165,7 +168,8 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
                 "consumerPid": "consumer",
                 "callbackAddress": "https://consumer.example/callback",
                 "offer": offer,
-            }
+            },
+            consumer="urn:uuid:party",
         )
         pid = str(negotiation["providerPid"])
         await provider.connector.send_agreement(pid)
@@ -177,6 +181,7 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
                 "providerPid": pid,
                 "consumerPid": "consumer",
             },
+            consumer="urn:uuid:party",
         )
         await provider.connector.finalize_negotiation(pid)
         transfer = await provider.connector.request_transfer(
@@ -187,7 +192,8 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
                 "callbackAddress": "https://consumer.example/callback",
                 "agreementId": "urn:uuid:agreement",
                 "format": publication.file_format,
-            }
+            },
+            consumer="urn:uuid:party",
         )
         await provider.connector.start_transfer(str(transfer["providerPid"]))
         assert callbacks[-1]["dataAddress"] == {
@@ -220,16 +226,44 @@ def test_split_tier1_catalogue_must_be_mounted_below_with_its_own_identifiers(
         MCDSPProvider(
             composed.config,
             tier1_config=replace(composed.tier1_catalog.config, **changes),
+            authenticator=composed.authenticator,
             publications=composed.catalog._publications(),
         )
 
 
-def test_unsplit_provider_access_service_claims_tier1_but_not_dsp() -> None:
-    """Without a split the provider's catalogue is a Tier 1 catalogue; no DSP claim is made."""
+def test_provider_requires_a_split_tier1_catalogue_and_an_authenticator() -> None:
+    """The Tier 1 catalogue is always separate, and a provider that cannot bind consumers is refused."""
     composed = create_app("https://provider.example").state.prototype_provider
-    provider = MCDSPProvider(composed.config, publications=composed.catalog._publications())
-    assert provider.tier1_catalog is provider.catalog
+    publications = composed.catalog._publications()
+    with pytest.raises(TypeError):
+        MCDSPProvider(composed.config, authenticator=composed.authenticator, publications=publications)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        MCDSPProvider(composed.config, tier1_config=composed.tier1_catalog.config, publications=publications)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="authenticator"):
+        MCDSPProvider(
+            composed.config,
+            tier1_config=composed.tier1_catalog.config,
+            authenticator=object(),  # type: ignore[arg-type]
+            publications=publications,
+        )
+    provider = MCDSPProvider(
+        composed.config,
+        tier1_config=composed.tier1_catalog.config,
+        authenticator=composed.authenticator,
+        publications=publications,
+    )
+    assert provider.tier1_catalog is not provider.catalog
+
+
+def test_provider_access_service_claims_dsp_and_the_tier1_service_does_not() -> None:
+    """Tier 1 section 8.6: the provider meets DSP in full and may claim it; the Tier 1 catalogue never does."""
+    provider = create_app("https://provider.example").state.prototype_provider
     assert provider.catalog.profile.data_service.conforms_to == (
+        DSP_SPECIFICATION_IRI,
+        "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
+        "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",
+    )
+    assert provider.tier1_catalog.profile.data_service.conforms_to == (
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1",
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
         "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",

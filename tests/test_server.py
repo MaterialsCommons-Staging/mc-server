@@ -196,6 +196,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         assert entry["dspVersionDiscovery"] == "https://provider.example/dsp/tier1/.well-known/dspace-version"
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
+        token = client.post("/dsp/session").json()["access_token"]
         invalid_transfer = client.post(
             "/dsp/2025-1/transfers/request",
             json={
@@ -206,6 +207,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
                 "agreementId": "urn:uuid:missing",
                 "format": "http://publications.europa.eu/resource/authority/file-type/CSV",
             },
+            headers={"Authorization": f"Bearer {token}"},
         )
         assert invalid_transfer.status_code == 404
 
@@ -214,9 +216,11 @@ def test_console_factory_constructs_without_starting_server() -> None:
     app = create_app()
     configured = app.state.prototype_provider
     assert configured.config.dsp_mount == "/dsp"
+    assert configured.authenticator is app.state.prototype_sessions
     defaulted = MCDSPProvider(
         configured.config,
         tier1_config=configured.tier1_catalog.config,
+        authenticator=configured.authenticator,
         publications=configured.catalog._publications(),
     )
     assert defaulted.catalog.dcat_catalogue() == configured.catalog.dcat_catalogue()
@@ -233,7 +237,16 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     with TestClient(app) as client:
         assert client.get("/dsp/.well-known/dspace-version").json() == {
             "protocolVersions": [
-                {"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": f"{base}/services/dsp"},
+                {
+                    "version": "2025-1",
+                    "path": "/2025-1",
+                    "binding": "HTTPS",
+                    "serviceId": f"{base}/services/dsp",
+                    "auth": {
+                        "protocol": "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session",
+                        "version": "1",
+                    },
+                },
                 {
                     "version": "2025-1",
                     "path": "/tier1/2025-1",
@@ -261,6 +274,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     services = {service["@id"]: service for service in catalogue["service"]}
     own, partner = services[f"{base}/services/dsp"], services["https://partner.example/services/dsp"]
     assert _standards(own) == [
+        dsp_specification,
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
         DCAT_AP_3_0_1_PROFILE,
     ]
@@ -361,6 +375,7 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
 def test_offer_of_a_dataset_held_at_another_connector_is_refused() -> None:
     dataset = "https://provider.example/datasets/dataset3"
     with TestClient(create_app("https://provider.example")) as client:
+        token = client.post("/dsp/session").json()["access_token"]
         response = client.post(
             "/dsp/2025-1/negotiations/request",
             json={
@@ -375,6 +390,7 @@ def test_offer_of_a_dataset_held_at_another_connector_is_refused() -> None:
                     "permission": [{"action": "use"}],
                 },
             },
+            headers={"Authorization": f"Bearer {token}"},
         )
     assert response.status_code == 400
     assert response.json()["code"] == "invalid-offer"

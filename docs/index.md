@@ -11,19 +11,62 @@ This site documents the *mc-dsp-server* package. For the full documentation of
 - `mc_server.tier1`: the catalogue endpoint (paginated DSP catalogue, DCAT-AP by
   `Accept` profile, no negotiation or transfer, so no DSP conformance claim).
 - `mc_server.tier2`: the DSP provider, which serves a catalogue and adds
-  contract negotiation and transfer, without yet claiming DSP conformance (no
-  consumer identity binds agreements and transfers). A catalogue holding a dataset beyond Tier 1
-  is split: the Tier 1-conforming subset is served as a separate Tier 1
-  catalogue under a second version entry. Both catalogues offer DCAT-AP by
-  `Accept` profile.
+  contract negotiation and transfer. Every negotiation, agreement and transfer
+  is bound to the consumer party that an authenticator identifies from the
+  request's `Authorization` header, so the provider's own access service claims
+  DSP conformance. Its catalogue, which may hold datasets beyond Tier 1, is
+  always split: the Tier 1-conforming subset is served as a separate Tier 1
+  catalogue under a second version entry, which makes no DSP claim. Both
+  catalogues offer DCAT-AP by `Accept` profile.
+- `mc_server.anonymous_session`: stateless anonymous-session bearer tokens and
+  their issuing endpoint, independent of DSP.
 
-Dependencies run `tier2` → `tier1` → `tier0`. The composed server mounts one
-Tier 2 provider at `/dsp`, whose catalogue holds three datasets, one of them
-obtained only through a partner's DSP connector; the Tier 1 catalogue of the
-other two at `/dsp/tier1`, listed as the second version entry at `/dsp`; the
-Tier 0 companion of the Tier 1 catalogue at `/mc-dcat-ap/prototype/`; and Tier 0
-discovery at the root. The specifications
+Dependencies run `tier2` → `tier1` → `tier0`; `tier2` and `anonymous_session`
+never import each other. The composed server mounts one Tier 2 provider at
+`/dsp`, whose catalogue holds three datasets, one of them obtained only through
+a partner's DSP connector; the session endpoint at `/dsp/session`; the Tier 1
+catalogue of the other two at `/dsp/tier1`, listed as the second version entry
+at `/dsp`; the Tier 0 companion of the Tier 1 catalogue at
+`/mc-dcat-ap/prototype/`; and Tier 0 discovery at the root. The specifications
 are in the `mc-dsp-tiers` repository, branch `docs/tier-model-after-2026-11-06`.
+
+## Anonymous sessions
+
+Consumers have no prior relationship with the provider, so the provider binds
+negotiations, agreements and transfers to anonymous sessions:
+
+- `POST /dsp/session` (unauthenticated; by convention `<root>/session` for the
+  version-discovery root `<root>`) returns `200` with
+  `{"access_token", "token_type": "Bearer", "expires_in"}` and
+  `Cache-Control: no-store`. It reuses OAuth 2.0 field names but is not an OAuth
+  2.0 token endpoint.
+- The provider's version entry advertises `"auth": {"protocol":
+  "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
+  "1"}`; the Tier 1 entry has no `auth`.
+- Negotiation and transfer requests carry exactly one
+  `Authorization: Bearer <token>`. Version discovery, the catalogue and the
+  session endpoint stay open.
+- Any missing, invalid, expired or foreign token, and another session's process
+  or agreement, gets the same `404` as an unknown process; there is no `401`.
+  The token and the ownership of an addressed process are checked before the
+  method or body; a transfer request's `agreementId` is resolved right after the
+  body passes schema validation. Negotiation and transfer responses carry
+  `Cache-Control: no-store`.
+- Tokens are opaque, stateless (a random session identifier and expiry under
+  HMAC-SHA256 with a per-process random key), valid for at least `expires_in`
+  seconds (24 hours by default), and cannot be renewed or revoked. A token
+  guarantees only the continuity of one anonymous session: whoever holds it is
+  that session. An agreement's `assignee` is `urn:uuid:<session id>`.
+
+Departures from the Tier 1 text and known gaps: the `assignee` is the session's
+party identifier rather than the Consumer process identifier of Tier 1 Section
+11.5; transfer idempotency (Tier 1 Section 12.2) is per session and
+`consumerPid`; after a token expires its processes are unreachable to the
+consumer while provider callbacks continue; and outbound callbacks carry no
+`Authorization` header.
+
+Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
+`/dsp/tier1` answer with `application/json` DSP error documents.
 
 ```{admonition} Quick links
 :class: tip

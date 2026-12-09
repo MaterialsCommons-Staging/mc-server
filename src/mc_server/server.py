@@ -3,12 +3,19 @@
 The application serves the two data files under ``/files``; the Tier 2 DSP
 provider under ``/dsp``, whose catalogue holds all three example datasets,
 including one obtained only through a partner's DSP connector, and which adds
-contract negotiation and transfer (paginated, with DCAT-AP profile selection); the separate Tier 1 catalogue of the two
-Tier 1-conforming datasets under ``/dsp/tier1`` (paginated, with DCAT-AP profile
-selection), listed as a second entry of the ``/dsp`` version discovery; the
-Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the complete Tier 1
-catalogue under the DCAT-AP context, under ``/mc-dcat-ap/prototype/``; and the
-Tier 0 well-known discovery document at the root.
+contract negotiation and transfer (paginated, with DCAT-AP profile selection),
+bound to anonymous-session bearer tokens issued by ``POST /dsp/session``; the
+separate Tier 1 catalogue of the two Tier 1-conforming datasets under
+``/dsp/tier1`` (paginated, with DCAT-AP profile selection), listed as a second
+entry of the ``/dsp`` version discovery; the Tier 0 DCAT-AP catalogue, a
+static-capable ``GET`` of the complete Tier 1 catalogue under the DCAT-AP
+context, under ``/mc-dcat-ap/prototype/``; and the Tier 0 well-known discovery
+document at the root.
+
+The session endpoint is ``<root>/session`` for the version-discovery root
+``<root>`` (``/dsp``); it lies outside the versioned DSP paths and needs no
+authorization. A request whose decoded path under ``/dsp`` contains a control
+character never reaches routing: it answers the DSP not-found error of its area.
 """
 
 import hashlib
@@ -20,7 +27,11 @@ from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
 from httk.serve.http.webhook import WebhookSender
 from httk.store import Backend, SqlStore
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from mc_server.anonymous_session import AnonymousSessions, create_anonymous_session_app
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     IANA_MEDIA_TYPE_CSV,
@@ -35,7 +46,7 @@ from mc_server.tier0 import (
     create_dcat_ap_get_app,
     create_discovery_app,
 )
-from mc_server.tier1 import DSP_SPECIFICATION_IRI, Tier1Config, create_tier1_app
+from mc_server.tier1 import DSP_SPECIFICATION_IRI, Tier1Config, create_tier1_app, unrouted_error
 from mc_server.tier2 import MCDSPProvider, create_dsp_app
 
 LICENSE = "http://creativecommons.org/licenses/by/4.0/"
@@ -43,6 +54,64 @@ PACKAGE_DIRECTORY = Path(__file__).resolve().parent
 DATASET1 = PACKAGE_DIRECTORY / "dataset1.csv"
 DATASET2 = PACKAGE_DIRECTORY / "dataset2.json"
 PARTNER_SERVICE = "https://partner.example/services/dsp"
+_SESSION_PATH = "/dsp/session"
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _has_control_character(path: str) -> bool:
+    """Return whether a decoded path contains a C0 control character or DEL."""
+    return any(ord(character) < 0x20 or ord(character) == 0x7F for character in path)
+
+
+def _route_path(scope: Scope) -> str:
+    """Return the request path relative to the application's mount point, as routing sees it."""
+    path: str = scope["path"]
+    root_path: str = scope.get("root_path", "")
+    if root_path and (path == root_path or path.startswith(root_path + "/")):
+        return path[len(root_path) :]
+    return path
+
+
+class _SessionEndpoint:
+    """Serve the session application at exactly ``/dsp/session`` below the mount point.
+
+    The placing route also matches the path followed by a newline, which a
+    regular expression ``$`` admits; that and any other path answer ``404``.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if _route_path(scope) == _SESSION_PATH:
+            await self.app(scope, receive, send)
+            return
+        await JSONResponse({"error": "not_found"}, status_code=404, headers=_NO_STORE)(scope, receive, send)
+
+
+class _RejectControlCharacters:
+    """Answer a ``/dsp`` path holding a C0 control character or DEL with a DSP ``404`` before routing.
+
+    The path is taken relative to the mount point, and ``/dsp`` must be its
+    whole first segment. Starlette route patterns end in ``$``, which also
+    matches before a final newline, so such paths could otherwise reach an
+    operation under a name that is not the route's.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = _route_path(scope)
+        if not (path == "/dsp" or path.startswith("/dsp/")) or not _has_control_character(path):
+            await self.app(scope, receive, send)
+            return
+        root = "/dsp/tier1" if path == "/dsp/tier1" or path.startswith("/dsp/tier1/") else "/dsp"
+        document, headers = unrouted_error(path, root)
+        await JSONResponse(document, status_code=404, headers=headers)(scope, receive, send)
 
 
 def _dataset(base: str, identity: str, title: str, description: str, filename: str, path: Path) -> Dataset:
@@ -84,14 +153,24 @@ def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
     )
 
 
-def create_app(public_base_url: str = "https://localhost:8000", *, callback_sender: WebhookSender | None = None):
-    """Create the file, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery applications.
+def create_app(
+    public_base_url: str = "https://localhost:8000",
+    *,
+    callback_sender: WebhookSender | None = None,
+    sessions: AnonymousSessions | None = None,
+):
+    """Create the file, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery applications.
 
     :param public_base_url: Public HTTPS origin.
     :param callback_sender: Optional callback transport for controlled deployments or tests.
-    :return: Composed ASGI application.
+    :param sessions: Optional anonymous-session issuer, for example with a fixed key
+        and clock in tests; by default one with a random per-process key.
+    :return: Composed ASGI application, exposing the issuer as
+        ``app.state.prototype_sessions``.
     """
     base = public_base_url.rstrip("/")
+    if sessions is None:
+        sessions = AnonymousSessions()
     publications = (
         MCDSPDatasetPublication(
             _dataset(
@@ -188,6 +267,7 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
             ),
             dcat_ap_content_negotiation=True,
         ),
+        authenticator=sessions,
         store=store,
         callback_sender=callback_sender,
     )
@@ -206,6 +286,11 @@ def create_app(public_base_url: str = "https://localhost:8000", *, callback_send
         ],
         root=ASGIAppMount("/", create_discovery_app(lambda: _dcat_ap_discovery(provider))),
     )
+    # An exact-path route ahead of the mounts: Mount("/dsp") would otherwise take the
+    # request, and a Mount("/dsp/session") never matches the bare path.
+    app.router.routes.insert(0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions))))
+    app.add_middleware(_RejectControlCharacters)
+    app.state.prototype_sessions = sessions
     app.state.prototype_store = store
     app.state.prototype_provider = provider
     return app

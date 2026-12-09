@@ -28,7 +28,7 @@ class AgreementRecord:
     :param policy: Immutable agreement policy JSON.
     :param target: Dataset identifier covered by the agreement.
     :param assigner: Provider participant identifier.
-    :param assignee: Consumer participant identifier.
+    :param assignee: Authenticated identifier of the consumer party.
     :param timestamp: UTC XML Schema date-time at which the agreement was created.
     """
 
@@ -46,6 +46,7 @@ class NegotiationRecord:
 
     :param provider_pid: Provider process identifier.
     :param consumer_pid: Consumer process identifier.
+    :param consumer: Authenticated identifier of the party that requested the negotiation.
     :param callback_address: Consumer callback base URL.
     :param state: Last state acknowledged by both protocol processing and callback delivery.
     :param policy: Immutable message offer accepted for the negotiation.
@@ -56,6 +57,7 @@ class NegotiationRecord:
 
     provider_pid: str
     consumer_pid: str
+    consumer: str
     callback_address: str
     state: str
     policy: Mapping[str, FrozenJsonValue]
@@ -70,6 +72,7 @@ class TransferRecord:
 
     :param provider_pid: Provider transfer-process identifier.
     :param consumer_pid: Consumer transfer-process identifier.
+    :param consumer: Authenticated identifier of the party that requested the transfer.
     :param callback_address: Consumer callback base URL.
     :param agreement_id: Finalized agreement authorizing this transfer.
     :param format: Requested transfer format.
@@ -80,6 +83,7 @@ class TransferRecord:
 
     provider_pid: str
     consumer_pid: str
+    consumer: str
     callback_address: str
     agreement_id: str
     format: str

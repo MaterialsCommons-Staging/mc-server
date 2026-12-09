@@ -2,7 +2,12 @@ openapi: 3.1.0
 info:
   title: Materials Commons Tier 2 DSP provider
   version: 2025-1
-  description: Provider-side DSP 2025-1 control plane, the Tier 1 catalogue endpoint plus contract negotiation and transfer.
+  description: >-
+    Provider-side DSP 2025-1 control plane, the Tier 1 catalogue endpoint plus contract negotiation and transfer.
+    Every contract negotiation and transfer operation requires exactly one Authorization header carrying an
+    anonymous-session bearer token (Bearer scheme, issued by POST on the session endpoint, which is the
+    version-discovery root followed by /session) and answers 404 with the operation's error document when the
+    token is missing or invalid or the addressed process or agreement belongs to another session.
 paths:
   /.well-known/dspace-version:
     get:
@@ -118,6 +123,8 @@ paths:
               schema:
                 $ref: https://w3id.org/dspace/2025/1/negotiation/contract-negotiation-schema.json
         '400':
+          $ref: '#/components/responses/NegotiationError'
+        '404':
           $ref: '#/components/responses/NegotiationError'
         '502':
           $ref: '#/components/responses/NegotiationError'

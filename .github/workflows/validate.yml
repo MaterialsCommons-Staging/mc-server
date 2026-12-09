@@ -49,6 +49,6 @@ jobs:
           path: |
             ${{ runner.temp }}/tck.log
             build/tck/*.log
-            build/tck/tck.properties
+            build/tck/tck.properties.redacted
             tools/tck/scenarios.txt
           if-no-files-found: warn

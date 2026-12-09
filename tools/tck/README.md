@@ -46,8 +46,15 @@ The CI-only Python wrapper runs the normal server with an injected HTTPS sender.
 Only callbacks to `https://localhost:8443/` are allowed; certificate verification
 stays enabled. Production keeps its default public-address callback policy.
 
-Before tests start, the wrapper prepares a finalized agreement through the real
-negotiation methods with a fixture callback sink. Its actual identifier and the
+Before tests start, the wrapper issues one anonymous session token from the
+application's own session issuer (with its default random per-process key) and
+writes `Bearer <token>` as `dataspacetck.dsp.connector.http.headers.authorization`
+in the generated configuration, replacing the `{}` placeholder in
+`tck.properties`. The pinned TCK sends that value as the `Authorization` header
+of every request to the provider; it has no scenarios with missing or wrong
+tokens and does not check headers on the callbacks it receives. The wrapper then
+prepares a finalized agreement, negotiated by that same session, through the
+real negotiation methods with a fixture callback sink. Its actual identifier and the
 published dataset/offer/format populate the transfer configuration. This is
 fixture preparation, not a substitute for negotiation validation: selected CN
 tests negotiate independently against Eclipse with real HTTPS callbacks.
@@ -63,10 +70,11 @@ from the production application.
 The provider listens with TLS on loopback port 8000. The Java runner terminates
 callback TLS on 8443 and forwards requests to Eclipse's HTTP listener on 8083.
 Both peers trust the short-lived certificate generated for this run. Linux
-Docker host networking makes loopback shared; no public ports or credentials
-are needed. Runtime configuration, the image digest and logs stay in `build/tck`.
-Logs, the generated configuration and the selection manifest are uploaded;
-keys are not artifacts.
+Docker host networking makes loopback shared; no public ports or external
+credentials are needed. Runtime configuration, the image digest and logs stay in
+`build/tck`. Logs, a copy of the generated configuration with the session token
+replaced by `<redacted>` (`tck.properties.redacted`) and the selection manifest
+are uploaded; neither keys nor the token are artifacts.
 
 ## Local verification without Docker
 

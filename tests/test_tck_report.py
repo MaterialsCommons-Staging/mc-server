@@ -118,6 +118,15 @@ def test_tck_fixtures_and_scenario_controls(tmp_path: Path) -> None:
             assert properties[f"{key}_OFFERID"] == properties[f"{key}_DATASETID"] + "#offer"
         if scenario.startswith("TP:"):
             assert properties[f"{key}_AGREEMENTID"].startswith("urn:uuid:")
+    # The TCK presents one session token, which negotiated the fixture agreement; only a
+    # redacted copy of the generated configuration is published as a CI artifact.
+    authorization = properties["dataspacetck.dsp.connector.http.headers.authorization"]
+    assert authorization.startswith("Bearer ")
+    assert authorization != "Bearer <redacted>"
+    redacted = (tmp_path / "tck.properties.redacted").read_text()
+    assert authorization not in redacted
+    assert redacted == (tmp_path / "tck.properties").read_text().replace(authorization, "Bearer <redacted>")
+    headers = {"Authorization": authorization}
     with TestClient(app) as client:
         assert client.post("/_tck/scenario/CN_C:01-01").status_code == 404
         assert client.get("/_tck/scenario/TP:03-01").status_code == 404
@@ -130,12 +139,13 @@ def test_tck_fixtures_and_scenario_controls(tmp_path: Path) -> None:
             "format": properties["TP_03_01_FORMAT"],
             "callbackAddress": harness["CALLBACK"],
         }
-        response = client.post("/dsp/2025-1/transfers/request", json=message)
+        assert client.post("/dsp/2025-1/transfers/request", json=message).status_code == 404
+        response = client.post("/dsp/2025-1/transfers/request", json=message, headers=headers)
         assert response.status_code == 201, response.text
         assert response.json()["state"] == "REQUESTED"
         message["consumerPid"] = "invalid-callback"
         message["callbackAddress"] = "http://localhost:8083"
-        assert client.post("/dsp/2025-1/transfers/request", json=message).status_code == 400
+        assert client.post("/dsp/2025-1/transfers/request", json=message, headers=headers).status_code == 400
 
     # Test-only control routes must never become part of the distributed server.
     from mc_server.server import create_app

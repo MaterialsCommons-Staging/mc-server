@@ -222,14 +222,19 @@ def test_only_an_absent_or_empty_filter_is_accepted(members: dict[str, object], 
 
 
 def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
-    """Section 7.5/9.5: an unsplit provider over the demo store pages its Tier 1 subset, one dataset per page.
+    """Section 7.5/9.5: a provider over the demo store pages its catalogue, two datasets per page.
 
-    The beyond-Tier 1 demo dataset is not published by the unsplit provider; the
-    composed ``/dsp`` catalogue at the end lists every stored dataset on one page.
+    The provider's catalogue holds every stored dataset, the one beyond Tier 1
+    included; the composed ``/dsp`` catalogue at the end lists them on one page.
     """
     app = create_app(BASE)
     composed, store = app.state.prototype_provider, app.state.prototype_store
-    provider = MCDSPProvider(replace(composed.config, page_size=1, dcat_ap_content_negotiation=True), store=store)
+    provider = MCDSPProvider(
+        replace(composed.config, page_size=2, dcat_ap_content_negotiation=True),
+        tier1_config=composed.tier1_catalog.config,
+        authenticator=composed.authenticator,
+        store=store,
+    )
     root = provider.config.connector_root_url
     fingerprint = catalogue_fingerprint(serialize_catalogue(provider.catalog.profile))
 
@@ -258,8 +263,8 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
         assert previous.json() == first.json()
         pages = [first.json(), second.json()]
         identities = [dataset["@id"] for page in pages for dataset in page["dataset"]]
-        assert sorted(identities) == sorted(f"{BASE}/datasets/dataset{index}" for index in (1, 2))
-        assert [len(page["dataset"]) for page in pages] == [1, 1]
+        assert sorted(identities) == sorted(f"{BASE}/datasets/dataset{index}" for index in (1, 2, 3))
+        assert [len(page["dataset"]) for page in pages] == [2, 1]
         common = [{key: value for key, value in page.items() if key != "dataset"} for page in pages]
         assert common[0] == common[1]
         assert len(common[0]["service"][0]["dcat:servesDataset"]) == 2
@@ -301,12 +306,8 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
             collected.extend(dataset["@id"] for dataset in response.json()["dataset"])
             path = links(response).get("next")
             path = None if path is None else path.removeprefix(root)
-        stored = {
-            item.dataset.dataset.id
-            for item in provider.catalog._publications()
-            if item.dataset is not None and item.dataset.access_service_id is None
-        }
-        assert len(collected) == len(set(collected)) == len(stored) == 3
+        stored = {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None}
+        assert len(collected) == len(set(collected)) == len(stored) == 4
         assert set(collected) == stored
 
     with TestClient(app) as client:

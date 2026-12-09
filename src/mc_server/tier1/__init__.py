@@ -6,7 +6,14 @@ negotiation or transfer. Tier 2 composes this catalogue with its connector, so
 it never depends on :mod:`mc_server.tier2`.
 """
 
-from .api import adapt_protocol_error, catalogue_operations, create_tier1_app, request_error
+from .api import (
+    adapt_protocol_error,
+    catalogue_operations,
+    create_tier1_app,
+    install_route_error_handlers,
+    request_error,
+    unrouted_error,
+)
 from .catalogue import CatalogService, CatalogueRepresentation
 from .config import (
     DSP_SPECIFICATION_IRI,
@@ -29,5 +36,7 @@ __all__ = [
     "adapt_protocol_error",
     "catalogue_operations",
     "create_tier1_app",
+    "install_route_error_handlers",
     "request_error",
+    "unrouted_error",
 ]

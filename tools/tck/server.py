@@ -20,10 +20,15 @@ SCENARIOS = tuple(
     if line and not line.startswith("#")
 )
 HELD_REQUESTS = {"CN:02-02", "TP:02-05", "TP:03-01", "TP:03-02"}
+AUTHORIZATION_PROPERTY = "dataspacetck.dsp.connector.http.headers.authorization"
 
 
 async def prepare_app(directory: Path) -> ASGIApp:
     """Seed a finalized transfer fixture, then enable real TLS callback delivery.
+
+    One anonymous session token, issued by the application's own session issuer,
+    is the TCK's ``Authorization`` value; the fixture agreement is negotiated by
+    that session, so the TCK may transfer under it.
 
     :param directory: Directory receiving the generated TCK configuration.
     :return: The real application wrapped in CI-only timing controls.
@@ -42,6 +47,9 @@ async def prepare_app(directory: Path) -> ASGIApp:
 
     app = create_app(BASE, callback_sender=sender)
     connector = app.state.prototype_provider.connector
+    authorization = f"Bearer {app.state.prototype_sessions.issue()}"
+    consumer = app.state.prototype_sessions.authenticate(authorization)
+    assert consumer is not None
     dataset = BASE + "/datasets/dataset1"
     request = {
         "@context": [DSP_CONTEXT],
@@ -50,7 +58,7 @@ async def prepare_app(directory: Path) -> ASGIApp:
         "callbackAddress": CALLBACK,
         "offer": {"@id": dataset + "#offer", "@type": "Offer", "target": dataset, "permission": [{"action": "use"}]},
     }
-    negotiation = await connector.request_negotiation(request)
+    negotiation = await connector.request_negotiation(request, consumer=consumer)
     await connector.drain_automatic()
     agreement = callbacks[0]["agreement"]["@id"]
     await connector.verify_agreement(
@@ -61,11 +69,15 @@ async def prepare_app(directory: Path) -> ASGIApp:
             "providerPid": negotiation["providerPid"],
             "consumerPid": "tck-fixture",
         },
+        consumer=consumer,
     )
     await connector.drain_automatic()
-    assert (await connector.get_negotiation(negotiation["providerPid"]))["state"] == "FINALIZED"
+    assert (await connector.get_negotiation(negotiation["providerPid"], consumer=consumer))["state"] == "FINALIZED"
     seeding = False
-    config = Path("tck.properties").read_text()
+    template = Path("tck.properties").read_text()
+    placeholder = f"{AUTHORIZATION_PROPERTY}={{}}\n"
+    assert template.count(placeholder) == 1
+    config = template.replace(placeholder, f"{AUTHORIZATION_PROPERTY}={authorization}\n")
     for scenario in SCENARIOS:
         key = scenario.replace(":", "_").replace("-", "_")
         if scenario.startswith("CN:"):
@@ -73,6 +85,7 @@ async def prepare_app(directory: Path) -> ASGIApp:
         elif scenario.startswith("TP:"):
             config += f"\n{key}_AGREEMENTID={agreement}\n{key}_FORMAT=http://publications.europa.eu/resource/authority/file-type/CSV\n"
     (directory / "tck.properties").write_text(config)
+    (directory / "tck.properties.redacted").write_text(config.replace(authorization, "Bearer <redacted>"))
 
     async def controlled_app(scope, receive, send):
         if scope["type"] == "http" and scope["path"].startswith("/_tck/scenario/"):
