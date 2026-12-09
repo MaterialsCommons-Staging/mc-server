@@ -72,11 +72,6 @@ instance/
 # Scrapy stuff:
 .scrapy
 
-# Sphinx documentation
-docs/_build/
-docs/reference/autoapi/
-docs/examples/
-
 # PyBuilder
 .pybuilder/
 target/
@@ -157,7 +152,7 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
+# zensical documentation
 /site
 
 # mypy

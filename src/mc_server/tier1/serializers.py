@@ -174,7 +174,7 @@ def serialize_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
     """Serialize the complete catalogue under the official DSP context.
 
     The DCAT-AP representation carries the same value with only the top-level
-    context replaced by :func:`dcat_context`.
+    context replaced by [``dcat_context``][mc_server.tier1.serializers.dcat_context].
 
     :param profile: Catalogue snapshot.
     :return: Fresh complete DSP catalogue document.

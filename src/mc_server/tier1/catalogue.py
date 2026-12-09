@@ -269,7 +269,7 @@ class CatalogService:
     """Serve a live DSP catalogue (by default the Tier 1 catalogue), its datasets, and the DCAT-AP projection.
 
     Every call reads the publication source afresh and builds a validated
-    snapshot. A DSP connector may read :attr:`profile` and :meth:`dataset_maps`
+    snapshot. A DSP connector may read [``profile``][mc_server.tier1.catalogue.CatalogService.profile] and [``dataset_maps``][mc_server.tier1.catalogue.CatalogService.dataset_maps]
     to validate offers and resolve distributions; the catalogue never depends
     on a connector.
 
@@ -279,7 +279,7 @@ class CatalogService:
     :param publications: Inline dataset and service publication envelopes.
         Exactly one of ``publications`` and ``store`` is required.
     :param beyond_tier1: Whether the catalogue also admits datasets beyond Tier 1
-        (see :func:`~mc_server.tier1.catalogue.build_catalogue`); such a catalogue is not a Tier 1 catalogue.
+        (see [``build_catalogue``][mc_server.tier1.catalogue.build_catalogue]); such a catalogue is not a Tier 1 catalogue.
     :param dsp_conformant: Whether the catalogue's own access service claims DSP
         conformance; only a provider that meets DSP in full may set it.
     """
@@ -419,7 +419,7 @@ class CatalogService:
         by the semantically equivalent DSP and DCAT-AP representations.
 
         :param request: Catalog request message JSON.
-        :param representation: Value returned by :meth:`select_catalogue_representation`.
+        :param representation: Value returned by [``select_catalogue_representation``][mc_server.tier1.catalogue.CatalogService.select_catalogue_representation].
         :param page: Opaque page number from a page link, if any.
         :param snapshot: Opaque snapshot fingerprint from a page link, if any.
         :return: The page document and its response headers.
@@ -478,12 +478,12 @@ class CatalogService:
     def datasets_by_id(self) -> dict[str, DatasetProfile]:
         """Return the datasets of the current catalogue snapshot keyed by dataset id.
 
-        Unlike :attr:`profile`, a publication source that admits no dataset is
+        Unlike [``profile``][mc_server.tier1.catalogue.CatalogService.profile], a publication source that admits no dataset is
         not an error here: the result is then empty.
 
         :return: The snapshot's datasets keyed by dataset id.
         :raises ValueError: If the publications violate any other catalogue
-            requirement (see :func:`~mc_server.tier1.catalogue.build_catalogue`).
+            requirement (see [``build_catalogue``][mc_server.tier1.catalogue.build_catalogue]).
         """
         publications = self._publications()
         if not _admitted_datasets(publications, self.beyond_tier1):

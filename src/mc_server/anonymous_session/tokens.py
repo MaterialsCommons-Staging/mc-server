@@ -150,7 +150,7 @@ class AnonymousSessions:
     def issue(self) -> str:
         """Issue a token for a new anonymous session.
 
-        The token stays valid for at least :attr:`lifetime_seconds` from now.
+        The token stays valid for at least [``lifetime_seconds``][mc_server.anonymous_session.tokens.AnonymousSessions.lifetime_seconds] from now.
 
         :return: Opaque bearer token.
         :raises ValueError: If the clock does not return an aware datetime.

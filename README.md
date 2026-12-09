@@ -6,9 +6,8 @@ space: Tier 0 is a static DCAT-AP catalogue with well-known discovery, Tier 1 is
 a catalogue endpoint (the DSP catalogue schema and catalogue interaction, with
 pagination and DCAT-AP on request by profile, but no negotiation or transfer),
 and Tier 2 is the required DSP feature set. The specifications live in the
-[`mc-dsp-tiers`](https://github.com/MaterialsCommons/mc-dsp-tiers) repository;
-this server follows the branch `docs/tier-model-after-2026-11-06`. It is built
-on `httk-serve` and `httk-store`.
+[`mc-dsp-tiers`](https://github.com/MaterialsCommons-Staging/mc-dsp-tiers) repository;
+this server follows the branch `docs/tier-model-after-2026-11-06`.
 
 ## Packages
 
@@ -241,7 +240,7 @@ no longer offered here terminates the negotiation instead (`invalid-offer`).
 Install the package with its development extras into a virtual environment:
 
 ```bash
-python -m pip install -e .[dev,docs]
+python -m pip install -e .[dev]
 ```
 
 Common tasks are driven through `make`:
@@ -250,17 +249,28 @@ Common tasks are driven through `make`:
 - `make typecheck` / `make typecheck_pyright` — mypy and pyright.
 - `make test` — the test suite for all tiers and the composed server.
 - `make check` — the full local gate (format-check, typecheck, test).
-- `make docs` — build the documentation site strictly (`-W`).
+- `make docs` — check `zensical.toml`, build the documentation site, and fail
+  on docstring warnings or unresolved cross-references.
+- `make docs-live` — serve the documentation site locally with live reload.
 - `make validate` — run the real Eclipse DSP TCK Docker image against the server.
 
-The `httk` dependencies (`httk-core`, `httk-store`, `httk-serve`) resolve from
-the shared workspace virtual environment when the package is installed. When
-running the `make` targets against in-tree sibling checkouts instead of
-installed distributions, export the cross-repo source paths first:
+## Documentation
 
-```bash
-export PYTHONPATH=src:../httk-core/src:../httk-serve/src:../httk-store/src
-```
+The documentation site is built with [zensical](https://github.com/zensical/zensical),
+configured as in [`mc-dsp-tiers`](https://github.com/MaterialsCommons-Staging/mc-dsp-tiers),
+with the API reference generated from the docstrings by
+[mkdocstrings](https://mkdocstrings.github.io/python/). The source Markdown lives
+in [`docs/`](docs/). The docs build runs through [uv](https://docs.astral.sh/uv/)
+at the versions pinned in the `Makefile`, independently of the package's own
+environment. Docstrings use Sphinx field lists (`:param:`, `:return:`,
+`:raises:`) and refer to other objects by full path, as
+``[`name`][mc_server.module.name]``.
+
+The `Deploy docs` workflow builds the site on pull requests and deploys it with
+[mike](https://github.com/squidfunk/mike) to the `gh-pages` branch: `main` as
+the `dev` version, and a `vX.Y.Z` tag as version `X.Y.Z` with the `latest`
+alias. GitHub Pages must serve the `gh-pages` branch. Until the first stable
+release tag, only `/dev/` exists and the site root does not resolve.
 
 ## Eclipse DSP TCK
 

@@ -1,10 +1,7 @@
 # *mc-dsp-server*
 
-This site documents the *mc-dsp-server* package. For the full documentation of
-*httk₂* as a whole, see [docs.httk.org](https://docs.httk.org).
-
-*mc-dsp-server* is a prototype server for the Materials Commons tiers, built on
-*httk-serve* and *httk-store*. Each tier is a package:
+*mc-dsp-server* is a prototype server for the Materials Commons tiers. Each
+tier is a package:
 
 - `mc_server.tier0`: the static-capable DCAT-AP `GET` catalogue and well-known
   discovery.
@@ -98,17 +95,16 @@ withdrawn.
 The data plane answers as an RFC 6750 protected resource. A missing credential
 gets `401` with a bare challenge, an empty `Bearer` credential or a repeated
 `Authorization` field gets `400` `invalid_request`, and a credential that
-grants nothing, on any path, gets the same `401` `invalid_token`. These endpoint-property names and the data-plane
-realm are prototype choices made ahead of the Tier 2 specification.
+grants nothing, on any path, gets the same `401` `invalid_token`. These
+endpoint-property names and the data-plane realm are prototype choices made
+ahead of the Tier 2 specification.
 
 Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
 `/dsp/tier1` answer with `application/json` DSP error documents.
 
-```{admonition} Quick links
-:class: tip
+!!! tip "Quick links"
 
-- **API reference**: {doc}`reference/index`
-```
+    - **API reference**: [the `mc_server` package](reference/index.md)
 
 ## Install
 
@@ -117,11 +113,4 @@ Preferably work in a Python virtual environment, then do:
 git clone https://github.com/rartino/mc-dsp-server
 cd mc-dsp-server
 python -m pip install -e .
-```
-
-```{toctree}
-:maxdepth: 2
-:caption: Documentation
-
-reference/index
 ```

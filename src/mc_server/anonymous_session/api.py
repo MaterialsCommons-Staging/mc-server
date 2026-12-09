@@ -28,7 +28,7 @@ def create_anonymous_session_app(sessions: AnonymousSessions) -> ServeApp:
 
     :param sessions: Token issuer whose tokens are handed out.
     :return: Application serving the token endpoint.
-    :raises TypeError: If ``sessions`` is not :class:`~mc_server.anonymous_session.tokens.AnonymousSessions`.
+    :raises TypeError: If ``sessions`` is not [``AnonymousSessions``][mc_server.anonymous_session.tokens.AnonymousSessions].
     """
     if not isinstance(sessions, AnonymousSessions):
         raise TypeError("sessions must be AnonymousSessions")

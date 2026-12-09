@@ -23,19 +23,19 @@ class MCDSPProvider:
     """Compose a catalogue with the DSP connector into a Tier 2 provider.
 
     The provider is only a composition root. A
-    :class:`~mc_server.tier1.catalogue.CatalogService` (:attr:`catalog`) owns
+    [``CatalogService``][mc_server.tier1.catalogue.CatalogService] ([``catalog``][mc_server.tier2.provider.MCDSPProvider.catalog]) owns
     discovery: the catalogue, its datasets, and the DCAT-AP projection. A
-    :class:`~mc_server.tier2.connector.service.ConnectorService`
-    (:attr:`connector`) owns the stateful contract-negotiation and
+    [``ConnectorService``][mc_server.tier2.connector.service.ConnectorService]
+    ([``connector``][mc_server.tier2.provider.MCDSPProvider.connector]) owns the stateful contract-negotiation and
     transfer-process control plane and reads that catalogue snapshot as its
     one-way dependency.
 
-    The catalogue is always split (Tier 1 Section 6): :attr:`catalog` admits
+    The catalogue is always split (Tier 1 Section 6): [``catalog``][mc_server.tier2.provider.MCDSPProvider.catalog] admits
     every dataset of the source, including datasets beyond Tier 1, and
-    :attr:`tier1_catalog` serves the Tier 1-conforming subset of the same source
+    [``tier1_catalog``][mc_server.tier2.provider.MCDSPProvider.tier1_catalog] serves the Tier 1-conforming subset of the same source
     under a second version entry whose path is ``tier1_config.dsp_mount`` below
     ``config.dsp_mount``. The caller mounts the Tier 1 catalogue there, for
-    example with :func:`~mc_server.tier1.api.create_tier1_app`. Either catalogue
+    example with [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]. Either catalogue
     offers the profiled DCAT-AP representation when its own configuration
     enables it; in the provider's catalogue a distribution beyond Tier 1 has no
     download URL. The Tier 0 companion of the Tier 1 catalogue is not listed in
@@ -49,7 +49,7 @@ class MCDSPProvider:
     advertises the authenticator's ``auth`` object. The Tier 1 catalogue carries
     neither. Once a party's authentication expires, the provider terminates its
     open negotiations and transfers (see
-    :meth:`~mc_server.tier2.connector.service.ConnectorService.terminate_expired`).
+    [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired]).
 
     All process state is in memory and is lost on restart. Callback
     transitions are never committed until a peer acknowledges a 2xx response,
@@ -126,7 +126,9 @@ class MCDSPProvider:
             beyond_tier1=True,
             dsp_conformant=True,
         )
+        """The provider's catalogue: every dataset of the source, including those beyond Tier 1."""
         self.tier1_catalog = CatalogService(tier1_config, store=store, publications=publications)
+        """The Tier 1 catalogue: the Tier 1-conforming subset of the same source."""
         self.connector = ConnectorService(
             self.catalog,
             automatic_progression=automatic_progression,
@@ -135,6 +137,7 @@ class MCDSPProvider:
             utc_clock=utc_clock,
             expiry_sweep_interval=expiry_sweep_interval,
         )
+        """The contract-negotiation and transfer-process control plane."""
 
     def version_document(self) -> dict[str, JsonValue]:
         """Return the DSP version-discovery document at the provider's root.

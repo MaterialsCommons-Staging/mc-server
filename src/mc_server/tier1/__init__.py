@@ -3,7 +3,7 @@
 Tier 1 serves version discovery, the catalogue request and the dataset request,
 with an optional DCAT-AP representation selected through ``Accept``. It has no
 negotiation or transfer. Tier 2 composes this catalogue with its connector, so
-it never depends on :mod:`mc_server.tier2`.
+it never depends on [``mc_server.tier2``][mc_server.tier2].
 """
 
 from .api import (

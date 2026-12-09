@@ -10,8 +10,9 @@ readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Rickard Armiento", email = "rickard-gpg@armiento.net" }]
 dependencies = [
-  "httk-serve>=0.2.0,<3",
-  "httk-store[db]>=0.2.0,<3",
+  "httk-core>=2.1.5,<3",
+  "httk-serve>=2.1.5,<3",
+  "httk-store[db]>=2.1.5,<3",
   "PyYAML>=6.0",
 ]
 keywords = [
@@ -32,8 +33,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://httk.org"
-Documentation = "https://docs.httk.org/mc-dsp-server/"
+Homepage = "https://github.com/rartino/mc-dsp-server"
+Documentation = "https://rartino.github.io/mc-dsp-server/"
 Repository = "https://github.com/rartino/mc-dsp-server"
 Issues = "https://github.com/rartino/mc-dsp-server/issues"
 
@@ -47,15 +48,6 @@ dev = [
   "mypy",
   "rdflib>=7,<8",
   "pyshacl>=0.30,<1",
-]
-docs = [
-  "sphinx",
-  "furo",
-  "myst-parser",
-  "myst-nb",
-  "sphinx-autodoc-typehints",
-  "sphinx-copybutton",
-  "sphinx-autoapi"
 ]
 
 [project.scripts]
@@ -87,7 +79,7 @@ src = ["src"]
 line-length = 120
 
 [tool.ruff.lint]
-# TRY002: raising plain Exception is accepted httk style.
+# TRY002: raising plain Exception is accepted style here.
 # TRY004: the ValueError/TypeError choice is public API; do not churn it.
 # BLE001: broad excepts deliberately isolate plugin/loader/handler failures.
 ignore = ["TRY002", "TRY004", "BLE001"]

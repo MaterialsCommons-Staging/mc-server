@@ -236,13 +236,13 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     ``Cache-Control: no-store``. Version discovery and the catalogue need no
     authorization. While the application runs, its lifespan terminates the open
     processes of parties whose authentication has expired (see
-    :meth:`~mc_server.tier2.connector.service.ConnectorService.terminate_expired`). Requests that reach no operation answer with DSP JSON error
-    documents (see :func:`~mc_server.tier1.api.install_route_error_handlers`).
+    [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired]). Requests that reach no operation answer with DSP JSON error
+    documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     :param provider: In-memory provider whose business operations are exposed.
     :param debug: Whether Starlette debug responses are enabled for unexpected failures.
     :return: Mountable serving application with the provider on ``app.state``.
-    :raises TypeError: If ``provider`` is not a :class:`MCDSPProvider`.
+    :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider].
     :raises RuntimeError: If the packaged contract uses an unsupported construct.
     """
     if not isinstance(provider, MCDSPProvider):

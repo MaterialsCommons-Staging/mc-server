@@ -1,10 +1,11 @@
-:orphan:
-# Reference
+# API reference
 
-This section documents the supported public API.
+The reference is generated from the docstrings of the `mc_server` package.
 
-```{toctree}
-:maxdepth: 2
-
-autoapi/mc_server/index
-```
+| Package | Contents |
+|---|---|
+| [`mc_server`](mc_server.md) | The composed server (`create_app`), the shared publication records and the vendored DSP schemas |
+| [`mc_server.tier0`](tier0.md) | The static-capable DCAT-AP `GET` catalogue and well-known discovery |
+| [`mc_server.tier1`](tier1.md) | The catalogue endpoint |
+| [`mc_server.tier2`](tier2.md) | The DSP provider: negotiation, transfer and the data plane |
+| [`mc_server.anonymous_session`](anonymous_session.md) | Anonymous-session bearer tokens and their issuing endpoint |

@@ -1,123 +1,75 @@
-name: Deploy development docs
+name: Deploy docs
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
-concurrency:
-  # Superseding queued development builds is fine: the latest main wins.
-  group: docs-build-dev
-  cancel-in-progress: false
+# Pin zensical and mkdocstrings-python (docs build, as in the Makefile) and the
+# zensical fork of mike (versioning bridge) for reproducible builds/deploys.
+env:
+  ZENSICAL_VERSION: "0.0.46"
+  MKDOCSTRINGS_PYTHON_VERSION: "2.0.11"
+  MIKE_SPEC: "git+https://github.com/squidfunk/mike.git@2.2.0+zensical-0.1.0"
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Resolve the site staging directory
-        run: echo "SITE_DIR=$RUNNER_TEMP/mc-dsp-server-docs-site" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # Checks zensical.toml still restates Zensical's default Markdown extensions,
+      # builds the site, and fails on docstring warnings or unresolved references.
+      - name: Build the docs
+        run: make docs ZENSICAL_VERSION=$ZENSICAL_VERSION MKDOCSTRINGS_PYTHON_VERSION=$MKDOCSTRINGS_PYTHON_VERSION
 
+  # Publish the versioned docs to the `gh-pages` branch with mike (the zensical
+  # fork). GitHub Pages must serve from `gh-pages`
+  # (Settings > Pages > Source: Deploy from a branch > gh-pages).
+  # main -> the `dev` version; a `vX.Y.Z` tag -> version `X.Y.Z` with the
+  # `latest` alias (and root redirect via set-default).
+  deploy:
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # Serialize all deploys on one group so concurrent runs never race to push
+    # gh-pages; queue rather than cancel so no deploy is dropped.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: write  # mike pushes to gh-pages
+    steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install locked development docs environment
+      - uses: astral-sh/setup-uv@v6
+      # mike commits the built site to gh-pages; GitHub runners have no default
+      # git identity, so `git commit` would fail without this.
+      - name: Configure git identity
         run: |
-          # Clone first so the shared stdlib-only docs CLI is available before
-          # any pip command, and so bootstrap resolution can see local internals.
-          for dependency in httk-core httk-store httk-serve; do
-            git clone --depth 1 --branch main "https://github.com/httk/$dependency" "$RUNNER_TEMP/dep-$dependency"
-          done
-          if [ -f docs/requirements.lock ]; then
-            PYTHONPATH="$RUNNER_TEMP/dep-httk-core/src" python -m httk.core.docs filter-lock \
-              --lock docs/requirements.lock \
-              --out "$RUNNER_TEMP/dev-requirements.txt" \
-              --self-distribution mc-dsp-server
-            pip install -r "$RUNNER_TEMP/dev-requirements.txt"
-          else
-            # Bootstrap is intentionally dev-only: releases remain hard-gated
-            # on a committed lock while internal releases are unpublished.
-            echo "::warning::docs/requirements.lock not yet generatable (internal dependencies unpublished); dev build using fresh resolution"
-          fi
-          # Install local internal checkouts before the project so bootstrap
-          # resolution sees the checkouts satisfying their dependency floors.
-          for dependency in httk-core httk-store httk-serve; do
-            pip install -e "$RUNNER_TEMP/dep-$dependency" --no-deps
-          done
-          if [ -f docs/requirements.lock ]; then
-            pip install -e . --no-deps
-          else
-            pip install -e ".[docs]"
-          fi
-          pip check
-          python - <<'PY'
-          import importlib
-          import os
-          from pathlib import Path
-
-          checks = {"httk.core":"httk-core","httk.store":"httk-store","httk.serve":"httk-serve"}
-          for module_name, dependency in checks.items():
-              module = importlib.import_module(module_name)
-              module_path = Path(module.__file__).resolve()
-              expected = Path(os.environ["RUNNER_TEMP"]) / f"dep-{dependency}"
-              if not module_path.is_relative_to(expected):
-                  raise SystemExit(
-                      f"{module_name} resolved from {module_path}, expected {expected}"
-                  )
-          PY
-      - name: Build development docs
-        run: HTTK_DOCS_VERSION=dev:main HTTK_DOCS_BASE_URL=https://docs.httk.org make docs
-
-      - name: Compose and publish development docs-site
-        env:
-          SOURCE_COMMIT: ${{ github.sha }}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Resolve mike
         run: |
-          REMOTE_SITE_EXISTS=false
-          if git ls-remote --exit-code origin docs-site >/dev/null 2>&1; then
-            REMOTE_SITE_EXISTS=true
-            git fetch origin docs-site
-          else
-            ls_status=$?
-            if [ "$ls_status" -ne 2 ]; then
-              echo "unable to inspect origin/docs-site: git transport failure" >&2
-              exit 1
-            fi
-          fi
-          for attempt in 1 2 3 4 5 6 7 8; do
-            if [ "$REMOTE_SITE_EXISTS" = true ]; then
-              LEASE_SHA=$(git rev-parse origin/docs-site 2>/dev/null || echo "")
-            else
-              LEASE_SHA=""
-            fi
-            rm -rf "$SITE_DIR"
-            mkdir -p "$SITE_DIR"
-            if git show-ref --verify --quiet refs/remotes/origin/docs-site; then
-              git archive origin/docs-site | tar -x -C "$SITE_DIR"
-            fi
-            python -m httk.core.docs compose \
-              --site "$SITE_DIR" --build docs/_build/html --dev \
-              --slug mc-dsp-server --url https://docs.httk.org/mc-dsp-server \
-              --source-commit "$SOURCE_COMMIT"
-            python -m httk.core.docs commit-site \
-              --site "$SITE_DIR" --repo "$GITHUB_WORKSPACE" \
-              --branch docs-site --message "dev: $SOURCE_COMMIT"
-            if git push --force-with-lease=refs/heads/docs-site:${LEASE_SHA} origin docs-site; then
-              break
-            fi
-            if [ "$attempt" -eq 8 ]; then
-              echo "docs-site push was rejected after 8 attempts" >&2
-              exit 1
-            fi
-            echo "docs-site changed while publishing; retrying attempt $((attempt + 1))" >&2
-            sleep $((RANDOM % 5 + attempt * 3))
-            git fetch origin docs-site
-            REMOTE_SITE_EXISTS=true
-          done
+          echo "MIKE=uvx --from $MIKE_SPEC --with zensical==$ZENSICAL_VERSION --with mkdocstrings-python==$MKDOCSTRINGS_PYTHON_VERSION mike" >> "$GITHUB_ENV"
+      - name: Publish dev (push to main)
+        if: github.ref == 'refs/heads/main'
+        run: $MIKE deploy --push dev
+      - name: Publish release (tag vX.Y.Z)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ver="${GITHUB_REF_NAME#v}"   # full semver (e.g. 0.4.0) -> served at /0.4.0/
+          case "$ver" in
+            *-*)
+              # Pre-release: publish the versioned docs only; `latest` and the site
+              # default track the most recent stable release.
+              $MIKE deploy --push "$ver" ;;
+            *)
+              # Stable release: publish and repoint `latest` + the site default.
+              # --alias-type=copy so /latest/ is a real directory rather than a redirect.
+              $MIKE deploy --push --alias-type=copy --update-aliases "$ver" latest
+              $MIKE set-default --push latest ;;
+          esac

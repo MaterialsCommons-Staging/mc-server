@@ -71,7 +71,7 @@ class DspTransitionSuperseded(RuntimeError):
     already been delivered successfully, and only the local commit lost a race
     with a concurrent state transition. There is nothing to report on the wire
     and no HTTP status to carry, so it deliberately does not subclass
-    :class:`~mc_server.tier1.errors.DspProtocolError`.
+    [``DspProtocolError``][mc_server.tier1.errors.DspProtocolError].
     """
 
 
@@ -127,7 +127,7 @@ class ConnectorService:
     A process belongs to the party that created it, and an agreement to the party
     that negotiated it (its ``assignee``); for any other party a process or
     agreement does not exist, and the same uniform not-found error
-    (:func:`~mc_server.tier1.errors.process_not_found`) answers both cases. All
+    ([``process_not_found``][mc_server.tier1.errors.process_not_found]) answers both cases. All
     process state is in memory and is lost on restart. Callback transitions are
     never committed until a peer acknowledges a 2xx response, except the
     termination of an expired consumer's process. The connector
@@ -136,27 +136,27 @@ class ConnectorService:
 
     A process created with ``consumer_expires_at`` belongs to a party that can no
     longer authenticate from that time on, and so can no longer reach it.
-    :meth:`terminate_expired` then terminates it as the provider: it stops the
+    [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired] then terminates it as the provider: it stops the
     process at once and sends the consumer the termination message, and when
     that callback fails or is cancelled, the process is terminated locally all
     the same and recorded as out of sync. Finalized negotiations and their
     agreements stay, but their party can no longer use them.
-    :meth:`sweep_expired` runs it periodically.
+    [``sweep_expired``][mc_server.tier2.connector.service.ConnectorService.sweep_expired] runs it periodically.
 
     :param catalog: Tier 1 catalogue service providing the dataset snapshot.
     :param automatic_progression: Whether provider transitions run
         automatically after each accepted request. The public
-        :attr:`automatic_progression` attribute may be changed between requests.
+        [``automatic_progression``][mc_server.tier2.connector.service.ConnectorService.automatic_progression] attribute may be changed between requests.
     :param callback_sender: Optional asynchronous callback transport. Supplying
         one bypasses default network policy and is useful for deterministic tests.
     :param uuid_factory: Optional source for provider and agreement identifiers.
         A provider process identifier it yields must be usable as one request
         path segment; otherwise the request that needs it fails with
-        :class:`RuntimeError` before anything is stored.
+        ``RuntimeError`` before anything is stored.
     :param utc_clock: Optional UTC clock used for agreement timestamps and to
         decide which consumers have expired.
     :param expiry_sweep_interval: Positive time between two runs of
-        :meth:`terminate_expired` in :meth:`sweep_expired`.
+        [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired] in [``sweep_expired``][mc_server.tier2.connector.service.ConnectorService.sweep_expired].
     """
 
     def __init__(
@@ -180,6 +180,7 @@ class ConnectorService:
         if expiry_sweep_interval <= timedelta(0):
             raise ValueError("expiry_sweep_interval must be positive")
         self.automatic_progression = automatic_progression
+        """Whether provider transitions run automatically after each accepted request."""
         self._catalog = catalog
         self._state = DspState()
         self._sender = callback_sender if callback_sender is not None else PinnedHttpsJsonPoster()
@@ -273,7 +274,7 @@ class ConnectorService:
     def has_automatic_actions(self, batch: AutomaticBatch) -> bool:
         """Report whether a response-local holder has callbacks to release.
 
-        :param batch: Holder returned by :meth:`automatic_batch`.
+        :param batch: Holder returned by [``automatic_batch``][mc_server.tier2.connector.service.ConnectorService.automatic_batch].
         :return: Whether the holder contains at least one action.
         """
         return bool(batch.actions)
@@ -281,7 +282,7 @@ class ConnectorService:
     async def release_automatic(self, batch: AutomaticBatch) -> None:
         """Start one response's automatic callbacks after its body was sent.
 
-        :param batch: Holder returned by :meth:`automatic_batch`.
+        :param batch: Holder returned by [``automatic_batch``][mc_server.tier2.connector.service.ConnectorService.automatic_batch].
         """
         actions = tuple(batch.actions)
         batch.actions.clear()
@@ -313,7 +314,7 @@ class ConnectorService:
         cancelled at shutdown, the process is terminated locally all the same and
         its delivery is recorded as out of sync. A process skipped for a callback
         in flight is handled by a later run. Callback failures are logged;
-        :meth:`drain_automatic` waits for the started terminations.
+        [``drain_automatic``][mc_server.tier2.connector.service.ConnectorService.drain_automatic] waits for the started terminations.
 
         :raises TypeError: If the connector's clock does not return an aware datetime.
         """
@@ -335,7 +336,7 @@ class ConnectorService:
             )
 
     async def sweep_expired(self) -> None:
-        """Run :meth:`terminate_expired` once every sweep interval until cancelled."""
+        """Run [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired] once every sweep interval until cancelled."""
         while True:
             await asyncio.sleep(self._expiry_sweep_seconds)
             try:
@@ -908,7 +909,7 @@ class ConnectorService:
         resume, mints a new data credential and sends it as the data address's
         ``authorization`` endpoint property with ``authType`` ``bearer`` (DSP
         2025-1). The credential replaces the transfer's previous one when the
-        start is reserved; see :meth:`authorize_data_access` for when it is accepted.
+        start is reserved; see [``authorize_data_access``][mc_server.tier2.connector.service.ConnectorService.authorize_data_access] for when it is accepted.
 
         :param provider_pid: Provider transfer-process identifier.
         :raises DspProtocolError: If the agreement or its dataset no longer

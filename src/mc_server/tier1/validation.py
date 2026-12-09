@@ -37,7 +37,7 @@ def load_dsp_contract(contract_package: str, *profile_packages: str) -> OpenAPIC
     schemas shipped under ``profile/`` in each of ``profile_packages``.
 
     :param contract_package: Package shipping the ``openapi.yaml`` contract.
-    :param \\*profile_packages: Packages whose ``profile/`` schemas the contract references.
+    :param *profile_packages: Packages whose ``profile/`` schemas the contract references.
     :return: Contract parsed exclusively from package data.
     :raises DspSchemaError: If any bundled schema document is invalid.
     """

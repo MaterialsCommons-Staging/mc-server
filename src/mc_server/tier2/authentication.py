@@ -56,14 +56,14 @@ class ConsumerAuthenticator(Protocol):
     DSP leaves the semantics of authorization tokens outside the specification.
     The provider binds every negotiation, agreement and transfer to the party
     identifier returned here. A request that needs a party and authenticates
-    none is answered as :meth:`challenge` says, with ``401`` or ``400`` and a
+    none is answered as [``challenge``][mc_server.tier2.authentication.ConsumerAuthenticator.challenge] says, with ``401`` or ``400`` and a
     ``WWW-Authenticate`` challenge, before anything about the addressed process
     is looked up; an authenticated party that addresses a process or agreement
     that is not its own gets ``404``, as DSP requires of a client that is not
     authorized. Once a party's authentication expires, the provider
     terminates its open processes, since the party can no longer reach them. The
     interface is structural: an authenticator need not import or subclass
-    anything from :mod:`mc_server.tier2`.
+    anything from [``mc_server.tier2``][mc_server.tier2].
     """
 
     @property

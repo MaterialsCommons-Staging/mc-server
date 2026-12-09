@@ -116,13 +116,13 @@ def error_kind(operation_id: str) -> ErrorKind:
 
 
 class DspRoute(NamedTuple):
-    """The DSP area of a request path, as :func:`classify_route` determines it.
+    """The DSP area of a request path, as [``classify_route``][mc_server.tier1.errors.classify_route] determines it.
 
-    :param kind: DSP error kind of the route's area.
-    :param provider_pid: For a process area, the segment after the area name,
+    :ivar kind: DSP error kind of the route's area.
+    :ivar provider_pid: For a process area, the segment after the area name,
         which the router binds as the provider process identifier; ``""`` when
         absent or outside a process area.
-    :param creation: Whether the path is exactly a process area's creation path,
+    :ivar creation: Whether the path is exactly a process area's creation path,
         ``/<version>/negotiations/request`` or ``/<version>/transfers/request``.
     """
 
@@ -205,7 +205,7 @@ def authentication_failed(
 ) -> DspProtocolError:
     """Return the error of a negotiation or transfer request that authenticates no party.
 
-    Like :func:`process_not_found`, it depends only on the area, the route's
+    Like [``process_not_found``][mc_server.tier1.errors.process_not_found], it depends only on the area, the route's
     provider process segment and the authenticator's answer, so it reveals
     nothing about whether the process exists.
 

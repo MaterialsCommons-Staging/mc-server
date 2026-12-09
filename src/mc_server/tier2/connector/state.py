@@ -267,7 +267,7 @@ class DspState:
         """Commit an acknowledged negotiation callback when its token still matches.
 
         :param provider_pid: Provider process identifier to update.
-        :param token: Reservation token returned by :meth:`reserve_negotiation`.
+        :param token: Reservation token returned by [``reserve_negotiation``][mc_server.tier2.connector.state.DspState.reserve_negotiation].
         :param state: Newly acknowledged DSP state.
         :param agreement: Agreement to store, if an agreement was acknowledged.
         :return: Whether this reservation was still current and was committed.
@@ -291,7 +291,7 @@ class DspState:
         """Commit an acknowledged transfer callback when its token still matches.
 
         :param provider_pid: Provider transfer-process identifier to update.
-        :param token: Reservation token returned by :meth:`reserve_transfer`.
+        :param token: Reservation token returned by [``reserve_transfer``][mc_server.tier2.connector.state.DspState.reserve_transfer].
         :param state: Newly acknowledged DSP state.
         :return: Whether this reservation was still current and was committed.
         """
@@ -310,7 +310,7 @@ class DspState:
         """Record an unacknowledged negotiation callback failure.
 
         :param provider_pid: Provider process identifier to update.
-        :param token: Reservation token returned by :meth:`reserve_negotiation`.
+        :param token: Reservation token returned by [``reserve_negotiation``][mc_server.tier2.connector.state.DspState.reserve_negotiation].
         :param detail: Safe callback failure detail.
         :param retries: Delivery attempts used for the failed callback.
         :param state: State to enter regardless, for a transition the provider
@@ -335,7 +335,7 @@ class DspState:
         """Record an unacknowledged transfer callback failure.
 
         :param provider_pid: Provider transfer-process identifier to update.
-        :param token: Reservation token returned by :meth:`reserve_transfer`.
+        :param token: Reservation token returned by [``reserve_transfer``][mc_server.tier2.connector.state.DspState.reserve_transfer].
         :param detail: Safe callback failure detail.
         :param retries: Delivery attempts used for the failed callback.
         :param state: State to enter regardless, for a transition the provider

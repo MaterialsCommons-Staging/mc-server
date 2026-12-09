@@ -1,0 +1,11 @@
+# `mc_server`
+
+::: mc_server
+    options:
+      show_submodules: false
+
+::: mc_server.server
+
+::: mc_server.publications
+
+::: mc_server.dsp_schemas

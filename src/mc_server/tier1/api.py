@@ -87,7 +87,7 @@ def request_error(error: OpenAPIRequestError) -> OpenAPIResponse:
 def adapt_protocol_error(error: Exception, request: OpenAPIRequest) -> OpenAPIResponse:
     """Narrow the generic exception hook to DSP protocol exceptions.
 
-    Register it under :class:`~mc_server.tier1.errors.DspProtocolError`.
+    Register it under [``DspProtocolError``][mc_server.tier1.errors.DspProtocolError].
 
     :param error: Exception raised by an operation.
     :param request: Request that failed.
@@ -120,7 +120,7 @@ def unrouted_error(path: str, root_path: str = "") -> tuple[dict[str, JsonValue]
     """Return the ``404`` error document and headers for a path that reaches no DSP operation.
 
     Under the negotiation and transfer areas this is the uniform
-    :func:`~mc_server.tier1.errors.process_not_found` document with
+    [``process_not_found``][mc_server.tier1.errors.process_not_found] document with
     ``Cache-Control: no-store``; elsewhere it is a ``CatalogError``.
 
     :param path: Decoded request path.
@@ -163,8 +163,8 @@ def install_route_error_handlers(app: ServeApp) -> None:
     (``404``), a method the route does not serve (``405``, keeping ``Allow`` with
     its methods sorted, which is ``POST`` on the two process creation paths) and
     an unexpected failure (``500``, with no detail) answer with the error document
-    of the area the path belongs to (see :func:`~mc_server.tier1.errors.classify_route`):
-    the uniform :func:`~mc_server.tier1.errors.process_not_found` document under
+    of the area the path belongs to (see [``classify_route``][mc_server.tier1.errors.classify_route]):
+    the uniform [``process_not_found``][mc_server.tier1.errors.process_not_found] document under
     the negotiation and transfer areas, which also carry ``Cache-Control:
     no-store``, and a ``CatalogError`` elsewhere. Errors that operations return
     themselves are unaffected. Trailing-slash redirects are disabled, so a
@@ -184,12 +184,12 @@ def create_tier1_app(catalogue: CatalogService, *, debug: bool = False) -> Serve
     Routes, methods, body schemas, status codes, and media types come from the
     packaged three-operation Tier 1 contract; there are no negotiation or
     transfer routes. Requests that reach no operation answer with DSP JSON error
-    documents (see :func:`install_route_error_handlers`).
+    documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     :param catalogue: Catalogue service whose operations are exposed.
     :param debug: Whether Starlette debug responses are enabled for unexpected failures.
     :return: Mountable serving application.
-    :raises TypeError: If ``catalogue`` is not a :class:`~mc_server.tier1.catalogue.CatalogService`.
+    :raises TypeError: If ``catalogue`` is not a [``CatalogService``][mc_server.tier1.catalogue.CatalogService].
     """
     if not isinstance(catalogue, CatalogService):
         raise TypeError("catalogue must be a CatalogService")

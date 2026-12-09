@@ -5,7 +5,7 @@ data address carrying a per-transfer credential (``authorization`` endpoint
 property, ``authType`` ``bearer``). This application serves such a dataset's
 file to a request presenting that credential as ``Authorization: Bearer
 <credential>``, while the connector accepts it (see
-:meth:`~mc_server.tier2.connector.service.ConnectorService.authorize_data_access`).
+[``authorize_data_access``][mc_server.tier2.connector.service.ConnectorService.authorize_data_access]).
 It is neither a DSP endpoint nor a Tier 1 distribution: failures answer as an
 RFC 6750 protected resource.
 """
@@ -60,7 +60,7 @@ def _rfc6750(status_code: int, error: str, description: str) -> Response:
 
 
 class _DataPlane:
-    """Answer every request below the mount point; see :func:`create_data_plane_app`."""
+    """Answer every request below the mount point; see [``create_data_plane_app``][mc_server.tier2.data_plane.create_data_plane_app]."""
 
     def __init__(self, provider: MCDSPProvider, files: Mapping[str, tuple[str, Path]]) -> None:
         self.provider = provider
@@ -126,7 +126,7 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
     once. Every response carries ``Cache-Control:
     no-store``, and failures answer as an RFC 6750 protected resource with a
     ``Bearer`` challenge whose realm is
-    :data:`~mc_server.tier2.data_plane.DATA_PLANE_REALM`:
+    [``DATA_PLANE_REALM``][mc_server.tier2.data_plane.DATA_PLANE_REALM]:
 
     - other methods: ``405`` with ``Allow: GET, HEAD``, on every path below
       the mount point;
@@ -141,7 +141,7 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
     :param files: Mount-relative request paths (such as ``/dataset4.csv``),
         each mapped to the dataset identifier it belongs to and the file served.
     :return: Mountable serving application.
-    :raises TypeError: If ``provider`` is not a :class:`MCDSPProvider` or an
+    :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider] or an
         entry of ``files`` is malformed.
     :raises ValueError: If a path is not a single absolute path.
     """

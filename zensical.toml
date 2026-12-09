@@ -1,0 +1,184 @@
+[project]
+site_name = "mc-dsp-server"
+repo_url = "https://github.com/rartino/mc-dsp-server"
+site_url = "https://rartino.github.io/mc-dsp-server/"
+site_description = "Prototype server for the Materials Commons tiers of the Dataspace Protocol (DSP), DCAT-3 and DCAT-AP"
+site_author = "Materials Commons Contributors"
+edit_uri = "edit/main/docs/"
+repo_name = "rartino/mc-dsp-server"
+copyright = 'Maintained by <a href="https://github.com/MaterialsCommons-Staging">Materials Commons</a>.'
+
+nav = [
+    { "Home" = "index.md" },
+    { "API reference" = [
+        "reference/index.md",
+        { "mc_server" = "reference/mc_server.md" },
+        { "mc_server.tier0" = "reference/tier0.md" },
+        { "mc_server.tier1" = "reference/tier1.md" },
+        { "mc_server.tier2" = "reference/tier2.md" },
+        { "mc_server.anonymous_session" = "reference/anonymous_session.md" },
+    ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+    "announce.dismiss",
+    "content.code.annotate",
+    "content.action.edit",
+    "content.action.view",
+    "content.code.copy",
+    "content.code.select",
+    "content.footnote.tooltips",
+    "content.tabs.link",
+    "content.tooltips",
+    "navigation.footer",
+    "navigation.indexes",
+    "navigation.tabs",
+    "navigation.instant",
+    "navigation.instant.prefetch",
+    "navigation.path",
+    "navigation.prune",
+    "navigation.top",
+    "navigation.tracking",
+    "search.highlight",
+]
+
+[project.theme.icon]
+previous = "fontawesome/solid/angle-left"
+next = "fontawesome/solid/angle-right"
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "white"
+accent = "deep orange"
+toggle.icon =  "material/brightness-7"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "black"
+accent = "deep orange"
+toggle.icon =  "material/brightness-4"
+toggle.name = "Switch to system preference"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/rartino/mc-dsp-server"
+
+# ===========================================================================
+# BEGIN Zensical defaults - restated, not project choices
+#
+# Zensical enables a set of Markdown extensions out of the box, but a project
+# that declares ANY markdown_extensions REPLACES that set instead of extending
+# it: zensical/config.py reads them via
+#     config.get("markdown_extensions", DEFAULT_MARKDOWN_EXTENSIONS)
+# which is a fallback, not a merge. Every default left out here is therefore
+# silently switched off - that is how `!!! note` callouts ended up rendering as
+# literal text before "admonition" was restored in the mc-dsp-tiers site, whose
+# configuration this one follows.
+#
+# The entries below reproduce Zensical 0.0.46's defaults, so the effective set
+# is visible in one file. Treat them as upstream values: re-check them against
+# DEFAULT_MARKDOWN_EXTENSIONS whenever ZENSICAL_VERSION changes in the
+# Makefile, and put anything this project actually chooses in the
+# project-specific block that follows.
+#
+# Two exceptions to "verbatim", both called out where they occur:
+#   - pymdownx.superfences and toc are customized, so they live in the
+#     project-specific block below rather than here (TOML forbids defining the
+#     same table twice).
+#   - pymdownx.smartsymbols is a default this project deliberately turns off;
+#     it stays here, commented out, with the reasoning next to it.
+# ===========================================================================
+
+[project.markdown_extensions.abbr]
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.def_list]
+[project.markdown_extensions.footnotes]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.pymdownx.betterem]
+[project.markdown_extensions.pymdownx.caret]
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.inlinehilite]
+[project.markdown_extensions.pymdownx.keys]
+[project.markdown_extensions.pymdownx.magiclink]
+[project.markdown_extensions.pymdownx.mark]
+[project.markdown_extensions.pymdownx.tilde]
+
+# Deliberately left disabled, though Zensical enables it by default:
+# pymdownx.smartsymbols silently rewrites (c), (r), (tm), +/-, -->, <--, =/=
+# and fractions such as 1/2 wherever they appear in prose. In protocol and API
+# documentation those sequences are real content rather than typographic
+# shorthand (in mc-dsp-tiers it turned the "(c)" of an (a)/(b)/(c) enumeration
+# into a copyright sign), and because the substitution happens silently the
+# damage is easy to miss in review. The prettier glyphs are not worth that risk.
+# [project.markdown_extensions.pymdownx.smartsymbols]
+
+[project.markdown_extensions.pymdownx.arithmatex]
+generic = true
+
+[project.markdown_extensions.pymdownx.emoji]
+emoji_generator = "zensical.extensions.emoji.to_svg"
+emoji_index = "zensical.extensions.emoji.twemoji"
+
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+combine_header_slug = true
+
+[project.markdown_extensions.pymdownx.tasklist]
+custom_checkbox = true
+
+# ===========================================================================
+# END Zensical defaults
+# ===========================================================================
+
+# Project-specific extensions and overrides of the defaults above.
+
+# Overrides the default superfences config, which declares the same mermaid
+# fence but leaves "format" implicit.
+[project.markdown_extensions.pymdownx.superfences]
+
+[[project.markdown_extensions.pymdownx.superfences.custom_fences]]
+name = "mermaid"
+class = "mermaid"
+format = "pymdownx.superfences.fence_code_format"
+
+# Zensical defaults this to permalink = true as well; kept here because the
+# docs depend on the anchor links rather than merely inheriting them.
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.extra.version]
+provider = "mike"
+
+# API reference, generated from the docstrings by static analysis (nothing is
+# imported). Docstrings use Sphinx field lists (`:param:`, `:return:`,
+# `:raises:`) and cross-reference other objects by full path as
+# [`name`][mc_server.module.name]. Zensical does not fail the build on a
+# reference that does not resolve: it is left as literal text, which
+# `make docs` catches with scripts/check_references.py.
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "sphinx"
+# Hide every underscore name, dunders included (the default shows them), such as
+# the package's lazy-import __getattr__.
+filters = ["!^_"]
+members_order = "source"
+show_root_heading = true
+show_root_full_path = true
+show_signature_annotations = true
+separate_signature = true
+show_symbol_type_heading = true
+show_symbol_type_toc = true
