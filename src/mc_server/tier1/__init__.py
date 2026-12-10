@@ -7,11 +7,14 @@ it never depends on [``mc_server.tier2``][mc_server.tier2].
 """
 
 from .api import (
+    OwnProcess,
     adapt_protocol_error,
+    adapt_recursion_error,
     catalogue_operations,
     create_tier1_app,
     install_route_error_handlers,
     request_error,
+    route_error_document,
     unrouted_error,
 )
 from .catalogue import CatalogService, CatalogueRepresentation
@@ -32,11 +35,14 @@ __all__ = [
     "MATERIALS_COMMONS_DSP_TIER1_PROFILE",
     "CatalogService",
     "CatalogueRepresentation",
+    "OwnProcess",
     "Tier1Config",
     "adapt_protocol_error",
+    "adapt_recursion_error",
     "catalogue_operations",
     "create_tier1_app",
     "install_route_error_handlers",
     "request_error",
+    "route_error_document",
     "unrouted_error",
 ]

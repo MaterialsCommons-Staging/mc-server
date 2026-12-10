@@ -106,6 +106,85 @@ ahead of the Tier 2 specification.
 Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
 `/dsp/tier1` answer with `application/json` DSP error documents.
 
+## Untrusted input
+
+Every request is untrusted. The rules below hold on every mount, with the
+released *httk-serve* 2.1.5 and with later releases, because mc-server
+enforces them itself.
+
+**Limits.** `create_app(..., limits={...})` takes one optional dictionary;
+omitted keys keep their defaults, an unknown key or a value that is not a
+positive `int` is refused at construction.
+
+| Key | Default | Bounds |
+| --- | --- | --- |
+| `request_body_bytes` | 1 MiB | every request body, declared or streamed |
+| `json_depth` | 64 | nesting of a parsed request body |
+| `identifier_length` | 1024 | a consumer-supplied `consumerPid` or `agreementId` |
+| `url_length` | 2048 | a `callbackAddress` |
+| `callback_concurrency` | 32 | outbound callbacks in flight (default sender) |
+| `callback_concurrency_per_host` | 4 | reserved |
+| `processes_per_party`, `processes` | 1000, 100000 | reserved |
+| `pending_callbacks_per_party`, `pending_callbacks` | 16, 1024 | reserved |
+| `terminal_retention_seconds`, `agreement_retention_seconds` | 7 days, 30 days | reserved |
+| `expired_party_grace_seconds` | 1 hour | reserved |
+
+Reserved keys are validated now and enforced by a later phase; until then
+the number of processes a party can open is not bounded.
+
+**Request boundary.** A path holding a control character (U+0000 to U+001F or
+U+007F) answers `404` before routing. A `Content-Length` that is not one field
+of decimal digits answers `400`; a body over `request_body_bytes`, declared or
+streamed, answers `413` (declared in both OpenAPI contracts). A body nesting
+deeper than `json_depth`, or holding a non-finite number or a lone surrogate,
+answers `400`. No application redirects a trailing slash, so no response
+builds a `Location` from the request's `Host`. At the session endpoint these
+answers are its own `{"error"}` objects, under `/dsp` and `/dsp/tier1` DSP
+error documents, and elsewhere fixed plain text. A streamed body is counted
+only as an application reads it. A response that has already started, such as
+a streamed file, is truncated, not replaced, when an oversize body is detected
+afterwards; how the client sees that depends on the Starlette version. Once a
+client disconnects, nothing more is sent and the request ends silently.
+
+**No echo.** No response carries a value taken from the request: not its
+path, query, headers or body, not even escaped. Error reasons are fixed
+server text, and headers are built by the server. The one exception is the
+protocol-required one: the `consumerPid` an authenticated party chose for its
+own process appears in that party's own process documents, including errors
+about that process once it is resolved. Errors raised before the party's own
+process is resolved, and every response to another party, carry empty
+process identifiers. Diagnostics log identifiers, codes and URLs with `%r`.
+
+**Identifiers.** A `consumerPid` or `agreementId` must be 1 to
+`identifier_length` visible ASCII characters (U+0021 to U+007E); anything else
+answers `400` `invalid-message`, naming the field only. The party identifier an
+authenticator returns must be visible ASCII of at most 4096 characters;
+anything else is an internal error (`500`), logged once.
+
+**Callback addresses.** A `callbackAddress` must be at most `url_length`
+characters of `https` URL with a host, no user information, no query or
+fragment (not even an empty `?` or `#`), a port from 1 to 65535 if one is
+written, an IDNA-valid host and an ASCII path without controls. `localhost`,
+`*.localhost` and numeric host shorthands such as `127.1` or `2130706433` are
+refused, as is a literal address in an explicit table of rejected networks
+(private, loopback, link-local, shared, documentation, benchmarking,
+multicast and reserved ranges, and the IPv6 forms embedding IPv4: mapped,
+compatible, NAT64, 6to4 and Teredo, whose embedded addresses are re-checked).
+A refused address answers `400` `invalid-callback` with a fixed reason and
+creates nothing. `create_app(..., allow_private_callback_addresses=True)`
+admits private and loopback targets for test harnesses only; the TCK harness
+uses it. The offer a negotiation stores and sends back is the server's own
+offer, not the consumer's copy.
+
+**Pending an *httk-serve* release.** The default callback sender is
+*httk-serve*'s `PinnedHttpsJsonPoster`. In 2.1.5 it checks the addresses a
+callback host resolves to with the interpreter's `is_global`, which admits a
+NAT64 address embedding a private IPv4 address, and it resolves through the
+event loop's unbounded default executor. A per-host concurrency bound
+(`callback_concurrency_per_host`) also needs a newer poster. These close with
+the next *httk-serve* release; mc-server itself already applies its own table
+to literal addresses at admission.
+
 !!! tip "Quick links"
 
     - **API reference**: [the `mc_server` package](reference/index.md)

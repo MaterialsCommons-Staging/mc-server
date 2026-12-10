@@ -1,6 +1,7 @@
 """Adapt the full DSP Tier 2 contract: the Tier 1 catalogue plus the connector."""
 
 import asyncio
+import logging
 import re
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
@@ -12,6 +13,8 @@ from httk.serve.http import ServeApp
 from httk.serve.http.identifiers import is_json_encodable_text
 from httk.serve.http.openapi import (
     OpenAPIRequest,
+    OpenAPIRequestError,
+    OpenAPIResponse,
     OperationBinding,
     OperationContext,
     create_openapi_app,
@@ -20,7 +23,14 @@ from httk.serve.http.openapi import (
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from mc_server.tier1 import adapt_protocol_error, catalogue_operations, install_route_error_handlers, request_error
+from mc_server.tier1 import (
+    adapt_protocol_error,
+    adapt_recursion_error,
+    catalogue_operations,
+    install_route_error_handlers,
+    request_error,
+    route_error_document,
+)
 from mc_server.tier1.errors import (
     DspProtocolError,
     authentication_failed,
@@ -28,13 +38,23 @@ from mc_server.tier1.errors import (
     error_kind,
     process_not_found,
 )
+from mc_server.tier1.messages import check_json_body, is_visible_ascii_identifier
 
-from .authentication import AuthenticatedParty
 from .provider import MCDSPProvider
 from .validation import mcdsp_contract
 
-_CONSUMER: ContextVar[AuthenticatedParty | None] = ContextVar("mc_server_tier2_consumer", default=None)
-"""Party authenticated by the gate for the request being served."""
+_LOGGER = logging.getLogger(__name__)
+
+_PARTY_MAX_LENGTH = 4096
+"""Most characters of the party identifier an authenticator may return.
+
+The bound is fixed, independent of the ``identifier_length`` limit on
+consumer-chosen identifiers: the party is server-side state, and a deployment
+that tightens message identifiers must not break its own authenticated parties.
+"""
+
+_PARTY_LOG_LENGTH = 64
+"""Most characters of a malformed party identifier that are logged."""
 
 
 def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
@@ -87,10 +107,11 @@ async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
     """
     extras: dict[str, object] = {}
     kind = error_kind(request.operation.operation_id)
+    check_json_body(request.body, kind, provider.limits["json_depth"])
     if kind != "catalog":
         consumer = _CONSUMER.get()
         if consumer is None:
-            raise process_not_found(kind, request.path_params.get("providerPid", ""))
+            raise process_not_found(kind)
         extras["consumer"] = consumer.party
         extras["consumer_expires_at"] = consumer.expires_at
     batch = provider.connector.automatic_batch()
@@ -108,10 +129,43 @@ _FIELD_VALUE = re.compile(r"[\x20-\x7e]+")
 
 @dataclass(frozen=True, slots=True)
 class _Party:
-    """The values the gate validated, used for the rest of the request."""
+    """The values the gate validated, used for the rest of the request.
+
+    ``process`` holds the stored ``providerPid`` and ``consumerPid`` of the
+    process the request addresses, once the gate has resolved it as the
+    party's own; it is ``None`` on the creation paths.
+    """
 
     party: str
     expires_at: datetime | None
+    process: tuple[str, str] | None = None
+
+
+_CONSUMER: ContextVar[_Party | None] = ContextVar("mc_server_tier2_consumer", default=None)
+"""Party authenticated by the gate for the request being served."""
+
+
+def _own_process() -> tuple[str, str]:
+    """Return the stored identifiers of the process the gate resolved for its own party, or empty ones."""
+    consumer = _CONSUMER.get()
+    if consumer is None or consumer.process is None:
+        return "", ""
+    return consumer.process
+
+
+def _request_error(error: OpenAPIRequestError) -> OpenAPIResponse:
+    """Answer an adapter request failure with a fixed-text DSP error carrying only the party's own pids."""
+    return request_error(error, _own_process())
+
+
+def _adapt_protocol_error(error: Exception, request: OpenAPIRequest) -> OpenAPIResponse:
+    """Answer a DSP protocol exception, carrying no process identifier but the party's own."""
+    return adapt_protocol_error(error, request, _own_process())
+
+
+def _adapt_recursion_error(error: Exception, request: OpenAPIRequest) -> OpenAPIResponse:
+    """Answer a body too deep for the interpreter stack, carrying no process identifier but the party's own."""
+    return adapt_recursion_error(error, request, _own_process())
 
 
 class _ConsumerGate:
@@ -176,17 +230,31 @@ class _ConsumerGate:
                 or not is_json_encodable_text(reason)
             ):
                 raise RuntimeError("the consumer authenticator returned a malformed challenge")
-            error = authentication_failed(kind, provider_pid, status_code=status_code, code=code, reason=reason)
+            error = authentication_failed(kind, status_code=status_code, code=code, reason=reason)
             response = JSONResponse(
                 error.as_document(), status_code=status_code, headers={"WWW-Authenticate": www_authenticate}
             )
             await response(scope, receive, send_no_store)
             return
         party = _party(consumer)
-        if not creation and not await self.provider.connector.owns(kind, provider_pid, party.party):
-            response = JSONResponse(process_not_found(kind, provider_pid).as_document(), status_code=404)
-            await response(scope, receive, send_no_store)
+        if not is_visible_ascii_identifier(party.party, _PARTY_MAX_LENGTH):
+            # An authenticator bug, not a client error: the party must be a bounded visible-ASCII identifier.
+            _LOGGER.error(
+                "the consumer authenticator returned a party that is not a bounded visible-ASCII identifier: %r",
+                party.party[:_PARTY_LOG_LENGTH],
+            )
+            document, headers = route_error_document(
+                classify_route(scope["path"], scope.get("root_path", "")), 500, "internal-error", "internal error"
+            )
+            await JSONResponse(document, status_code=500, headers=headers)(scope, receive, send_no_store)
             return
+        if not creation:
+            process = await self.provider.connector.owned_pids(kind, provider_pid, party.party)
+            if process is None:
+                response = JSONResponse(process_not_found(kind).as_document(), status_code=404)
+                await response(scope, receive, send_no_store)
+                return
+            party = _Party(party.party, party.expires_at, process)
         token = _CONSUMER.set(party)
         try:
             await self.app(scope, receive, send_no_store)
@@ -234,13 +302,31 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     body passes schema validation, which depends only on the body, and before
     any other check. Every negotiation and transfer response carries
     ``Cache-Control: no-store``. Version discovery and the catalogue need no
-    authorization. While the application runs, its lifespan terminates the open
+    authorization. A malformed answer from the authenticator is an internal
+    error, including a party identifier that is not 1 to 4096 visible ASCII
+    characters, a fixed bound independent of the ``identifier_length`` limit;
+    it is logged.
+
+    No response carries a value taken from the request. Error reasons are fixed
+    server text, and a negotiation or transfer error document carries in
+    ``providerPid`` and ``consumerPid`` only the identifiers stored on the
+    authenticated party's own process that the path addresses; otherwise both
+    are ``""``. The single exception is protocol-required: a party's own
+    ``consumerPid``, which it chose, appears in the documents of its own
+    processes. A request body nested deeper than the ``json_depth`` of
+    [``limits``][mc_server.tier2.provider.MCDSPProvider.limits], or holding a
+    non-finite number or a lone surrogate, answers ``400``, as does one too
+    deep for the interpreter stack. The ``request_body_bytes`` limit is
+    enforced by the composing server's request boundary (see
+    [``RequestBoundary``][mc_server.boundary.RequestBoundary]), not here. While the application runs, its lifespan terminates the open
     processes of parties whose authentication has expired (see
     [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired]). Requests that reach no operation answer with DSP JSON error
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     :param provider: In-memory provider whose business operations are exposed.
-    :param debug: Whether Starlette debug responses are enabled for unexpected failures.
+    :param debug: Whether Starlette debug responses are enabled for unexpected
+        failures. Starlette's debug page renders request data, so this is for
+        development only.
     :return: Mountable serving application with the provider on ``app.state``.
     :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider].
     :raises RuntimeError: If the packaged contract uses an unsupported construct.
@@ -263,15 +349,15 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     app = create_openapi_app(
         contract,
         _operations(provider),
-        request_error_handler=request_error,
-        exception_handlers={DspProtocolError: adapt_protocol_error},
+        request_error_handler=_request_error,
+        exception_handlers={DspProtocolError: _adapt_protocol_error, RecursionError: _adapt_recursion_error},
         request_scope=partial(_scope, provider),
         scope_names=("_automatic_batch", "consumer", "consumer_expires_at"),
         lifespan=lifespan,
         debug=debug,
         path_converters={"id": "path"},
     )
-    install_route_error_handlers(app)
+    install_route_error_handlers(app, _own_process)
     app.add_middleware(_ConsumerGate, provider=provider)
     app.state.dsp_provider = provider
     return app

@@ -17,8 +17,17 @@ document at the root.
 
 The session endpoint is ``<root>/session`` for the version-discovery root
 ``<root>`` (``/dsp``); it lies outside the versioned DSP paths and needs no
-authorization. A request whose decoded path under ``/dsp`` contains a control
-character never reaches routing: it answers the DSP not-found error of its area.
+authorization.
+
+Every request first passes the [``RequestBoundary``][mc_server.boundary.RequestBoundary]:
+a decoded path containing a control character never reaches routing, and a
+request body over the ``request_body_bytes`` limit is refused, both answered
+at the session endpoint with its ``{"error"}`` object, otherwise under ``/dsp``
+with the DSP error document of the path's area, and elsewhere with fixed plain
+text. No response carries a value taken from the request;
+the single exception is a consumer's own ``consumerPid`` in the documents of its
+own processes. No application of the composition redirects a trailing-slash
+path, so no ``Location`` header is ever built from the request's ``Host``.
 """
 
 import hashlib
@@ -35,6 +44,8 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mc_server.anonymous_session import AnonymousSessions, create_anonymous_session_app
+from mc_server.boundary import RequestBoundary
+from mc_server.limits import Limits, resolve_limits
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     IANA_MEDIA_TYPE_CSV,
@@ -49,7 +60,7 @@ from mc_server.tier0 import (
     create_dcat_ap_get_app,
     create_discovery_app,
 )
-from mc_server.tier1 import DSP_SPECIFICATION_IRI, Tier1Config, create_tier1_app, unrouted_error
+from mc_server.tier1 import DSP_SPECIFICATION_IRI, Tier1Config, create_tier1_app
 from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app
 
 LICENSE = "http://creativecommons.org/licenses/by/4.0/"
@@ -58,16 +69,13 @@ DATASET1 = PACKAGE_DIRECTORY / "dataset1.csv"
 DATASET2 = PACKAGE_DIRECTORY / "dataset2.json"
 DATASET4 = PACKAGE_DIRECTORY / "dataset4.csv"
 PARTNER_SERVICE = "https://partner.example/services/dsp"
+_DSP_MOUNT = "/dsp"
+_TIER1_MOUNT = "/dsp/tier1"
 _SESSION_PATH = "/dsp/session"
 _DATA_MOUNT = "/data"
 _PROTECTED = ("dataset4", "/dataset4.csv", DATASET4)
 """The negotiated-access dataset's name, data-plane path and file: one row for its publication and the data plane."""
 _NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _has_control_character(path: str) -> bool:
-    """Return whether a decoded path contains a C0 control character or DEL."""
-    return any(ord(character) < 0x20 or ord(character) == 0x7F for character in path)
 
 
 def _route_path(scope: Scope) -> str:
@@ -94,31 +102,6 @@ class _SessionEndpoint:
             await self.app(scope, receive, send)
             return
         await JSONResponse({"error": "not_found"}, status_code=404, headers=_NO_STORE)(scope, receive, send)
-
-
-class _RejectControlCharacters:
-    """Answer a ``/dsp`` path holding a C0 control character or DEL with a DSP ``404`` before routing.
-
-    The path is taken relative to the mount point, and ``/dsp`` must be its
-    whole first segment. Starlette route patterns end in ``$``, which also
-    matches before a final newline, so such paths could otherwise reach an
-    operation under a name that is not the route's.
-    """
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-        path = _route_path(scope)
-        if not (path == "/dsp" or path.startswith("/dsp/")) or not _has_control_character(path):
-            await self.app(scope, receive, send)
-            return
-        root = "/dsp/tier1" if path == "/dsp/tier1" or path.startswith("/dsp/tier1/") else "/dsp"
-        document, headers = unrouted_error(path, root)
-        await JSONResponse(document, status_code=404, headers=headers)(scope, receive, send)
 
 
 def _dataset(base: str, identity: str, title: str, description: str, access_url: str, path: Path) -> Dataset:
@@ -165,18 +148,31 @@ def create_app(
     *,
     callback_sender: WebhookSender | None = None,
     sessions: AnonymousSessions | None = None,
+    limits: Limits | None = None,
+    allow_private_callback_addresses: bool = False,
 ):
     """Create the file, data-plane, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery apps.
 
-    :param public_base_url: Public HTTPS origin.
+    :param public_base_url: Public HTTPS origin, in visible ASCII.
     :param callback_sender: Optional callback transport for controlled deployments or tests.
     :param sessions: Optional anonymous-session issuer, for example with a fixed key
         and clock in tests; by default one with a random per-process key. The
         Tier 2 connector shares its clock, for agreement timestamps and to
         decide which sessions have expired.
+    :param limits: Partial [``Limits``][mc_server.limits.Limits], resolved once
+        against [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] and passed
+        to the request boundary, the Tier 1 catalogue and the Tier 2 provider.
+    :param allow_private_callback_addresses: Admit consumer callback addresses
+        on private, loopback or other rejected addresses and ``localhost``; for
+        tests and closed networks only (see
+        [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider]).
     :return: Composed ASGI application, exposing the issuer as
         ``app.state.prototype_sessions``.
+    :raises TypeError: If a limit is not an ``int``.
+    :raises ValueError: If ``limits`` names an unknown limit or a non-positive
+        value, or ``public_base_url`` is not a visible-ASCII HTTPS origin.
     """
+    resolved_limits = resolve_limits(limits)
     base = public_base_url.rstrip("/")
     if sessions is None:
         sessions = AnonymousSessions()
@@ -264,7 +260,7 @@ def create_app(
     provider = MCDSPProvider(
         Tier1Config(
             public_base_url=base,
-            dsp_mount="/dsp",
+            dsp_mount=_DSP_MOUNT,
             service_id=dsp_service,
             service_title="Materials Commons Tier 2 DSP service",
             participant_id=f"{base}/participants/example",
@@ -278,7 +274,7 @@ def create_app(
         ),
         tier1_config=Tier1Config(
             public_base_url=base,
-            dsp_mount="/dsp/tier1",
+            dsp_mount=_TIER1_MOUNT,
             service_id=f"{base}/services/dsp-tier1",
             service_title="Materials Commons Tier 1 catalogue service",
             participant_id=f"{base}/participants/example",
@@ -294,19 +290,21 @@ def create_app(
         store=store,
         callback_sender=callback_sender,
         utc_clock=sessions.clock,
+        limits=resolved_limits,
+        allow_private_callback_addresses=allow_private_callback_addresses,
     )
+    files = create_file_map_app({"/dataset1.csv": DATASET1, "/dataset2.json": DATASET2})
+    # Starlette would build a trailing-slash redirect's Location from the request's Host.
+    files.router.redirect_slashes = False
     app = compose_asgi_apps(
         [
-            ASGIAppMount(
-                "/files",
-                create_file_map_app({"/dataset1.csv": DATASET1, "/dataset2.json": DATASET2}),
-            ),
+            ASGIAppMount("/files", files),
             ASGIAppMount(
                 _DATA_MOUNT,
                 create_data_plane_app(provider, {_PROTECTED[1]: (f"{base}/datasets/{_PROTECTED[0]}", _PROTECTED[2])}),
             ),
-            ASGIAppMount("/dsp", create_dsp_app(provider)),
-            ASGIAppMount("/dsp/tier1", create_tier1_app(provider.tier1_catalog)),
+            ASGIAppMount(_DSP_MOUNT, create_dsp_app(provider)),
+            ASGIAppMount(_TIER1_MOUNT, create_tier1_app(provider.tier1_catalog, limits=resolved_limits)),
             ASGIAppMount(
                 "/mc-dcat-ap/prototype",
                 create_dcat_ap_get_app(provider.tier1_catalog.dcat_catalogue),
@@ -317,7 +315,13 @@ def create_app(
     # An exact-path route ahead of the mounts: Mount("/dsp") would otherwise take the
     # request, and a Mount("/dsp/session") never matches the bare path.
     app.router.routes.insert(0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions))))
-    app.add_middleware(_RejectControlCharacters)
+    app.router.redirect_slashes = False
+    app.add_middleware(
+        RequestBoundary,
+        request_body_bytes=resolved_limits["request_body_bytes"],
+        dsp_roots=(_DSP_MOUNT, _TIER1_MOUNT),
+        json_error_paths=(_SESSION_PATH,),
+    )
     app.state.prototype_sessions = sessions
     app.state.prototype_store = store
     app.state.prototype_provider = provider

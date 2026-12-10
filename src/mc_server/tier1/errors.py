@@ -1,9 +1,7 @@
 """DSP protocol error model shared by the catalogue and the connector."""
 
-from collections.abc import Mapping
 from typing import Any, Literal, NamedTuple
 
-from httk.serve.http.identifiers import is_json_encodable_text
 from httk.serve.jsondata import JsonValue
 
 from .config import DSP_VERSION
@@ -22,10 +20,14 @@ class DspProtocolError(Exception):
 
     :param kind: DSP area whose official error document must be emitted.
     :param status_code: HTTP status suitable for the adapter response.
-    :param detail: Safe human-readable failure detail.
+    :param detail: Fixed human-readable failure reason, server text that never
+        carries a value taken from the request.
     :param code: Optional machine-readable DSP error code.
     :param provider_pid: Provider process identifier, when one is known.
-    :param consumer_pid: Consumer process identifier, when one is known.
+    :param consumer_pid: Consumer process identifier, when one is known. The
+        HTTP adapters emit the two identifiers only when they are those of the
+        authenticated party's own addressed process (see
+        [``protocol_error_document``][mc_server.tier1.errors.protocol_error_document]).
     """
 
     def __init__(
@@ -121,7 +123,8 @@ class DspRoute(NamedTuple):
     :ivar kind: DSP error kind of the route's area.
     :ivar provider_pid: For a process area, the segment after the area name,
         which the router binds as the provider process identifier; ``""`` when
-        absent or outside a process area.
+        absent or outside a process area. It is used to look the process up,
+        never echoed in a response.
     :ivar creation: Whether the path is exactly a process area's creation path,
         ``/<version>/negotiations/request`` or ``/<version>/transfers/request``.
     """
@@ -156,106 +159,111 @@ def classify_route(path: str, root_path: str = "") -> DspRoute:
     return DspRoute("catalog", "", False)
 
 
-def _route_provider_pid(provider_pid: str) -> str:
-    """Return the provider process identifier a uniform process error may carry."""
-    if provider_pid == "request" or not is_json_encodable_text(provider_pid):
-        return ""
-    return provider_pid
+def process_error_document(
+    kind: ProcessKind, reason: str, code: str, provider_pid: str = "", consumer_pid: str = ""
+) -> dict[str, JsonValue]:
+    """Build a negotiation or transfer error document that echoes nothing from the request.
 
-
-def process_error_document(kind: ProcessKind, reason: str, code: str, provider_pid: str = "") -> dict[str, JsonValue]:
-    """Build a negotiation or transfer error document that echoes no request body value.
-
-    ``providerPid`` is the route's provider process segment, or ``""`` when it is
-    absent, is ``request`` or cannot be encoded; ``consumerPid`` is always ``""``.
+    ``providerPid`` and ``consumerPid`` may be only the identifiers stored on a
+    process the authenticated party owns, which the server generated or that
+    party chose itself; otherwise they are ``""``.
 
     :param kind: Process area.
-    :param reason: Safe human-readable failure reason.
+    :param reason: Fixed human-readable failure reason.
     :param code: Machine-readable DSP error code.
-    :param provider_pid: Provider process segment of the route, if any.
+    :param provider_pid: Stored ``providerPid`` of the party's own process, or ``""``.
+    :param consumer_pid: Stored ``consumerPid`` of the party's own process, or ``""``.
     :return: Fresh error document.
     """
-    return error_document(kind, reason, code=code, provider_pid=_route_provider_pid(provider_pid), consumer_pid="")
+    return error_document(kind, reason, code=code, provider_pid=provider_pid, consumer_pid=consumer_pid)
 
 
-def process_not_found(kind: ProcessKind, provider_pid: str = "") -> DspProtocolError:
+def process_not_found(kind: ProcessKind) -> DspProtocolError:
     """Return the one uniform not-found error of a negotiation or transfer endpoint.
 
     The same error answers, for an authenticated party, an unknown process, a
     process owned by another party, an unknown or foreign agreement, and an
     unrouted path under a process area, so none of these cases can be told
-    apart. It depends only on the area and the route's provider process segment.
+    apart. It depends only on the area: ``providerPid`` and ``consumerPid`` are
+    both ``""``.
 
     :param kind: Process area.
-    :param provider_pid: Provider process segment of the route, if any.
-    :return: 404 ``not-found`` error with fixed reason and an empty ``consumerPid``.
+    :return: 404 ``not-found`` error with a fixed reason and empty process identifiers.
     """
-    return DspProtocolError(
-        kind,
-        404,
-        "not found",
-        code="not-found",
-        provider_pid=_route_provider_pid(provider_pid),
-        consumer_pid="",
-    )
+    return DspProtocolError(kind, 404, "not found", code="not-found", provider_pid="", consumer_pid="")
 
 
-def authentication_failed(
-    kind: ProcessKind, provider_pid: str, *, status_code: int, code: str, reason: str
-) -> DspProtocolError:
+def authentication_failed(kind: ProcessKind, *, status_code: int, code: str, reason: str) -> DspProtocolError:
     """Return the error of a negotiation or transfer request that authenticates no party.
 
-    Like [``process_not_found``][mc_server.tier1.errors.process_not_found], it depends only on the area, the route's
-    provider process segment and the authenticator's answer, so it reveals
-    nothing about whether the process exists.
+    Like [``process_not_found``][mc_server.tier1.errors.process_not_found], it
+    depends only on the area and the authenticator's answer, so it reveals
+    nothing about whether the process exists, and its process identifiers are ``""``.
 
     :param kind: Process area.
-    :param provider_pid: Provider process segment of the route, if any.
     :param status_code: ``401``, or ``400`` for a malformed request.
     :param code: Authenticator's error code.
     :param reason: Authenticator's reason.
-    :return: Error with an empty ``consumerPid``.
+    :return: Error with empty process identifiers.
     """
-    return DspProtocolError(
-        kind,
-        status_code,
-        reason,
-        code=code,
-        provider_pid=_route_provider_pid(provider_pid),
-        consumer_pid="",
-    )
+    return DspProtocolError(kind, status_code, reason, code=code, provider_pid="", consumer_pid="")
 
 
-def schema_error(operation_id: str, detail: str, path: Mapping[str, str], body: object) -> DspProtocolError:
-    """Convert adapter validation errors into official protocol error objects."""
-    mapping = body if isinstance(body, Mapping) else {}
-    provider_pid = path.get("providerPid") or mapping.get("providerPid")
-    consumer_pid = mapping.get("consumerPid")
-    return DspProtocolError(
-        error_kind(operation_id),
-        400,
-        detail,
-        code="invalid-message",
-        provider_pid=provider_pid if isinstance(provider_pid, str) else None,
-        consumer_pid=consumer_pid if isinstance(consumer_pid, str) else None,
-    )
+BODY_TOO_LARGE = "request body exceeds the size limit"
+"""Fixed reason of a request body over the ``request_body_bytes`` limit."""
+
+_CONTENT_TYPE_REASON = "Content-Type must be application/json"
+_MALFORMED_REASON = "the request is malformed or does not conform to the operation's contract"
 
 
-def protocol_error_document(error: DspProtocolError, path: Mapping[str, str], body: object) -> dict[str, Any]:
-    """Fill mandatory process correlation fields when malformed input omitted them."""
+def schema_error(operation_id: str, *, status: int = 400, json_content_type: bool = True) -> DspProtocolError:
+    """Convert an adapter request failure into an official protocol error with a fixed reason.
+
+    The reason comes from a closed table keyed on what is known without reading
+    the adapter's failure detail, which may quote the request: ``413`` is a body
+    over the size limit; otherwise a body operation's ``Content-Type`` that is
+    not ``application/json`` is named as such, and any other failure gets one
+    generic reason. The error carries no process identifiers; the HTTP adapter
+    fills in those of the party's own addressed process, if any.
+
+    :param operation_id: Contract operation id, which selects the DSP area.
+    :param status: The adapter's status: ``413`` for an oversized body,
+        otherwise treated as ``400``.
+    :param json_content_type: Whether the request's ``Content-Type`` is
+        ``application/json``, or the operation takes no body.
+    :return: ``invalid-message`` error with status ``413`` or ``400``.
+    """
+    kind = error_kind(operation_id)
+    if status == 413:
+        return DspProtocolError(kind, 413, BODY_TOO_LARGE, code="invalid-message")
+    reason = _MALFORMED_REASON if json_content_type else _CONTENT_TYPE_REASON
+    return DspProtocolError(kind, 400, reason, code="invalid-message")
+
+
+def protocol_error_document(error: DspProtocolError, own_process: tuple[str, str] = ("", "")) -> dict[str, Any]:
+    """Serialize an error, holding in a process area no process identifier but the party's own.
+
+    ``providerPid`` and ``consumerPid`` are the values stored on the process
+    that the request addresses and that the authenticated party owns, or ``""``:
+    an identifier the error carries that is not that process's, such as the
+    empty ones of the uniform not-found error, becomes ``""``, so nothing taken
+    from the request is ever echoed. Catalogue errors carry neither.
+
+    :param error: Raised protocol error.
+    :param own_process: Stored ``providerPid`` and ``consumerPid`` of the party's
+        own addressed process, or two empty strings.
+    :return: Fresh error document.
+    """
     document = error.as_document()
     if error.kind in {"negotiation", "transfer"}:
-        mapping = body if isinstance(body, Mapping) else {}
-        document.setdefault("providerPid", path.get("providerPid") or mapping.get("providerPid") or "")
-        document.setdefault("consumerPid", mapping.get("consumerPid") or "")
-        for field_name in ("providerPid", "consumerPid"):
-            value = document[field_name]
-            if not isinstance(value, str) or not is_json_encodable_text(value):
-                document[field_name] = ""
+        for field_name, own in zip(("providerPid", "consumerPid"), own_process, strict=True):
+            value = document.get(field_name)
+            document[field_name] = own if value is None or value == own else ""
     return document
 
 
 __all__ = [
+    "BODY_TOO_LARGE",
     "DSP_CONTEXT",
     "DspProtocolError",
     "DspRoute",

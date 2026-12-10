@@ -8,6 +8,7 @@ from httk.serve.http.webhook import WebhookSender
 from httk.serve.jsondata import JsonValue
 from httk.store import EntryStore
 
+from mc_server.limits import Limits, resolve_limits
 from mc_server.publications import MCDSPPublicationRecord
 from mc_server.tier1 import DSP_VERSION, CatalogService, Tier1Config
 
@@ -67,19 +68,31 @@ class MCDSPProvider:
     :param automatic_progression: Whether the connector advances negotiations
         and transfers through their provider transitions automatically.
     :param callback_sender: Optional asynchronous callback transport. Supplying
-        one bypasses default network policy and is useful for deterministic tests.
+        one bypasses default network policy and is useful for deterministic
+        tests; it is used as given, and no limit is applied to it. Without one,
+        the connector builds a ``PinnedHttpsJsonPoster`` bounded by the
+        ``callback_concurrency`` limit.
     :param uuid_factory: Optional source for provider and agreement identifiers.
     :param utc_clock: Optional UTC clock used for agreement timestamps and to
         decide which parties have expired.
     :param expiry_sweep_interval: Positive time between two terminations of
         expired parties' processes while the application runs.
+    :param limits: Partial [``Limits``][mc_server.limits.Limits], or limits
+        already resolved by [``resolve_limits``][mc_server.limits.resolve_limits]; omitted keys
+        keep their [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] values.
+        The resolved limits are [``limits``][mc_server.tier2.provider.MCDSPProvider.limits],
+        which [``create_dsp_app``][mc_server.tier2.api.create_dsp_app] reads.
+    :param allow_private_callback_addresses: Admit callback addresses whose
+        host is a private, loopback or other rejected address literal,
+        ``localhost`` or a numeric IPv4 shorthand, and let the default callback
+        sender dial private addresses; for tests and closed networks only.
     :raises TypeError: If a configuration is not a ``Tier1Config``,
-        ``authenticator`` lacks the authenticator interface, or
-        ``expiry_sweep_interval`` is not a timedelta.
+        ``authenticator`` lacks the authenticator interface,
+        ``expiry_sweep_interval`` is not a timedelta, or a limit is not an ``int``.
     :raises ValueError: If ``tier1_config`` is not mounted below ``config`` on the
         same origin, its mount collides with the provider's own routes, or it reuses
-        the provider's service or catalogue identifier, or ``expiry_sweep_interval``
-        is not positive.
+        the provider's service or catalogue identifier, ``expiry_sweep_interval``
+        is not positive, or ``limits`` names an unknown limit or a non-positive value.
     """
 
     def __init__(
@@ -95,7 +108,10 @@ class MCDSPProvider:
         uuid_factory: UuidFactory = uuid4,
         utc_clock: UtcClock | None = None,
         expiry_sweep_interval: timedelta = timedelta(minutes=1),
+        limits: Limits | Mapping[str, int] | None = None,
+        allow_private_callback_addresses: bool = False,
     ) -> None:
+        resolved_limits = resolve_limits(limits)
         if not isinstance(config, Tier1Config):
             raise TypeError("config must be a Tier1Config")
         if not isinstance(tier1_config, Tier1Config):
@@ -119,6 +135,7 @@ class MCDSPProvider:
             publications = tuple(publications)
         self.config = config
         self.authenticator = authenticator
+        self._limits = resolved_limits
         self.catalog = CatalogService(
             config,
             store=store,
@@ -136,8 +153,15 @@ class MCDSPProvider:
             uuid_factory=uuid_factory,
             utc_clock=utc_clock,
             expiry_sweep_interval=expiry_sweep_interval,
+            limits=resolved_limits,
+            allow_private_callback_addresses=allow_private_callback_addresses,
         )
         """The contract-negotiation and transfer-process control plane."""
+
+    @property
+    def limits(self) -> Mapping[str, int]:
+        """Read-only resolved [``Limits``][mc_server.limits.Limits], every key present."""
+        return self._limits
 
     def version_document(self) -> dict[str, JsonValue]:
         """Return the DSP version-discovery document at the provider's root.

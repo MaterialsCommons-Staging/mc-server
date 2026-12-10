@@ -42,9 +42,11 @@ the pinned image changes; do not drop scenarios to accommodate failures.
 
 ## Fixtures and transport
 
-The CI-only Python wrapper runs the normal server with an injected HTTPS sender.
-Only callbacks to `https://localhost:8443/` are allowed; certificate verification
-stays enabled. Production keeps its default public-address callback policy.
+The CI-only Python wrapper runs the normal server with an injected HTTPS sender,
+created with `allow_private_callback_addresses=True` so that the provider admits
+the TCK's loopback `callbackAddress`. Only callbacks to `https://localhost:8443/`
+are sent; certificate verification stays enabled. Production keeps its default
+callback admission policy, which refuses `localhost` and private addresses.
 
 Before tests start, the wrapper issues one anonymous session token from the
 application's own session issuer (with its default random per-process key) and

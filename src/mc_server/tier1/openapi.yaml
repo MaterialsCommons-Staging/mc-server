@@ -67,6 +67,12 @@ paths:
             application/json:
               schema:
                 $ref: https://w3id.org/dspace/2025/1/catalog/catalog-error-schema.json
+        '413':
+          description: The request body exceeds the server's size limit.
+          content:
+            application/json:
+              schema:
+                $ref: https://w3id.org/dspace/2025/1/catalog/catalog-error-schema.json
   /2025-1/catalog/datasets/{id}:
     get:
       operationId: dataset_request

@@ -137,6 +137,9 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
       including an unknown path: ``401`` ``invalid_token``, always the same
       answer, so it reveals neither why nor which files exist.
 
+    No response carries a value taken from the request: every error text and
+    challenge is fixed server text.
+
     :param provider: Provider whose connector issues and checks the credentials.
     :param files: Mount-relative request paths (such as ``/dataset4.csv``),
         each mapped to the dataset identifier it belongs to and the file served.
@@ -154,7 +157,10 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
             raise TypeError("files must map paths to (dataset identifier, file path) pairs")
         if not path.startswith("/") or path == "/":
             raise ValueError("data-plane paths must be absolute file paths below the mount point")
-    return Starlette(routes=[Mount("", app=_DataPlane(provider, files))])
+    app = Starlette(routes=[Mount("", app=_DataPlane(provider, files))])
+    # Starlette would build a trailing-slash redirect's Location from the request's Host.
+    app.router.redirect_slashes = False
+    return app
 
 
 __all__ = ["DATA_PLANE_REALM", "create_data_plane_app"]

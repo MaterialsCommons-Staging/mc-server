@@ -12,11 +12,7 @@ from functools import partial
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from httk.serve.http.identifiers import (
-    is_json_encodable_text,
-    urn_uuid,
-    xsd_utc_timestamp,
-)
+from httk.serve.http.identifiers import urn_uuid, xsd_utc_timestamp
 from httk.serve.http.webhook import (
     PinnedHttpsJsonPoster,
     WebhookSender,
@@ -31,13 +27,15 @@ from httk.serve.jsondata import (
     thaw_json,
 )
 
+from mc_server.limits import Limits, resolve_limits
 from mc_server.publications import https_url
 from mc_server.tier1.catalogue import CatalogService
 from mc_server.tier1.errors import DSP_CONTEXT, DspProtocolError, ErrorKind, ProcessKind, process_not_found
-from mc_server.tier1.messages import message_object, validate_common_message
+from mc_server.tier1.messages import is_visible_ascii_identifier, message_object, validate_common_message
 from mc_server.tier1.models import DatasetProfile
 from mc_server.tier1.serializers import offer_policy
 
+from .callback_policy import CallbackAddressRejected, check_callback_url
 from .models import AgreementRecord, NegotiationRecord, TransferRecord
 from .serializers import (
     serialize_agreement,
@@ -55,7 +53,7 @@ _CALLBACK_ATTEMPTS = 2
 
 _EXPIRED_CODE = "authorization-expired"
 _EXPIRY_DELIVERIES = 4
-"""Most termination callbacks to expired consumers in flight at once, below the default poster's cap of 8."""
+"""Most termination callbacks to expired consumers in flight at once, well below the default poster's cap."""
 _EXPIRED_REASON = "the consumer's authorization expired"
 
 HTTP_ENDPOINT_TYPE = "https://w3id.org/idsa/v4.1/HTTP"
@@ -82,11 +80,22 @@ class AutomaticBatch:
     actions: list[AutomaticCallback] = field(default_factory=list)
 
 
-def _required_string(message: Mapping[str, object], name: str, kind: ErrorKind) -> str:
-    """Read one non-empty string message field or raise a classified error."""
+_CALLBACK_REASON = "callbackAddress must be an admissible HTTPS URL of bounded length"
+
+
+def _required_identifier(message: Mapping[str, object], name: str, kind: ErrorKind, max_length: int) -> str:
+    """Read one consumer-supplied identifier field or raise a fixed-text ``invalid-message`` error.
+
+    The reason names the field, a server constant, never its value.
+    """
     value = message.get(name)
-    if not isinstance(value, str) or not value.strip() or not is_json_encodable_text(value):
-        raise DspProtocolError(kind, 400, f"{name} must be a non-empty string", code="invalid-message")
+    if not is_visible_ascii_identifier(value, max_length):
+        raise DspProtocolError(
+            kind,
+            400,
+            f"{name} must be a non-empty visible-ASCII identifier of bounded length",
+            code="invalid-message",
+        )
     return value
 
 
@@ -104,13 +113,24 @@ def _expiry(value: object) -> datetime | None:
     return value
 
 
-def _https_callback(value: object, kind: ErrorKind) -> str:
-    """Validate the HTTPS callback base URL supplied by a consumer."""
-    callback = _required_string({"callbackAddress": value}, "callbackAddress", kind)
+def _https_callback(value: object, kind: ErrorKind, *, max_length: int, allow_private_addresses: bool) -> str:
+    """Admit the HTTPS callback base URL supplied by a consumer, without resolving its host.
+
+    In order: at most ``max_length`` characters; an absolute HTTPS URL; and
+    [``check_callback_url``][mc_server.tier2.connector.callback_policy.check_callback_url],
+    which also refuses, unless ``allow_private_addresses``, rejected host
+    literals, local host names and numeric IPv4 shorthands. A host name that
+    resolves to a rejected address is refused only when a callback is sent.
+    Every refusal carries the same fixed reason.
+    """
+    if not isinstance(value, str) or not 0 < len(value) <= max_length:
+        raise DspProtocolError(kind, 400, _CALLBACK_REASON, code="invalid-callback")
     try:
-        return https_url("callbackAddress", callback, reject_query=True)
-    except ValueError as error:
-        raise DspProtocolError(kind, 400, "callbackAddress must be an HTTPS URL", code="invalid-callback") from error
+        callback = https_url("callbackAddress", value, reject_query=True)
+        check_callback_url(callback, allow_private_addresses=allow_private_addresses)
+    except (ValueError, CallbackAddressRejected):
+        raise DspProtocolError(kind, 400, _CALLBACK_REASON, code="invalid-callback") from None
+    return callback
 
 
 def _path_segment(text: str) -> bool:
@@ -148,7 +168,10 @@ class ConnectorService:
         automatically after each accepted request. The public
         [``automatic_progression``][mc_server.tier2.connector.service.ConnectorService.automatic_progression] attribute may be changed between requests.
     :param callback_sender: Optional asynchronous callback transport. Supplying
-        one bypasses default network policy and is useful for deterministic tests.
+        one bypasses default network policy and is useful for deterministic
+        tests; it is used as given, and no limit is applied to it. Without one,
+        the connector builds a ``PinnedHttpsJsonPoster`` with
+        ``max_concurrency`` set to the ``callback_concurrency`` limit.
     :param uuid_factory: Optional source for provider and agreement identifiers.
         A provider process identifier it yields must be usable as one request
         path segment; otherwise the request that needs it fails with
@@ -157,6 +180,18 @@ class ConnectorService:
         decide which consumers have expired.
     :param expiry_sweep_interval: Positive time between two runs of
         [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired] in [``sweep_expired``][mc_server.tier2.connector.service.ConnectorService.sweep_expired].
+    :param limits: Partial [``Limits``][mc_server.limits.Limits], or limits
+        already resolved by [``resolve_limits``][mc_server.limits.resolve_limits]; omitted keys
+        keep their [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] values.
+        The connector enforces ``identifier_length``, ``url_length`` and
+        ``callback_concurrency``.
+    :param allow_private_callback_addresses: Admit callback addresses whose
+        host is a private, loopback or other rejected address literal,
+        ``localhost`` or a numeric IPv4 shorthand, and let the default callback
+        sender dial private addresses; for tests and closed networks only.
+    :raises TypeError: If an argument has the wrong type, or a limit is not an ``int``.
+    :raises ValueError: If ``expiry_sweep_interval`` is not positive, or
+        ``limits`` names an unknown limit or a non-positive value.
     """
 
     def __init__(
@@ -168,7 +203,12 @@ class ConnectorService:
         uuid_factory: UuidFactory = uuid4,
         utc_clock: UtcClock | None = None,
         expiry_sweep_interval: timedelta = timedelta(minutes=1),
+        limits: Limits | Mapping[str, int] | None = None,
+        allow_private_callback_addresses: bool = False,
     ) -> None:
+        resolved_limits = resolve_limits(limits)
+        if not isinstance(allow_private_callback_addresses, bool):
+            raise TypeError("allow_private_callback_addresses must be a bool")
         if not isinstance(automatic_progression, bool):
             raise TypeError("automatic_progression must be a bool")
         if not callable(uuid_factory):
@@ -183,12 +223,39 @@ class ConnectorService:
         """Whether provider transitions run automatically after each accepted request."""
         self._catalog = catalog
         self._state = DspState()
-        self._sender = callback_sender if callback_sender is not None else PinnedHttpsJsonPoster()
+        self._limits = resolved_limits
+        self._allow_private_callback_addresses = allow_private_callback_addresses
+        self._sender = (
+            callback_sender
+            if callback_sender is not None
+            else PinnedHttpsJsonPoster(
+                max_concurrency=resolved_limits["callback_concurrency"],
+                allow_private_addresses=allow_private_callback_addresses,
+            )
+        )
         self._uuid_factory = uuid_factory
         self._utc_clock = utc_clock if utc_clock is not None else lambda: datetime.now(UTC)
         self._automatic_tasks: set[asyncio.Task[None]] = set()
         self._expiry_sweep_seconds = expiry_sweep_interval.total_seconds()
         self._expiry_slots = asyncio.Semaphore(_EXPIRY_DELIVERIES)
+
+    @property
+    def limits(self) -> Mapping[str, int]:
+        """Read-only resolved [``Limits``][mc_server.limits.Limits], every key present."""
+        return self._limits
+
+    def _identifier(self, message: Mapping[str, object], name: str, kind: ErrorKind) -> str:
+        """Read one consumer-supplied identifier field within the ``identifier_length`` limit."""
+        return _required_identifier(message, name, kind, self._limits["identifier_length"])
+
+    def _callback_address(self, value: object, kind: ErrorKind) -> str:
+        """Admit a consumer-supplied callback address within the ``url_length`` limit."""
+        return _https_callback(
+            value,
+            kind,
+            max_length=self._limits["url_length"],
+            allow_private_addresses=self._allow_private_callback_addresses,
+        )
 
     def _new_provider_pid(self) -> str:
         """Allocate a provider process identifier that routes as one path segment."""
@@ -352,14 +419,27 @@ class ConnectorService:
         :param consumer: Authenticated party identifier.
         :return: Whether the process exists and was created by ``consumer``.
         """
+        return await self.owned_pids(kind, provider_pid, consumer) is not None
+
+    async def owned_pids(self, kind: ProcessKind, provider_pid: str, consumer: str) -> tuple[str, str] | None:
+        """Return the stored ``providerPid`` and ``consumerPid`` of a process ``consumer`` owns, if it does.
+
+        :param kind: Process area of ``provider_pid``.
+        :param provider_pid: Provider process identifier.
+        :param consumer: Authenticated party identifier.
+        :return: The process's stored identifiers, or ``None`` when it does not
+            exist or belongs to another party.
+        """
         try:
             if kind == "negotiation":
                 record: NegotiationRecord | TransferRecord = await self._state.negotiation(provider_pid)
             else:
                 record = await self._state.transfer(provider_pid)
         except KeyError:
-            return False
-        return record.consumer == consumer
+            return None
+        if record.consumer != consumer:
+            return None
+        return record.provider_pid, record.consumer_pid
 
     async def get_negotiation(self, provider_pid: str, *, consumer: str) -> dict[str, JsonValue]:
         """Return one acknowledged negotiation process.
@@ -407,8 +487,8 @@ class ConnectorService:
                 "initial requests must omit providerPid",
                 code="invalid-pid",
             )
-        consumer_pid = _required_string(request, "consumerPid", "negotiation")
-        callback = _https_callback(request.get("callbackAddress"), "negotiation")
+        consumer_pid = self._identifier(request, "consumerPid", "negotiation")
+        callback = self._callback_address(request.get("callbackAddress"), "negotiation")
         policy = self._validate_offer(request.get("offer"), "negotiation")
         record = NegotiationRecord(
             provider_pid=self._new_provider_pid(),
@@ -422,7 +502,9 @@ class ConnectorService:
         try:
             await self._state.create_negotiation(record)
         except ValueError as error:
-            raise DspProtocolError("negotiation", 400, str(error), code="duplicate-process") from error
+            raise DspProtocolError(
+                "negotiation", 400, "the process identifier is already in use", code="duplicate-process"
+            ) from error
         if self.automatic_progression:
             self._queue_automatic(_automatic_batch, lambda: self.send_agreement(record.provider_pid))
         return serialize_negotiation(record)
@@ -607,13 +689,13 @@ class ConnectorService:
         consumer_expires_at = _expiry(consumer_expires_at)
         request = message_object(message, "transfer")
         validate_common_message(request, "TransferRequestMessage", "transfer")
-        agreement_id = _required_string(request, "agreementId", "transfer")
+        agreement_id = self._identifier(request, "agreementId", "transfer")
         agreement_with_state = await self._state.agreement(consumer, agreement_id)
         if agreement_with_state is None:
             raise process_not_found("transfer")
         agreement, agreement_state = agreement_with_state
-        consumer_pid = _required_string(request, "consumerPid", "transfer")
-        callback = _https_callback(request.get("callbackAddress"), "transfer")
+        consumer_pid = self._identifier(request, "consumerPid", "transfer")
+        callback = self._callback_address(request.get("callbackAddress"), "transfer")
         if "dataAddress" in request:
             raise DspProtocolError(
                 "transfer",
@@ -656,7 +738,9 @@ class ConnectorService:
                     ),
                 )
             except ValueError as error:
-                raise DspProtocolError("transfer", 400, str(error), code="duplicate-process") from error
+                raise DspProtocolError(
+                    "transfer", 400, "the process identifier is already in use", code="duplicate-process"
+                ) from error
         else:
             created = False
         if not created:
@@ -919,7 +1003,7 @@ class ConnectorService:
         transfer = await self._transfer(provider_pid)
         agreement_with_state = await self._state.agreement(transfer.consumer, transfer.agreement_id)
         if agreement_with_state is None:
-            raise process_not_found("transfer", provider_pid)
+            raise process_not_found("transfer")
         agreement, agreement_state = agreement_with_state
         publication = self._served_dataset(agreement.target)
         if (
@@ -1079,7 +1163,7 @@ class ConnectorService:
                 transition=transition,
             )
         except KeyError as error:
-            raise process_not_found("negotiation", provider_pid) from error
+            raise process_not_found("negotiation") from error
         except TransitionRejected as error:
             raise self._transition_error("negotiation", provider_pid, error) from error
         try:
@@ -1118,7 +1202,7 @@ class ConnectorService:
             raise DspProtocolError(
                 "negotiation",
                 502,
-                f"callback delivery failed: {error.detail}",
+                "callback delivery failed",
                 code="callback-failed",
                 provider_pid=record.provider_pid,
                 consumer_pid=record.consumer_pid,
@@ -1153,7 +1237,7 @@ class ConnectorService:
                 data_credential_sha256=data_credential_sha256,
             )
         except KeyError as error:
-            raise process_not_found("transfer", provider_pid) from error
+            raise process_not_found("transfer") from error
         except TransitionRejected as error:
             raise self._transition_error("transfer", provider_pid, error) from error
         try:
@@ -1192,7 +1276,7 @@ class ConnectorService:
             raise DspProtocolError(
                 "transfer",
                 502,
-                f"callback delivery failed: {error.detail}",
+                "callback delivery failed",
                 code="callback-failed",
                 provider_pid=record.provider_pid,
                 consumer_pid=record.consumer_pid,
@@ -1224,7 +1308,7 @@ class ConnectorService:
             return
         except DspProtocolError as error:
             _LOGGER.warning(
-                "automatic DSP callback failed: kind=%s code=%s providerPid=%s consumerPid=%s",
+                "automatic DSP callback failed: kind=%s code=%r providerPid=%r consumerPid=%r",
                 error.kind,
                 error.code,
                 error.provider_pid,
@@ -1239,27 +1323,27 @@ class ConnectorService:
         try:
             return await self._state.negotiation(provider_pid)
         except KeyError as error:
-            raise process_not_found("negotiation", provider_pid) from error
+            raise process_not_found("negotiation") from error
 
     async def _transfer(self, provider_pid: str) -> TransferRecord:
         """Resolve one transfer for a provider transition or raise the missing error."""
         try:
             return await self._state.transfer(provider_pid)
         except KeyError as error:
-            raise process_not_found("transfer", provider_pid) from error
+            raise process_not_found("transfer") from error
 
     async def _owned_negotiation(self, provider_pid: str, consumer: str) -> NegotiationRecord:
         """Resolve a party's own negotiation; another party's is indistinguishable from none."""
         record = await self._negotiation(provider_pid)
         if record.consumer != consumer:
-            raise process_not_found("negotiation", provider_pid)
+            raise process_not_found("negotiation")
         return record
 
     async def _owned_transfer(self, provider_pid: str, consumer: str) -> TransferRecord:
         """Resolve a party's own transfer; another party's is indistinguishable from none."""
         record = await self._transfer(provider_pid)
         if record.consumer != consumer:
-            raise process_not_found("transfer", provider_pid)
+            raise process_not_found("transfer")
         return record
 
     async def _receive_negotiation(
@@ -1276,7 +1360,7 @@ class ConnectorService:
                 provider_pid, expected_states=expected_states, state=state, check=check
             )
         except KeyError as error:
-            raise process_not_found("negotiation", provider_pid) from error
+            raise process_not_found("negotiation") from error
         except TransitionRejected as error:
             raise self._transition_error("negotiation", provider_pid, error) from error
 
@@ -1285,21 +1369,28 @@ class ConnectorService:
         try:
             await self._state.receive_transfer(provider_pid, expected_states=expected_states, state=state)
         except KeyError as error:
-            raise process_not_found("transfer", provider_pid) from error
+            raise process_not_found("transfer") from error
         except TransitionRejected as error:
             raise self._transition_error("transfer", provider_pid, error) from error
 
     def _validate_offer(self, value: object, kind: ErrorKind) -> Mapping[str, FrozenJsonValue]:
-        """Require the exact advertised policy with only its mandated top target."""
+        """Require the exact advertised policy with only its mandated top target.
+
+        The message offer is only compared with the advertised one: the
+        returned policy is the server's own serialization, so what is stored
+        and later sent carries the server's member order and value types, never
+        the consumer's copy. *httk-serve* 2.1.5's ``freeze_json`` and
+        ``thaw_json`` recurse, so an offer nested too deeply for the
+        interpreter stack is refused as ``invalid-offer`` rather than raising
+        ``RecursionError``.
+        """
         if not isinstance(value, Mapping):
             raise DspProtocolError(kind, 400, "offer must be a JSON object", code="invalid-offer")
         try:
             frozen = freeze_json(value)
-        except (TypeError, ValueError) as error:
-            raise DspProtocolError(kind, 400, str(error), code="invalid-offer") from error
-        if not isinstance(frozen, Mapping):
-            raise DspProtocolError(kind, 400, "offer must be a JSON object", code="invalid-offer")
-        policy = thaw_json(frozen)
+            policy = thaw_json(frozen)
+        except (TypeError, ValueError, RecursionError):
+            raise DspProtocolError(kind, 400, "offer must hold only JSON values", code="invalid-offer") from None
         if not isinstance(policy, dict):
             raise DspProtocolError(kind, 400, "offer must be a JSON object", code="invalid-offer")
         offer_id = policy.get("@id")
@@ -1338,7 +1429,10 @@ class ConnectorService:
                 "offer does not exactly match the advertised policy",
                 code="invalid-offer",
             )
-        return frozen
+        advertised = freeze_json(expected)
+        if not isinstance(advertised, Mapping):
+            raise TypeError("the catalogue policy must serialize an offer as a JSON object")
+        return advertised
 
     @staticmethod
     def _offer_with_target(profile: DatasetProfile) -> dict[str, JsonValue]:
@@ -1349,23 +1443,25 @@ class ConnectorService:
 
     @staticmethod
     def _reject_contained_targets(policy: Mapping[str, object]) -> None:
-        """Reject target properties below the message offer's top-level policy."""
+        """Reject target properties below the message offer's top-level policy.
 
-        def visit(value: object) -> bool:
+        The walk is iterative, so an arbitrarily deep offer cannot exhaust the
+        interpreter stack. ``policy`` is a fresh thawed copy, so it contains no cycle.
+        """
+        pending: list[object] = [value for name, value in policy.items() if name != "target"]
+        while pending:
+            value = pending.pop()
             if isinstance(value, Mapping):
-                return "target" in value or any(visit(child) for child in value.values())
-            if isinstance(value, list | tuple):
-                return any(visit(child) for child in value)
-            return False
-
-        for name, value in policy.items():
-            if name != "target" and visit(value):
-                raise DspProtocolError(
-                    "negotiation",
-                    400,
-                    "contained policy rules must not have targets",
-                    code="invalid-target",
-                )
+                if "target" in value:
+                    raise DspProtocolError(
+                        "negotiation",
+                        400,
+                        "contained policy rules must not have targets",
+                        code="invalid-target",
+                    )
+                pending.extend(value.values())
+            elif isinstance(value, list | tuple):
+                pending.extend(value)
 
     def _new_agreement(self, record: NegotiationRecord) -> AgreementRecord:
         """Create a unique UTC agreement by copying the accepted static policy."""
@@ -1414,8 +1510,8 @@ class ConnectorService:
 
     @staticmethod
     def _transition_error(kind: ErrorKind, provider_pid: str, error: TransitionRejected) -> DspProtocolError:
-        """Map locked-state rejection to the documented invalid-transition response."""
-        return DspProtocolError(kind, 400, str(error), code="invalid-transition", provider_pid=provider_pid)
+        """Map locked-state rejection to the documented invalid-transition response, with its fixed reason."""
+        return DspProtocolError(kind, 400, error.reason, code="invalid-transition", provider_pid=provider_pid)
 
 
 __all__ = [

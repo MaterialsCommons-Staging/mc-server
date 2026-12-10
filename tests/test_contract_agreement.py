@@ -91,7 +91,8 @@ def test_static_error_kinds_match_every_contract_declared_error_schema() -> None
     # forces the mapping (and this test) to be extended, rather than silently
     # covering only a subset of the kinds that exist.
     assert schema_kinds == {"catalog", "negotiation", "transfer"} == set(get_args(ErrorKind.__value__))
-    assert assertions == 43  # non-trivial and exact: pins the contract's declared error-status count too
+    # 43 upstream-style statuses plus the 413 declared on each of the 11 operations with a request body.
+    assert assertions == 54  # non-trivial and exact: pins the contract's declared error-status count too
 
     # version_discovery declares NO error response at all, so no DSP error document is ever
     # emitted for it: GET /.well-known/dspace-version takes no body and no parameters, so the

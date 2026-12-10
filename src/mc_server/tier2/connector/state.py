@@ -22,7 +22,14 @@ class TransitionRejected(RuntimeError):
 
     The process may have a callback pending, be out of sync, or be in a state
     outside the transition's expected states.
+
+    :param reason: Fixed server text, naming at most the process's own state;
+        it never carries a value taken from a request.
     """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class DspState:

@@ -77,16 +77,26 @@ class DcatAPDiscoveryService:
 type DcatAPDiscoveryServiceFactory = Callable[[], DcatAPDiscoveryService]
 
 
+def _without_slash_redirects(app: ServeApp) -> ServeApp:
+    """Disable trailing-slash redirects, whose ``Location`` Starlette builds from the request's ``Host``."""
+    app.router.redirect_slashes = False
+    return app
+
+
 def create_dcat_ap_get_app(document: JsonDocument | JsonDocumentFactory) -> ServeApp:
     """Serve a live DCAT-AP catalogue projection.
+
+    A trailing-slash variant of the route is not redirected; it answers ``404``.
 
     :param document: Fixed catalogue document or live zero-argument factory.
     :return: Mountable profiled JSON-LD retrieval application.
     """
-    return jsonld_get_app(
-        document,
-        media_type=DCAT_AP_MEDIA_TYPE,
-        profile=MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    return _without_slash_redirects(
+        jsonld_get_app(
+            document,
+            media_type=DCAT_AP_MEDIA_TYPE,
+            profile=MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+        )
     )
 
 
@@ -94,6 +104,8 @@ def create_discovery_app(
     service: DcatAPDiscoveryService | DcatAPDiscoveryServiceFactory,
 ) -> ServeApp:
     """Expose one Tier 0 catalogue through origin-level discovery.
+
+    A trailing-slash variant of the route is not redirected; it answers ``404``.
 
     :param service: Fixed discovery declaration or live zero-argument factory.
     :return: Mountable well-known JSON discovery application.
@@ -105,7 +117,7 @@ def create_discovery_app(
             raise TypeError("discovery service factory must return DcatAPDiscoveryService")
         return {"services": [current.as_entry()]}
 
-    return json_get_app(discovery_document, path="/.well-known/mc-dcat-ap")
+    return _without_slash_redirects(json_get_app(discovery_document, path="/.well-known/mc-dcat-ap"))
 
 
 __all__ = [

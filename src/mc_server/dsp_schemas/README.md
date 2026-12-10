@@ -6,6 +6,8 @@ DSP assets are Apache-2.0 licensed; the complete upstream notice is [`LICENSE-AP
 
 The owned profile assets live with the implementations, not in this directory: the catalogue context and catalogue projection schema in `mc_server/tier1/profile/` (with the three-operation Tier 1 contract `mc_server/tier1/openapi.yaml`), and the HTTPS-pull data-address schema and fixture in `mc_server/tier2/profile/` (with the full contract `mc_server/tier2/openapi.yaml`); the inventory lists each with its `"package"`. The profile consists of an inline-capable JSON-LD context, the catalogue projection schema (including licence and file metadata and additional public DCAT data services), the HTTPS-pull `DataAddress` schema, and a small valid HTTPS-pull fixture. They are marked local and AGPL-3.0-or-later in `provenance.json`, with local SHA-256 values rather than upstream provenance.
 
+Besides the upstream DSP statuses, both OpenAPI contracts declare `413`, with the area's DSP error schema, on every operation with a request body: a body over the server's size limit answers with that status.
+
 The requested all-in-one DCAT-AP SHACL digest is pinned and verified as `990d3e42721de6a4be8cc338a7171559f195e62dea89c0b56531356b78cc026f`.
 
 The upstream DSP transfer error, suspension, and termination schemas contain

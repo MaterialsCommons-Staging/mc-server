@@ -45,7 +45,8 @@ async def prepare_app(directory: Path) -> ASGIApp:
             raise ValueError("TCK callbacks must use the fixed local TLS listener")
         return await transport(url, document)
 
-    app = create_app(BASE, callback_sender=sender)
+    # The TCK's callback listener is https://localhost:8443, a loopback address.
+    app = create_app(BASE, callback_sender=sender, allow_private_callback_addresses=True)
     connector = app.state.prototype_provider.connector
     authorization = f"Bearer {app.state.prototype_sessions.issue()}"
     identity = app.state.prototype_sessions.authenticate(authorization)

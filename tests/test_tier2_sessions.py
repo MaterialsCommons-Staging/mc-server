@@ -525,7 +525,8 @@ def test_consumer_operations_only_reach_the_owners_processes(case: _Case) -> Non
         unknown = empty.client.request(case.method, path, json=body, headers=_bearer(foreign))
         assert refused.status_code == unknown.status_code == 404
         assert _wire(refused) == _wire(unknown)
-        assert _validated_error(refused)["providerPid"] == pid
+        # The route's process identifier is never echoed.
+        assert _validated_error(refused)["providerPid"] == ""
         # The connector refuses another party on its own, without the HTTP gate.
         method = getattr(harness.provider.connector, case.connector_method)
         arguments = (pid,) if body is None else (pid, body)
@@ -906,7 +907,9 @@ def test_unknown_paths_and_methods_answer_dsp_json_errors() -> None:
             assert document["code"] == ("not-found" if status == 404 else "method-not-allowed")
             assert response.headers.get("allow") == allow, (method, path)
             if type_name != "CatalogError":
-                assert document["consumerPid"] == ""
+                # Only a 405 for the party's own process carries that process's stored identifiers.
+                owned = path.startswith(f"/dsp/2025-1/negotiations/{pid}") and status == 405
+                assert (document["providerPid"], document["consumerPid"]) == ((pid, "c1") if owned else ("", ""))
                 assert response.headers["cache-control"] == "no-store", (method, path)
             else:
                 assert "cache-control" not in response.headers
@@ -1144,7 +1147,8 @@ def test_verification_with_no_published_dataset_is_an_invalid_agreement() -> Non
             "@type": "ContractNegotiationError",
             "reason": ["internal error"],
             "code": "internal-error",
-            "providerPid": pid,
+            # The gate's resolution of the party's process has ended when the 500 is answered.
+            "providerPid": "",
             "consumerPid": "",
         }
         assert harness.negotiation_state(token, pid) == "AGREED"
@@ -1324,7 +1328,8 @@ def test_other_methods_on_a_foreign_process_get_the_uniform_404(method: str) -> 
             assert _wire(refused) == _wire(unknown)
             assert "allow" not in refused.headers
             if method != "HEAD":
-                assert _validated_error(refused)["providerPid"] == pid
+                # The route's process identifier is never echoed.
+                assert _validated_error(refused)["providerPid"] == ""
             owned = harness.client.request(method, path, headers=_bearer(owner))
             if method == "HEAD" and allow == "GET, HEAD":
                 assert owned.status_code == 200
@@ -1588,7 +1593,6 @@ def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
             ("GET", DATA_PATH, [("Authorization", f"Bearer {credential}x")], _DENIED),
             ("GET", "/data/unknown.csv", [("Authorization", f"Bearer {credential}")], _DENIED),
             ("GET", "/data/", [("Authorization", f"Bearer {credential}")], _DENIED),
-            ("GET", "/data/dataset4.csv%0A", [("Authorization", f"Bearer {credential}")], _DENIED),
             ("GET", "/data/unknown.csv", [], required),
         ]
         for method, path, headers, (status, challenge) in cases:
@@ -1596,6 +1600,9 @@ def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
             assert (response.status_code, response.headers.get("www-authenticate")) == (status, challenge), path
             assert response.headers["cache-control"] == "no-store"
             assert response.json()["error"]
+        # A path holding a control character never reaches the data plane: the request boundary answers it.
+        stopped = harness.client.get("/data/dataset4.csv%0A", headers=_bearer(credential))
+        assert (stopped.status_code, stopped.text, stopped.headers.get("www-authenticate")) == (404, "Not Found", None)
         # A credential that grants nothing here looks the same on a known and an unknown path.
         assert _wire(_pull(harness, "x" * 43)) == _wire(_pull(harness, "x" * 43, "/data/unknown.csv"))
         assert _wire(_pull(harness, credential, "/data/unknown.csv")) == _wire(_pull(harness, "x" * 43))

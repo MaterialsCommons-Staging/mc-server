@@ -1,5 +1,6 @@
 """Validated Tier 1 catalogue configuration and DSP catalogue constants."""
 
+import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -18,18 +19,26 @@ MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION = f"{MATERIALS_COMMONS_DSP_TIER1_P
 
 SPDX_SHA256 = "https://spdx.org/rdf/terms#checksumAlgorithm_sha256"
 
+_VISIBLE_ASCII = re.compile(r"[\x21-\x7e]+")
+"""Visible ASCII, ``!`` through ``~``: what an operator setting that reaches a response header may hold."""
+
+
+def _visible_ascii(text: str) -> bool:
+    return text.isascii() and _VISIBLE_ASCII.fullmatch(text) is not None
+
 
 def _https_origin(field_name: str, value: object) -> str:
     text = https_url(field_name, value, reject_query=True)
-    if urlsplit(text).path not in {"", "/"}:
-        raise ValueError(f"{field_name} must be an absolute HTTPS origin")
+    if urlsplit(text).path not in {"", "/"} or not _visible_ascii(text):
+        raise ValueError(f"{field_name} must be an absolute HTTPS origin of visible ASCII characters")
     return text.rstrip("/")
 
 
 def _mount_path(value: object) -> str:
     text = nonempty("dsp_mount", value)
     if (
-        not text.startswith("/")
+        not _visible_ascii(text)
+        or not text.startswith("/")
         or text == "/"
         or text.endswith("/")
         or "//" in text
@@ -46,14 +55,17 @@ def _mount_path(value: object) -> str:
 class Tier1Config:
     """Configure the DSP catalogue service and catalogue metadata.
 
-    :param public_base_url: Public HTTPS origin of the deployment.
+    :param public_base_url: Public HTTPS origin of the deployment, in visible
+        ASCII (an IDN host in its ``xn--`` form), since it reaches the ``Link``
+        response header.
     :param service_id: Identifier of the DSP catalogue access service.
     :param service_title: Human-readable access-service title.
     :param participant_id: Provider participant identifier.
     :param catalog_id: Catalogue identifier.
     :param catalog_title: Human-readable catalogue title.
     :param catalog_description: Human-readable catalogue description.
-    :param dsp_mount: Root-relative path at which the DSP root is mounted.
+    :param dsp_mount: Root-relative path at which the DSP root is mounted, in
+        visible ASCII, since it reaches the ``Link`` response header.
     :param dcat_ap_content_negotiation: Whether the catalogue request offers the
         DCAT-AP representation through ``Accept`` profile selection.
     :param page_size: Maximum number of datasets on one catalogue page.
