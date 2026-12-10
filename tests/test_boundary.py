@@ -924,7 +924,6 @@ def test_the_contained_target_walk_is_iterative() -> None:
 
 _EVERY_APP_SLASH_PATHS = [
     "/.well-known/mc-dcat-ap/",
-    "/mc-dcat-ap/prototype",
     "/files/dataset1.csv/",
     "/data/dataset4.csv/",
     "/dsp/.well-known/dspace-version/",
@@ -936,9 +935,24 @@ _EVERY_APP_SLASH_PATHS = [
     "/dsp/",
     "/dsp/tier1/",
     "/files/",
-    "/files",
-    "/data",
 ]
+
+_BARE_MOUNT_PATHS = ["/files", "/data", "/dsp", "/dsp/tier1", "/mc-dcat-ap/prototype"]
+
+
+@pytest.mark.parametrize("root_path", ["", "/deploy"])
+def test_a_bare_mount_path_redirects_to_a_location_built_from_configuration_only(root_path: str) -> None:
+    """``307`` to the slash form under ``root_path``; never from ``Host`` or the query."""
+    with TestClient(create_app(BASE), follow_redirects=False, root_path=root_path) as client:
+        for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            for path in _BARE_MOUNT_PATHS:
+                response = client.request(method, f"{root_path}{path}?evilquery=1", headers={"Host": "evil.example"})
+                assert (response.status_code, response.headers.get("location")) == (307, f"{root_path}{path}/"), (
+                    method,
+                    path,
+                )
+                assert "evil" not in response.text
+        assert client.get(f"{root_path}/dsp%0A").status_code == 404
 
 
 def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
