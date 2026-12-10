@@ -388,6 +388,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#untrusted-input" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Untrusted input
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#install" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -535,6 +546,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#untrusted-input" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Untrusted input
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#install" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -652,10 +674,16 @@ negotiations, agreements and transfers to anonymous sessions:</p>
 <li>When a token expires, the provider terminates the session's open negotiations
   and transfers itself: while the application runs, a sweep about once a minute
   stops each of them and sends it a termination with code
-  <code>authorization-expired</code> to the consumer's callback, at most four callbacks at
-  a time. A failed or cancelled termination callback still terminates the
-  process locally, recorded as out of sync. Finalized negotiations and their
-  agreements stay.</li>
+  <code>authorization-expired</code> to the consumer's callback, through the callback
+  scheduler as a background delivery (see
+  <a href="#untrusted-input">Untrusted input</a>). One run takes at most
+  <code>pending_callbacks_per_party</code> processes of a session and <code>pending_callbacks</code>
+  in total, transfers first; later runs take the rest. A failed or cancelled
+  termination callback still terminates the process locally, recorded as out
+  of sync. Finalized negotiations and their agreements stay until they are
+  evicted, but can no longer be used. A transition request (a message that
+  would change the process) for a process whose termination is still waiting
+  answers <code>400 invalid-transition</code>; reading its state answers <code>200</code>.</li>
 </ul>
 <p>Departures from the Tier 1 text and known gaps: the <code>assignee</code> is the session's
 party identifier rather than the Consumer process identifier of Tier 1 Section
@@ -673,9 +701,9 @@ fresh per-transfer credential in the DSP data address's <code>endpointProperties
 (<code>authorization</code>, with <code>authType</code> <code>bearer</code>). The consumer pulls the file with
 <code>Authorization: Bearer &lt;credential&gt;</code>. The provider stores only the credential's
 SHA-256 digest. It checks live state on every request, so access ends when the
-transfer is suspended, completed or terminated, when a callback to the consumer
-cannot be delivered, when the session expires, or when the dataset is
-withdrawn.</p>
+transfer is suspended, completed or terminated (from the moment the provider
+starts sending such a message), when a callback to the consumer cannot be
+delivered, when the session expires, or when the dataset is withdrawn.</p>
 <p>The data plane answers as an RFC 6750 protected resource. A missing credential
 gets <code>401</code> with a bare challenge, an empty <code>Bearer</code> credential or a repeated
 <code>Authorization</code> field gets <code>400</code> <code>invalid_request</code>, and a credential that
@@ -684,6 +712,226 @@ endpoint-property names and the data-plane realm are prototype choices made
 ahead of the Tier 2 specification.</p>
 <p>Unrouted paths, unsupported methods and unexpected failures under <code>/dsp</code> and
 <code>/dsp/tier1</code> answer with <code>application/json</code> DSP error documents.</p>
+<h2 id="untrusted-input">Untrusted input<a class="headerlink" href="#untrusted-input" title="Permanent link">&para;</a></h2>
+<p>Every request is untrusted. The rules below hold on every mount, with the
+released <em>httk-serve</em> 2.1.5 and with later releases, because mc-server
+enforces them itself.</p>
+<p><strong>Limits.</strong> <code>create_app(..., limits={...})</code> takes one optional dictionary;
+omitted keys keep their defaults, an unknown key or a value that is not a
+positive <code>int</code> is refused at construction.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Default</th>
+<th>Bounds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>request_body_bytes</code></td>
+<td>1 MiB</td>
+<td>every request body, declared or streamed</td>
+</tr>
+<tr>
+<td><code>json_depth</code></td>
+<td>64</td>
+<td>nesting of a parsed request body</td>
+</tr>
+<tr>
+<td><code>identifier_length</code></td>
+<td>1024</td>
+<td>a consumer-supplied <code>consumerPid</code> or <code>agreementId</code></td>
+</tr>
+<tr>
+<td><code>url_length</code></td>
+<td>2048</td>
+<td>a <code>callbackAddress</code></td>
+</tr>
+<tr>
+<td><code>callback_concurrency</code></td>
+<td>32</td>
+<td>automatic callbacks being delivered at once by the connector's scheduler; also the default sender's concurrent deliveries</td>
+</tr>
+<tr>
+<td><code>callback_concurrency_per_host</code></td>
+<td>4</td>
+<td>automatic callbacks being delivered at once to one callback host</td>
+</tr>
+<tr>
+<td><code>processes_per_party</code></td>
+<td>1000</td>
+<td>retained negotiations and transfers of one session, in any state, terminal and finalized ones included</td>
+</tr>
+<tr>
+<td><code>processes</code></td>
+<td>100000</td>
+<td>retained negotiations and transfers in total</td>
+</tr>
+<tr>
+<td><code>pending_callbacks_per_party</code></td>
+<td>16</td>
+<td>automatic callbacks of one session admitted and not yet delivered; expiry terminations of one session are bounded by the same number, counted separately</td>
+</tr>
+<tr>
+<td><code>pending_callbacks</code></td>
+<td>1024</td>
+<td>automatic callbacks admitted and not yet delivered in total; expiry terminations are bounded by the same number, counted separately</td>
+</tr>
+<tr>
+<td><code>terminal_retention_seconds</code></td>
+<td>7 days</td>
+<td>how long a terminated or completed process is retained after it became terminal</td>
+</tr>
+<tr>
+<td><code>agreement_retention_seconds</code></td>
+<td>30 days</td>
+<td>how long a finalized negotiation and its agreement are retained for a session that never expires</td>
+</tr>
+<tr>
+<td><code>expired_party_grace_seconds</code></td>
+<td>1 hour</td>
+<td>how long every record of an expired session is retained after its expiry</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Request boundary.</strong> A path holding a control character (U+0000 to U+001F or
+U+007F) answers <code>404</code> before routing. A <code>Content-Length</code> that is not one field
+of decimal digits answers <code>400</code>; a body over <code>request_body_bytes</code>, declared or
+streamed, answers <code>413</code> (declared in both OpenAPI contracts). A body nesting
+deeper than <code>json_depth</code>, or holding a non-finite number or a lone surrogate,
+answers <code>400</code>. No application redirects a trailing slash, so no response
+builds a <code>Location</code> from the request's <code>Host</code>. At the session endpoint these
+answers are its own <code>{"error"}</code> objects, under <code>/dsp</code> and <code>/dsp/tier1</code> DSP
+error documents, and elsewhere fixed plain text. A streamed body is counted
+only as an application reads it. A response that has already started, such as
+a streamed file, is truncated, not replaced, when an oversize body is detected
+afterwards; how the client sees that depends on the Starlette version. Once a
+client disconnects, nothing more is sent and the request ends silently.</p>
+<p><strong>No echo.</strong> No response carries a value taken from the request: not its
+path, query, headers or body, not even escaped. Error reasons are fixed
+server text, and headers are built by the server. The one exception is the
+protocol-required one: the <code>consumerPid</code> an authenticated party chose for its
+own process appears in that party's own process documents, including errors
+about that process once it is resolved. Errors raised before the party's own
+process is resolved, and every response to another party, carry empty
+process identifiers. Diagnostics log identifiers, codes and URLs with <code>%r</code>.</p>
+<p><strong>Identifiers.</strong> A <code>consumerPid</code> or <code>agreementId</code> must be 1 to
+<code>identifier_length</code> visible ASCII characters (U+0021 to U+007E); anything else
+answers <code>400</code> <code>invalid-message</code>, naming the field only. The party identifier an
+authenticator returns must be visible ASCII of at most 4096 characters;
+anything else is an internal error (<code>500</code>), logged once.</p>
+<p><strong>Callback addresses.</strong> A <code>callbackAddress</code> must be at most <code>url_length</code>
+characters of <code>https</code> URL with a host, no user information, no query or
+fragment (not even an empty <code>?</code> or <code>#</code>), a port from 1 to 65535 if one is
+written, an IDNA-valid host and an ASCII path without controls. <code>localhost</code>,
+<code>*.localhost</code> and numeric host shorthands such as <code>127.1</code> or <code>2130706433</code> are
+refused, as is a literal address in an explicit table of rejected networks
+(private, loopback, link-local, shared, documentation, benchmarking,
+multicast and reserved ranges, and the IPv6 forms embedding IPv4: mapped,
+compatible, NAT64, 6to4 and Teredo, whose embedded addresses are re-checked).
+A refused address answers <code>400</code> <code>invalid-callback</code> with a fixed reason and
+creates nothing. <code>create_app(..., allow_private_callback_addresses=True)</code>
+admits private and loopback targets for test harnesses only; the TCK harness
+uses it. The offer a negotiation stores and sends back is the server's own
+offer, not the consumer's copy.</p>
+<p><strong>Process and callback limits.</strong> Every process a session creates is
+retained, and every automatic callback it causes is sent by the provider, so
+both are bounded per session and in total. A refused request answers <code>429</code>
+with the DSP error document of its area, a fixed reason, <code>providerPid</code> and
+<code>consumerPid</code> only of the session's own process (otherwise <code>""</code>), and
+<code>Retry-After: 30</code> (declared in the full OpenAPI contract); it stores and
+schedules nothing.</p>
+<ul>
+<li><em>Processes.</em> <code>negotiations/request</code> and a <code>transfers/request</code> for a new
+  transfer answer <code>429 too-many-processes</code> when the session already holds
+  <code>processes_per_party</code> retained processes or the provider <code>processes</code>.
+  Terminal processes and finalized negotiations count until they are evicted.
+  An identical repeated transfer request is no new process and is never
+  refused for this. A session may reuse a <code>consumerPid</code> in several
+  negotiations (negotiations are not indexed by it); each is a new process
+  and counts.</li>
+<li><em>Pending callbacks.</em> A request that would schedule an automatic callback
+  answers <code>429 too-many-callbacks</code> when the session already has
+  <code>pending_callbacks_per_party</code> callbacks admitted and not yet delivered, or
+  the provider <code>pending_callbacks</code>. Three requests schedule one:
+  <code>negotiations/request</code> (the agreement), <code>.../agreement/verification</code> (the
+  finalization) and <code>transfers/request</code> (the start), including an identical
+  repeated request for a transfer that is still <code>REQUESTED</code>, which is
+  answered with the start again; a refused repetition changes nothing. A
+  repetition while the start still waits or is being sent, or for a transfer
+  in any other state, schedules nothing and is never refused. The admission
+  is taken atomically with the state change it follows, and is given back
+  when the response fails or is never sent. Every other consumer message
+  schedules nothing and never answers <code>429</code>.</li>
+</ul>
+<p>Automatic callbacks are delivered by the connector's scheduler: they wait in
+one queue per session, and whenever one of the <code>callback_concurrency</code> slots is
+free, the next session in turn with a callback able to start sends its oldest
+such callback. A callback can start when fewer than
+<code>callback_concurrency_per_host</code> callbacks are being delivered to its callback
+host (the lowercase host name or address literal) and no older callback of the
+same process still waits; a callback that cannot start does not hold up its
+session's callbacks of other processes, and a session with none that can start
+is passed over. Since the scheduler keeps to the default sender's total bound,
+a scheduled callback never waits inside the default sender, and a session that
+fills its queue with callbacks to a host that answers slowly (or never)
+occupies at most <code>callback_concurrency_per_host</code> slots. The terminations the
+provider sends on its own (of expired sessions' processes, and the one that
+follows a failed callback, code <code>callback-failed</code>) are background deliveries:
+counted apart from consumers' callbacks, so they never cause a <code>429</code>, and
+holding at most half of the slots (at least one). A callback sender that
+reports having no capacity (an injected one; the default sender waits for its
+slots) has its callback queued again behind its session, at most three times,
+then given up, logged, and left in sync.</p>
+<p><em>Accepted limitation:</em> sessions still share the global capacity, and every
+anonymous session is a new party. A delivery of the default sender holds its
+slot for at most <code>2 × total_timeout</code> (two attempts of at most 20 seconds
+each), and each slot that frees goes to the next session in turn that can
+proceed. A session's oldest callback to a host no other session uses therefore
+starts at once when a slot is free, and otherwise within
+<code>⌈P / callback_concurrency⌉ × 2 × total_timeout</code>, where <code>P</code> is the number of
+sessions with waiting callbacks; its <code>k</code>-th waiting callback within <code>k</code> times
+that. <code>P</code> is bounded only by <code>pending_callbacks</code>: in the worst case (1024
+sessions with one waiting callback each, every one to a different host that
+never answers) a callback waits about <code>32 × 40</code> seconds, some 21 minutes.
+Callbacks to a host other sessions also use wait for that host's slots as
+well. Sessions are free to open, so a deployment should rate-limit
+<code>POST /dsp/session</code> per client at its reverse proxy, which alone knows the
+client's address.</p>
+<p><strong>Retention and eviction.</strong> All process state is in memory: a restart loses
+every process and agreement, and agreements are not durable. Each run of the
+expiry sweep first evicts, by the provider's clock:</p>
+<ol>
+<li>every process of a session that expired at least
+   <code>expired_party_grace_seconds</code> ago, in any state, with its agreement and
+   data credential; its waiting callbacks are dropped and its running ones
+   cancelled first;</li>
+<li>a terminated negotiation, and a completed or terminated transfer, terminal
+   for at least <code>terminal_retention_seconds</code>;</li>
+<li>a finalized negotiation and its agreement as soon as its session has
+   expired, or, for a session that never expires, finalized for at least
+   <code>agreement_retention_seconds</code>.</li>
+</ol>
+<p>Rules 2 and 3 never evict a process with a callback reserved, waiting or being
+delivered, nor a finalized negotiation whose agreement a transfer that is not
+terminal still uses; before the grace period ends, an expired session's open
+processes are kept so that their terminations can be sent. An evicted process
+answers the uniform <code>404</code>, a transfer request naming an evicted agreement the
+<code>404</code> of an unknown agreement, and the data credential of an evicted transfer
+the data plane's uniform <code>401</code>. Transfer idempotency goes with eviction: the
+<code>consumerPid</code> of an evicted transfer is forgotten, so a repeated request
+afterwards creates a new transfer with a new <code>providerPid</code> and a new start.
+Records keep the time they became terminal; when the clock fails then, the
+failure is logged and the next eviction run sets that time to its own.</p>
+<p><strong>Pending an <em>httk-serve</em> release.</strong> The default callback sender is
+<em>httk-serve</em>'s <code>PinnedHttpsJsonPoster</code>. In 2.1.5 it checks the addresses a
+callback host resolves to with the interpreter's <code>is_global</code>, which admits a
+NAT64 address embedding a private IPv4 address, and it resolves through the
+event loop's unbounded default executor. These close with the next
+<em>httk-serve</em> release; mc-server itself already applies its own table to
+literal addresses at admission, and its scheduler already enforces
+<code>callback_concurrency_per_host</code> with either release.</p>
 <div class="admonition tip">
 <p class="admonition-title">Quick links</p>
 <ul>
