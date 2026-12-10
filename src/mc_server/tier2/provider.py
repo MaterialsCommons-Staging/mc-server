@@ -52,9 +52,13 @@ class MCDSPProvider:
     open negotiations and transfers (see
     [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired]).
 
-    All process state is in memory and is lost on restart. Callback
-    transitions are never committed until a peer acknowledges a 2xx response,
-    except the termination of an expired consumer's process.
+    All process state is in memory and is lost on restart; agreements are not
+    durable either. Callback transitions are never committed until a peer
+    acknowledges a 2xx response, except the termination of an expired
+    consumer's process. The connector bounds what untrusted parties can make
+    it store and send, by the process, pending-callback and retention limits,
+    and evicts old records (see
+    [``ConnectorService``][mc_server.tier2.connector.service.ConnectorService]).
 
     :param config: Validated configuration of the provider's catalogue.
     :param tier1_config: Configuration of the separate Tier 1 catalogue,
@@ -69,14 +73,16 @@ class MCDSPProvider:
         and transfers through their provider transitions automatically.
     :param callback_sender: Optional asynchronous callback transport. Supplying
         one bypasses default network policy and is useful for deterministic
-        tests; it is used as given, and no limit is applied to it. Without one,
-        the connector builds a ``PinnedHttpsJsonPoster`` bounded by the
-        ``callback_concurrency`` limit.
+        tests; it is used as given, and only the connector's callback scheduler
+        bounds what it is given to send. Without one, the connector builds a
+        ``PinnedHttpsJsonPoster`` bounded by the ``callback_concurrency`` limit.
     :param uuid_factory: Optional source for provider and agreement identifiers.
-    :param utc_clock: Optional UTC clock used for agreement timestamps and to
-        decide which parties have expired.
-    :param expiry_sweep_interval: Positive time between two terminations of
-        expired parties' processes while the application runs.
+    :param utc_clock: Optional UTC clock used for agreement timestamps, for the
+        time a process becomes terminal, and to decide which parties have
+        expired and which records are evicted.
+    :param expiry_sweep_interval: Positive time between two runs, while the
+        application runs, of the eviction of records the retention limits no
+        longer keep and the termination of expired parties' processes.
     :param limits: Partial [``Limits``][mc_server.limits.Limits], or limits
         already resolved by [``resolve_limits``][mc_server.limits.resolve_limits]; omitted keys
         keep their [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] values.

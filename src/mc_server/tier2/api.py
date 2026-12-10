@@ -5,7 +5,7 @@ import logging
 import re
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 
@@ -40,6 +40,7 @@ from mc_server.tier1.errors import (
 )
 from mc_server.tier1.messages import check_json_body, is_visible_ascii_identifier
 
+from .connector.service import AutomaticBatch
 from .provider import MCDSPProvider
 from .validation import mcdsp_contract
 
@@ -55,6 +56,9 @@ that tightens message identifiers must not break its own authenticated parties.
 
 _PARTY_LOG_LENGTH = 64
 """Most characters of a malformed party identifier that are logged."""
+
+_RETRY_AFTER_SECONDS = 30
+"""``Retry-After`` value, in seconds, of a ``429`` answered when a limit of the connector refuses a request."""
 
 
 def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
@@ -108,16 +112,23 @@ async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
     extras: dict[str, object] = {}
     kind = error_kind(request.operation.operation_id)
     check_json_body(request.body, kind, provider.limits["json_depth"])
+    consumer = _CONSUMER.get()
     if kind != "catalog":
-        consumer = _CONSUMER.get()
         if consumer is None:
             raise process_not_found(kind)
         extras["consumer"] = consumer.party
         extras["consumer_expires_at"] = consumer.expires_at
     batch = provider.connector.automatic_batch()
     extras["_automatic_batch"] = batch
+    if consumer is not None:
+        # The gate gives back the admissions of callbacks whose response is never sent.
+        consumer.batches.append(batch)
     context = OperationContext(extras=extras)
-    yield context
+    try:
+        yield context
+    except BaseException:
+        provider.connector._discard_automatic(batch)
+        raise
     if provider.connector.has_automatic_actions(batch):
         context.after_response = partial(provider.connector.release_automatic, batch)
 
@@ -133,12 +144,15 @@ class _Party:
 
     ``process`` holds the stored ``providerPid`` and ``consumerPid`` of the
     process the request addresses, once the gate has resolved it as the
-    party's own; it is ``None`` on the creation paths.
+    party's own; it is ``None`` on the creation paths. ``batches`` collects the
+    request's automatic-callback holders, whose admissions the gate gives
+    back if the response never releases them.
     """
 
     party: str
     expires_at: datetime | None
     process: tuple[str, str] | None = None
+    batches: list[AutomaticBatch] = field(default_factory=list)
 
 
 _CONSUMER: ContextVar[_Party | None] = ContextVar("mc_server_tier2_consumer", default=None)
@@ -159,8 +173,11 @@ def _request_error(error: OpenAPIRequestError) -> OpenAPIResponse:
 
 
 def _adapt_protocol_error(error: Exception, request: OpenAPIRequest) -> OpenAPIResponse:
-    """Answer a DSP protocol exception, carrying no process identifier but the party's own."""
-    return adapt_protocol_error(error, request, _own_process())
+    """Answer a DSP protocol exception, carrying no process identifier but the party's own; a ``429`` carries ``Retry-After``."""
+    response = adapt_protocol_error(error, request, _own_process())
+    if response.status == 429:
+        return replace(response, headers={**response.headers, "Retry-After": str(_RETRY_AFTER_SECONDS)})
+    return response
 
 
 def _adapt_recursion_error(error: Exception, request: OpenAPIRequest) -> OpenAPIResponse:
@@ -260,6 +277,10 @@ class _ConsumerGate:
             await self.app(scope, receive, send_no_store)
         finally:
             _CONSUMER.reset(token)
+            # A response's post-send hook releases its callbacks inside the call above;
+            # those of a response that failed or was never sent are given back here.
+            for batch in party.batches:
+                self.provider.connector._discard_automatic(batch)
 
 
 def _party(consumer: object) -> _Party:
@@ -318,9 +339,20 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     non-finite number or a lone surrogate, answers ``400``, as does one too
     deep for the interpreter stack. The ``request_body_bytes`` limit is
     enforced by the composing server's request boundary (see
-    [``RequestBoundary``][mc_server.boundary.RequestBoundary]), not here. While the application runs, its lifespan terminates the open
-    processes of parties whose authentication has expired (see
-    [``terminate_expired``][mc_server.tier2.connector.service.ConnectorService.terminate_expired]). Requests that reach no operation answer with DSP JSON error
+    [``RequestBoundary``][mc_server.boundary.RequestBoundary]), not here. A
+    request that the connector's process or pending-callback limits refuse
+    answers ``429`` with ``Retry-After: 30`` (see
+    [``request_negotiation``][mc_server.tier2.connector.service.ConnectorService.request_negotiation]);
+    the automatic callbacks of a response that fails or is never sent are not
+    scheduled, and their admission is given back. While the application runs,
+    its lifespan evicts the records that the retention limits no longer keep
+    and terminates the open processes of parties whose authentication has
+    expired (see
+    [``sweep_expired``][mc_server.tier2.connector.service.ConnectorService.sweep_expired]).
+    Several applications may serve one provider; when the last of them shuts
+    down, the connector's own default callback poster is closed, where the
+    *httk-serve* release can close it, and replaced, so that a restarted
+    application still delivers callbacks. Requests that reach no operation answer with DSP JSON error
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     :param provider: In-memory provider whose business operations are exposed.
@@ -336,14 +368,21 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
 
     @asynccontextmanager
     async def lifespan(_app: ServeApp):
-        sweep = asyncio.create_task(provider.connector.sweep_expired())
+        connector = provider.connector
+        connector._application_started()
+        sweep: asyncio.Task[None] | None = None
         try:
+            sweep = asyncio.create_task(connector.sweep_expired())
             yield
         finally:
-            sweep.cancel()
-            with suppress(asyncio.CancelledError):
-                await sweep
-            await provider.connector.cancel_automatic()
+            try:
+                if sweep is not None:
+                    sweep.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await sweep
+                await connector.cancel_automatic()
+            finally:
+                connector._application_stopped()
 
     contract = mcdsp_contract()
     app = create_openapi_app(

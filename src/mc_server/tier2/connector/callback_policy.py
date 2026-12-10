@@ -162,24 +162,13 @@ def _control_or_space(text: str) -> bool:
     return any(character.isspace() or ord(character) < 32 or 127 <= ord(character) <= 159 for character in text)
 
 
-def check_callback_url(url: str, *, allow_private_addresses: bool = False) -> None:
-    """Admit a callback URL from untrusted input without resolving its host.
-
-    Admitted is an absolute ``https`` URL with a host and no userinfo, no
-    query or fragment (not even an empty ``?`` or ``#``), no empty port, a port
-    in ``1..65535``, an IDNA-encodable host and an ASCII path without spaces or
-    control characters. Unless ``allow_private_addresses`` is set it also
-    refuses a host literal in a rejected network
-    ([``is_public_unicast_address``][mc_server.tier2.connector.callback_policy.is_public_unicast_address]),
-    ``localhost`` and names below it, and numeric IPv4 shorthands such as
-    ``2130706433``, ``0x7f000001`` or ``127.1``. The function bounds no length;
-    callers cap untrusted input first.
+def _parsed_host(url: str) -> str:
+    """Parse a callback URL strictly, as [``check_callback_url``][mc_server.tier2.connector.callback_policy.check_callback_url] admits it, without the address policy.
 
     :param url: Untrusted callback URL.
-    :param allow_private_addresses: Skip the address and local-name policy, for
-        loopback test fixtures and closed networks only.
-    :raises CallbackAddressRejected: If the URL is not admissible; the message
-        is fixed text that never repeats the URL.
+    :return: The URL's host, lowercase and IDNA-encoded (or an address literal).
+    :raises CallbackAddressRejected: If the URL is malformed; the message is
+        fixed text that never repeats the URL.
     """
     if not isinstance(url, str) or _control_or_space(url) or any(character in '<>"{}|\\^`' for character in url):
         raise CallbackAddressRejected("callback URL is malformed")
@@ -210,6 +199,29 @@ def check_callback_url(url: str, *, allow_private_addresses: bool = False) -> No
         raise CallbackAddressRejected("callback URL host is malformed")
     if _control_or_space(request_target):
         raise CallbackAddressRejected("callback URL path must not contain spaces or control characters")
+    return hostname.lower()
+
+
+def check_callback_url(url: str, *, allow_private_addresses: bool = False) -> None:
+    """Admit a callback URL from untrusted input without resolving its host.
+
+    Admitted is an absolute ``https`` URL with a host and no userinfo, no
+    query or fragment (not even an empty ``?`` or ``#``), no empty port, a port
+    in ``1..65535``, an IDNA-encodable host and an ASCII path without spaces or
+    control characters. Unless ``allow_private_addresses`` is set it also
+    refuses a host literal in a rejected network
+    ([``is_public_unicast_address``][mc_server.tier2.connector.callback_policy.is_public_unicast_address]),
+    ``localhost`` and names below it, and numeric IPv4 shorthands such as
+    ``2130706433``, ``0x7f000001`` or ``127.1``. The function bounds no length;
+    callers cap untrusted input first.
+
+    :param url: Untrusted callback URL.
+    :param allow_private_addresses: Skip the address and local-name policy, for
+        loopback test fixtures and closed networks only.
+    :raises CallbackAddressRejected: If the URL is not admissible; the message
+        is fixed text that never repeats the URL.
+    """
+    hostname = _parsed_host(url)
     if allow_private_addresses:
         return
     try:
@@ -222,4 +234,22 @@ def check_callback_url(url: str, *, allow_private_addresses: bool = False) -> No
             raise CallbackAddressRejected("callback address must not target a private or reserved IP address")
 
 
-__all__ = ["CallbackAddressRejected", "check_callback_url", "is_public_unicast_address"]
+def callback_host(url: str) -> str:
+    """Return the key under which the connector's callback scheduler counts a URL's host for its per-host slots.
+
+    The key is the host's lowercase IDNA name or address literal, as the
+    strict parse of
+    [``check_callback_url``][mc_server.tier2.connector.callback_policy.check_callback_url]
+    yields it, which is also how *httk-serve*'s poster keys its own per-host
+    slots; two URLs share per-host slots exactly when their keys are equal.
+    The address policy is not applied.
+
+    :param url: Callback URL.
+    :return: The host key.
+    :raises CallbackAddressRejected: If the URL is not one the parse admits;
+        the message is fixed text that never repeats the URL.
+    """
+    return _parsed_host(url)
+
+
+__all__ = ["CallbackAddressRejected", "callback_host", "check_callback_url", "is_public_unicast_address"]

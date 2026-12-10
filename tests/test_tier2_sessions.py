@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
+from mc_server.limits import Limits
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.server import DATASET4 as DATASET4_FILE
 from mc_server.server import PARTNER_SERVICE
@@ -79,6 +80,7 @@ class Harness:
     hold_terminations: bool = False
     gate: asyncio.Event | None = None
     """While set to an unset event, start callbacks wait for it before answering."""
+    limits: Limits | None = None
     callbacks: list[tuple[str, dict[str, JsonValue]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -91,7 +93,7 @@ class Harness:
             return 503 if self.fail_callbacks else 204
 
         self.sessions = AnonymousSessions(key=KEY, clock=lambda: self.now)
-        self.app = create_app(BASE, callback_sender=sender, sessions=self.sessions)
+        self.app = create_app(BASE, callback_sender=sender, sessions=self.sessions, limits=self.limits)
         self.provider: MCDSPProvider = self.app.state.prototype_provider
         self.client = TestClient(self.app, follow_redirects=False)
 
@@ -716,9 +718,12 @@ def test_the_running_application_sweeps_expired_sessions_and_stops_with_it() -> 
         assert [message["providerPid"] for _url, message in _terminations(harness)] == [pid]
 
 
-def test_expired_processes_stop_at_once_and_at_most_four_terminations_are_in_flight() -> None:
-    """Slow consumers delay only the notices; shutdown still terminates every stopped process locally."""
-    harness = Harness(hold_terminations=True)
+def test_expired_processes_stop_at_once_and_terminations_hold_at_most_half_the_callback_slots() -> None:
+    """Slow consumers delay only the notices; shutdown still terminates every stopped process locally.
+
+    Expiry terminations are background deliveries: of 8 slots they hold at most 4, whatever the per-host bound.
+    """
+    harness = Harness(hold_terminations=True, limits={"callback_concurrency": 8, "callback_concurrency_per_host": 8})
     with harness:
         tokens = [harness.token() for _ in range(6)]
         pids = [harness.negotiate(token, f"c{index}") for index, token in enumerate(tokens)]

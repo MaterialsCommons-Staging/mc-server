@@ -69,10 +69,16 @@ negotiations, agreements and transfers to anonymous sessions:
 - When a token expires, the provider terminates the session's open negotiations
   and transfers itself: while the application runs, a sweep about once a minute
   stops each of them and sends it a termination with code
-  `authorization-expired` to the consumer's callback, at most four callbacks at
-  a time. A failed or cancelled termination callback still terminates the
-  process locally, recorded as out of sync. Finalized negotiations and their
-  agreements stay.
+  `authorization-expired` to the consumer's callback, through the callback
+  scheduler as a background delivery (see
+  [Untrusted input](#untrusted-input)). One run takes at most
+  `pending_callbacks_per_party` processes of a session and `pending_callbacks`
+  in total, transfers first; later runs take the rest. A failed or cancelled
+  termination callback still terminates the process locally, recorded as out
+  of sync. Finalized negotiations and their agreements stay until they are
+  evicted, but can no longer be used. A transition request (a message that
+  would change the process) for a process whose termination is still waiting
+  answers `400 invalid-transition`; reading its state answers `200`.
 
 Departures from the Tier 1 text and known gaps: the `assignee` is the session's
 party identifier rather than the Consumer process identifier of Tier 1 Section
@@ -92,9 +98,9 @@ fresh per-transfer credential in the DSP data address's `endpointProperties`
 (`authorization`, with `authType` `bearer`). The consumer pulls the file with
 `Authorization: Bearer <credential>`. The provider stores only the credential's
 SHA-256 digest. It checks live state on every request, so access ends when the
-transfer is suspended, completed or terminated, when a callback to the consumer
-cannot be delivered, when the session expires, or when the dataset is
-withdrawn.
+transfer is suspended, completed or terminated (from the moment the provider
+starts sending such a message), when a callback to the consumer cannot be
+delivered, when the session expires, or when the dataset is withdrawn.
 
 The data plane answers as an RFC 6750 protected resource. A missing credential
 gets `401` with a bare challenge, an empty `Bearer` credential or a repeated
@@ -122,15 +128,15 @@ positive `int` is refused at construction.
 | `json_depth` | 64 | nesting of a parsed request body |
 | `identifier_length` | 1024 | a consumer-supplied `consumerPid` or `agreementId` |
 | `url_length` | 2048 | a `callbackAddress` |
-| `callback_concurrency` | 32 | outbound callbacks in flight (default sender) |
-| `callback_concurrency_per_host` | 4 | reserved |
-| `processes_per_party`, `processes` | 1000, 100000 | reserved |
-| `pending_callbacks_per_party`, `pending_callbacks` | 16, 1024 | reserved |
-| `terminal_retention_seconds`, `agreement_retention_seconds` | 7 days, 30 days | reserved |
-| `expired_party_grace_seconds` | 1 hour | reserved |
-
-Reserved keys are validated now and enforced by a later phase; until then
-the number of processes a party can open is not bounded.
+| `callback_concurrency` | 32 | automatic callbacks being delivered at once by the connector's scheduler; also the default sender's concurrent deliveries |
+| `callback_concurrency_per_host` | 4 | automatic callbacks being delivered at once to one callback host |
+| `processes_per_party` | 1000 | retained negotiations and transfers of one session, in any state, terminal and finalized ones included |
+| `processes` | 100000 | retained negotiations and transfers in total |
+| `pending_callbacks_per_party` | 16 | automatic callbacks of one session admitted and not yet delivered; expiry terminations of one session are bounded by the same number, counted separately |
+| `pending_callbacks` | 1024 | automatic callbacks admitted and not yet delivered in total; expiry terminations are bounded by the same number, counted separately |
+| `terminal_retention_seconds` | 7 days | how long a terminated or completed process is retained after it became terminal |
+| `agreement_retention_seconds` | 30 days | how long a finalized negotiation and its agreement are retained for a session that never expires |
+| `expired_party_grace_seconds` | 1 hour | how long every record of an expired session is retained after its expiry |
 
 **Request boundary.** A path holding a control character (U+0000 to U+001F or
 U+007F) answers `404` before routing. A `Content-Length` that is not one field
@@ -176,14 +182,106 @@ admits private and loopback targets for test harnesses only; the TCK harness
 uses it. The offer a negotiation stores and sends back is the server's own
 offer, not the consumer's copy.
 
+**Process and callback limits.** Every process a session creates is
+retained, and every automatic callback it causes is sent by the provider, so
+both are bounded per session and in total. A refused request answers `429`
+with the DSP error document of its area, a fixed reason, `providerPid` and
+`consumerPid` only of the session's own process (otherwise `""`), and
+`Retry-After: 30` (declared in the full OpenAPI contract); it stores and
+schedules nothing.
+
+- *Processes.* `negotiations/request` and a `transfers/request` for a new
+  transfer answer `429 too-many-processes` when the session already holds
+  `processes_per_party` retained processes or the provider `processes`.
+  Terminal processes and finalized negotiations count until they are evicted.
+  An identical repeated transfer request is no new process and is never
+  refused for this. A session may reuse a `consumerPid` in several
+  negotiations (negotiations are not indexed by it); each is a new process
+  and counts.
+- *Pending callbacks.* A request that would schedule an automatic callback
+  answers `429 too-many-callbacks` when the session already has
+  `pending_callbacks_per_party` callbacks admitted and not yet delivered, or
+  the provider `pending_callbacks`. Three requests schedule one:
+  `negotiations/request` (the agreement), `.../agreement/verification` (the
+  finalization) and `transfers/request` (the start), including an identical
+  repeated request for a transfer that is still `REQUESTED`, which is
+  answered with the start again; a refused repetition changes nothing. A
+  repetition while the start still waits or is being sent, or for a transfer
+  in any other state, schedules nothing and is never refused. The admission
+  is taken atomically with the state change it follows, and is given back
+  when the response fails or is never sent. Every other consumer message
+  schedules nothing and never answers `429`.
+
+Automatic callbacks are delivered by the connector's scheduler: they wait in
+one queue per session, and whenever one of the `callback_concurrency` slots is
+free, the next session in turn with a callback able to start sends its oldest
+such callback. A callback can start when fewer than
+`callback_concurrency_per_host` callbacks are being delivered to its callback
+host (the lowercase host name or address literal) and no older callback of the
+same process still waits; a callback that cannot start does not hold up its
+session's callbacks of other processes, and a session with none that can start
+is passed over. Since the scheduler keeps to the default sender's total bound,
+a scheduled callback never waits inside the default sender, and a session that
+fills its queue with callbacks to a host that answers slowly (or never)
+occupies at most `callback_concurrency_per_host` slots. The terminations the
+provider sends on its own (of expired sessions' processes, and the one that
+follows a failed callback, code `callback-failed`) are background deliveries:
+counted apart from consumers' callbacks, so they never cause a `429`, and
+holding at most half of the slots (at least one). A callback sender that
+reports having no capacity (an injected one; the default sender waits for its
+slots) has its callback queued again behind its session, at most three times,
+then given up, logged, and left in sync.
+
+*Accepted limitation:* sessions still share the global capacity, and every
+anonymous session is a new party. A delivery of the default sender holds its
+slot for at most `2 × total_timeout` (two attempts of at most 20 seconds
+each), and each slot that frees goes to the next session in turn that can
+proceed. A session's oldest callback to a host no other session uses therefore
+starts at once when a slot is free, and otherwise within
+`⌈P / callback_concurrency⌉ × 2 × total_timeout`, where `P` is the number of
+sessions with waiting callbacks; its `k`-th waiting callback within `k` times
+that. `P` is bounded only by `pending_callbacks`: in the worst case (1024
+sessions with one waiting callback each, every one to a different host that
+never answers) a callback waits about `32 × 40` seconds, some 21 minutes.
+Callbacks to a host other sessions also use wait for that host's slots as
+well. Sessions are free to open, so a deployment should rate-limit
+`POST /dsp/session` per client at its reverse proxy, which alone knows the
+client's address.
+
+**Retention and eviction.** All process state is in memory: a restart loses
+every process and agreement, and agreements are not durable. Each run of the
+expiry sweep first evicts, by the provider's clock:
+
+1. every process of a session that expired at least
+   `expired_party_grace_seconds` ago, in any state, with its agreement and
+   data credential; its waiting callbacks are dropped and its running ones
+   cancelled first;
+2. a terminated negotiation, and a completed or terminated transfer, terminal
+   for at least `terminal_retention_seconds`;
+3. a finalized negotiation and its agreement as soon as its session has
+   expired, or, for a session that never expires, finalized for at least
+   `agreement_retention_seconds`.
+
+Rules 2 and 3 never evict a process with a callback reserved, waiting or being
+delivered, nor a finalized negotiation whose agreement a transfer that is not
+terminal still uses; before the grace period ends, an expired session's open
+processes are kept so that their terminations can be sent. An evicted process
+answers the uniform `404`, a transfer request naming an evicted agreement the
+`404` of an unknown agreement, and the data credential of an evicted transfer
+the data plane's uniform `401`. Transfer idempotency goes with eviction: the
+`consumerPid` of an evicted transfer is forgotten, so a repeated request
+afterwards creates a new transfer with a new `providerPid` and a new start.
+Records keep the time they became terminal; when the clock fails then, the
+failure is logged and the next eviction run sets that time to its own.
+
 **Pending an *httk-serve* release.** The default callback sender is
 *httk-serve*'s `PinnedHttpsJsonPoster`. In 2.1.5 it checks the addresses a
 callback host resolves to with the interpreter's `is_global`, which admits a
 NAT64 address embedding a private IPv4 address, and it resolves through the
-event loop's unbounded default executor. A per-host concurrency bound
-(`callback_concurrency_per_host`) also needs a newer poster. These close with
-the next *httk-serve* release; mc-server itself already applies its own table
-to literal addresses at admission.
+event loop's unbounded default executor. These close with the next
+*httk-serve* release; mc-server itself already applies its own table to
+literal addresses at admission, and its scheduler already enforces
+`callback_concurrency_per_host` with either release.
 
 !!! tip "Quick links"
 

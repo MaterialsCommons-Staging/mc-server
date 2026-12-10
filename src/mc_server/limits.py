@@ -35,27 +35,43 @@ class Limits(TypedDict, total=False):
     ``url_length``
         Most characters of a consumer-supplied ``callbackAddress``.
     ``callback_concurrency``
-        Concurrent callback deliveries of the default callback sender.
-
-    The following keys are reserved: they are validated, but not yet enforced.
-
+        Automatic callbacks the connector's scheduler delivers at once, and
+        concurrent callback deliveries of the default callback sender. At most
+        half of them (at least one) deliver terminations the connector makes
+        on its own.
     ``callback_concurrency_per_host``
-        Concurrent callback deliveries to one host.
+        Automatic callbacks the connector's scheduler delivers at once to one
+        callback host.
     ``processes_per_party``
-        Retained negotiation and transfer processes of one party, in any state.
+        Retained negotiation and transfer processes of one party, in any state,
+        terminal and finalized ones included until they are evicted; a request
+        creating one more answers ``429 too-many-processes``.
     ``processes``
-        Retained negotiation and transfer processes in total.
+        Retained negotiation and transfer processes in total; a request
+        creating one more answers ``429 too-many-processes``.
     ``pending_callbacks_per_party``
-        Automatic callbacks of one party waiting for delivery.
+        Automatic callbacks of one party admitted and not yet delivered; a
+        request that would schedule one more answers ``429 too-many-callbacks``.
+        Separately, the terminations of one expired party's processes pending
+        at once.
     ``pending_callbacks``
-        Automatic callbacks waiting for delivery in total.
+        Automatic callbacks admitted and not yet delivered in total; a request
+        that would schedule one more answers ``429 too-many-callbacks``.
+        Separately, the terminations of expired parties' processes pending at
+        once. The terminations the connector sends after a failed callback are
+        counted with the latter but never refused, and never count against
+        the former.
     ``terminal_retention_seconds``
-        Seconds a terminated or completed process is retained.
+        Seconds a terminated or completed process is retained after it became terminal.
     ``agreement_retention_seconds``
-        Seconds a finalized negotiation and its agreement are retained for a
-        party that never expires.
+        Seconds a finalized negotiation and its agreement are retained after
+        finalization for a party that never expires; for a party that expires,
+        they are retained until it has expired.
     ``expired_party_grace_seconds``
         Seconds every record of an expired party is retained after its expiry.
+
+    See [``evict_records``][mc_server.tier2.connector.service.ConnectorService.evict_records]
+    for the exact eviction rules.
     """
 
     request_body_bytes: int
@@ -93,11 +109,11 @@ DEFAULT_LIMITS: Mapping[str, int] = MappingProxyType(
 """Default [``Limits``][mc_server.limits.Limits].
 
 A 1 MiB request body, JSON nesting depth 64, identifiers of at most 1024 and
-callback addresses of at most 2048 characters and 32 concurrent callback
-deliveries; and, reserved, 4 concurrent deliveries per host, 1000 processes per
-party and 100 000 in total, 16 pending callbacks per party and 1024 in total,
-7 days' retention of terminal processes, 30 days' retention of agreements and a
-1 hour grace period for expired parties.
+callback addresses of at most 2048 characters, 32 concurrent callback
+deliveries and 4 per host, 1000 processes per party and 100 000 in total, 16
+pending callbacks per party and 1024 in total, 7 days' retention of terminal
+processes, 30 days' retention of agreements and a 1 hour grace period for
+expired parties.
 """
 
 

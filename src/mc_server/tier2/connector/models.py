@@ -57,6 +57,9 @@ class NegotiationRecord:
     :param agreement: Created agreement after an agreement callback is acknowledged.
     :param pending_transition: Reserved transition token, if a callback is currently in flight.
     :param delivery: Local delivery health for the latest callback.
+    :param terminal_at: Time, by the connector's clock, at which the negotiation
+        became ``FINALIZED`` or ``TERMINATED``; ``None`` while it is not
+        terminal, or when the clock failed as it settled.
     """
 
     provider_pid: str
@@ -69,6 +72,7 @@ class NegotiationRecord:
     agreement: AgreementRecord | None = None
     pending_transition: str | None = None
     delivery: DeliveryStatus = field(default_factory=DeliveryStatus)
+    terminal_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +96,9 @@ class TransferRecord:
         carries that credential.
     :param pending_transition: Reserved transition token, if a callback is currently in flight.
     :param delivery: Local delivery health for the latest callback.
+    :param terminal_at: Time, by the connector's clock, at which the transfer
+        became ``COMPLETED`` or ``TERMINATED``; ``None`` while it is not
+        terminal, or when the clock failed as it settled.
     """
 
     provider_pid: str
@@ -106,6 +113,7 @@ class TransferRecord:
     data_credential_reservation: str | None = None
     pending_transition: str | None = None
     delivery: DeliveryStatus = field(default_factory=DeliveryStatus)
+    terminal_at: datetime | None = None
 
 
 __all__ = [

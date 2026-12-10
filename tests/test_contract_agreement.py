@@ -91,8 +91,9 @@ def test_static_error_kinds_match_every_contract_declared_error_schema() -> None
     # forces the mapping (and this test) to be extended, rather than silently
     # covering only a subset of the kinds that exist.
     assert schema_kinds == {"catalog", "negotiation", "transfer"} == set(get_args(ErrorKind.__value__))
-    # 43 upstream-style statuses plus the 413 declared on each of the 11 operations with a request body.
-    assert assertions == 54  # non-trivial and exact: pins the contract's declared error-status count too
+    # 43 upstream-style statuses, the 413 declared on each of the 11 operations with a request body, and
+    # the 429 declared on the 3 operations that store a process or schedule an automatic callback.
+    assert assertions == 57  # non-trivial and exact: pins the contract's declared error-status count too
 
     # version_discovery declares NO error response at all, so no DSP error document is ever
     # emitted for it: GET /.well-known/dspace-version takes no body and no parameters, so the
@@ -118,6 +119,32 @@ def test_every_negotiation_and_transfer_operation_declares_the_uniform_404() -> 
         assert media_type == "application/json"
         assert schema_id is not None
         assert _schema_kind(schema_id) == error_kind(operation.operation_id)
+
+
+def test_exactly_the_operations_that_store_or_schedule_declare_429_with_retry_after() -> None:
+    """A connector limit answers 429 with ``Retry-After`` only where a process is stored or a callback scheduled.
+
+    These are the two creation operations (process limits and the first automatic
+    callback) and the agreement verification (the finalization callback). No other
+    operation schedules an automatic callback, so none other may answer 429; the
+    Tier 1 contract declares none.
+    """
+    assert not any(operation.response_contracts(429) for operation in tier1_contract().operations)
+    contract = mcdsp_contract()
+    declaring = {operation.operation_id for operation in contract.operations if operation.response_contracts(429)}
+    assert declaring == {"negotiation_request", "agreement_verification", "transfer_request"}
+    for operation_id in declaring:
+        contracts = contract.operation(operation_id).response_contracts(429)
+        assert [(media, _schema_kind(schema)) for media, schema in contracts if schema is not None] == [
+            ("application/json", error_kind(operation_id))
+        ]
+    document = contract.document()
+    responses = document["components"]["responses"]
+    for name in ("NegotiationTooManyRequests", "TransferTooManyRequests"):
+        assert responses[name]["headers"] == {"Retry-After": {"$ref": "#/components/headers/RetryAfter"}}
+    retry_after = document["components"]["headers"]["RetryAfter"]
+    assert retry_after["required"] is True
+    assert retry_after["schema"] == {"type": "integer", "minimum": 0}
 
 
 @pytest.mark.parametrize("contract", [tier1_contract(), mcdsp_contract()], ids=["tier1", "tier2"])

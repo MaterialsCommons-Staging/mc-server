@@ -123,17 +123,33 @@ provider issues anonymous session tokens over a public endpoint.
   session's open negotiations and transfers, so that it makes no other
   transition, and sends it a provider termination
   (`ContractNegotiationTerminationMessage` or `TransferTerminationMessage`, code
-  `authorization-expired`) at the consumer's callback address. At most four of
-  these callbacks are in flight at once, so a slow consumer delays only the
-  notices, never the stopping of later expired processes, and the callbacks of
-  live processes keep their capacity. If a termination callback fails, or is
-  cancelled at shutdown, the process is terminated locally all the same and
-  recorded as out of sync. A process with another provider callback in flight
-  is left to a later sweep; when that callback finalizes the negotiation or
-  completes the transfer, the process stays finalized or completed. Finalized
-  negotiations and their agreements stay, but no transfer can be requested
-  under them any more. This mirrors how the Eclipse Dataspace Components
-  connector ends a process whose termination message cannot be delivered.
+  `authorization-expired`) at the consumer's callback address. These
+  termination callbacks are background deliveries:
+  - they have their own budget, separate from the callbacks of live sessions;
+  - they hold at most half of the callback slots;
+  - each sweep starts only as many as that budget allows, and later sweeps
+    start the rest.
+
+  A slow consumer therefore delays only these notices. The callbacks of live
+  processes keep their capacity.
+
+  If a termination callback fails, or is cancelled at shutdown, the process is
+  terminated locally all the same and recorded as out of sync. A process with
+  another provider callback in flight is left to a later sweep. When that
+  callback finalizes the negotiation or completes the transfer, the process
+  stays finalized or completed. No transfer can be requested under a finalized
+  negotiation any more.
+
+  Once a session has expired, the first sweep evicts its finalized
+  negotiations and their agreements that no open transfer still uses; an
+  agreement still in use goes once its transfers are terminated. An hour
+  after the expiry (`expired_party_grace_seconds`), everything else the
+  session left behind is evicted from memory, including any termination
+  callbacks still pending. See [Untrusted input](docs/index.md) for the limits
+  and the retention rules.
+
+  This mirrors how the Eclipse Dataspace Components connector ends a process
+  whose termination message cannot be delivered.
 
 Deliberate departures and gaps, recorded for the specifications in
 `mc-dsp-tiers`:
