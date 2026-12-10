@@ -801,7 +801,11 @@ of decimal digits answers <code>400</code>; a body over <code>request_body_bytes
 streamed, answers <code>413</code> (declared in both OpenAPI contracts). A body nesting
 deeper than <code>json_depth</code>, or holding a non-finite number or a lone surrogate,
 answers <code>400</code>. No application redirects a trailing slash, so no response
-builds a <code>Location</code> from the request's <code>Host</code>. At the session endpoint these
+builds a <code>Location</code> from the request's <code>Host</code>. The one redirect is a bare
+mount path (<code>/dsp</code>, <code>/dsp/tier1</code>, <code>/files</code>, <code>/data</code>, <code>/mc-dcat-ap/prototype</code>):
+it answers <code>307</code> to the same path with <code>/</code>, a relative target made of the
+deployment's <code>root_path</code> and the configured mount path only, without the
+request's query. At the session endpoint these
 answers are its own <code>{"error"}</code> objects, under <code>/dsp</code> and <code>/dsp/tier1</code> DSP
 error documents, and elsewhere fixed plain text. A streamed body is counted
 only as an application reads it. A response that has already started, such as
