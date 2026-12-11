@@ -42,13 +42,14 @@ _NO_PROCESS = ("", "")
 
 
 def catalogue_operations(catalogue: CatalogService) -> dict[str, OperationBinding]:
-    """Bind the three DSP catalogue operations to a catalogue service.
+    """Bind the two DSP catalogue operations to a catalogue service.
 
-    A full DSP provider merges these bindings with its connector bindings, so
-    its catalogue endpoints are served by exactly this code.
+    A full DSP provider merges these bindings with its connector bindings and
+    its own version discovery, so its catalogue endpoints are served by exactly
+    this code.
 
     :param catalogue: Catalogue service implementing the operations.
-    :return: Bindings for ``version_discovery``, ``catalog_request`` and ``dataset_request``.
+    :return: Bindings for ``catalog_request`` and ``dataset_request``.
     """
 
     def catalog_request(body: dict[str, object], request: OpenAPIRequest) -> OpenAPIResponse:
@@ -62,7 +63,6 @@ def catalogue_operations(catalogue: CatalogService) -> dict[str, OperationBindin
         return OpenAPIResponse(body=document, media_type=representation.media_type, headers=headers)
 
     return {
-        "version_discovery": operation(catalogue.version_document),
         "catalog_request": operation(catalog_request),
         "dataset_request": operation(catalogue.dsp_dataset, aliases={"id": "dataset_id"}),
     }
@@ -250,8 +250,11 @@ def create_tier1_app(
     """Create a mountable standalone Tier 1 DSP catalogue application.
 
     Routes, methods, body schemas, status codes, and media types come from the
-    packaged three-operation Tier 1 contract; there are no negotiation or
-    transfer routes. Requests that reach no operation answer with DSP JSON error
+    packaged two-operation Tier 1 contract; there are no negotiation or
+    transfer routes, and no version discovery: Tier 1 makes no DSP conformance
+    claim, so the composing server publishes the catalogue's
+    [``version_document``][mc_server.tier1.catalogue.CatalogService.version_document]
+    at ``/.well-known/mc-tier1`` instead. Requests that reach no operation answer with DSP JSON error
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     No response carries a value taken from the request: error reasons are

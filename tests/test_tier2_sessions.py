@@ -830,7 +830,7 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
         garbage = {"Authorization": "Bearer !!! garbage"}
         for response in (
             harness.client.get("/dsp/.well-known/dspace-version", headers=garbage),
-            harness.client.get("/mc-tier1/.well-known/dspace-version", headers=garbage),
+            harness.client.get("/.well-known/mc-tier1", headers=garbage),
             harness.client.post("/dsp/2025-1/catalog/request", json=_message("CatalogRequestMessage"), headers=garbage),
             harness.client.get(f"/dsp/2025-1/catalog/datasets/{DATASET}", headers=garbage),
             harness.client.post("/mc-tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage")),
@@ -849,7 +849,7 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
 def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry_only() -> None:
     with Harness() as harness:
         provider = harness.client.get("/dsp/.well-known/dspace-version").json()
-        tier1 = harness.client.get("/mc-tier1/.well-known/dspace-version").json()
+        tier1 = harness.client.get("/.well-known/mc-tier1").json()
     schema = "https://w3id.org/dspace/2025/1/common/protocol-version-schema.json"
     mcdsp_contract().validate(schema, provider)
     mcdsp_contract().validate(schema, tier1)
@@ -859,11 +859,13 @@ def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry
     assert all("auth" not in entry for entry in tier1["protocolVersions"])
 
 
-def test_the_origin_root_lists_the_services_of_every_root_with_origin_relative_paths() -> None:
-    """RFC 8615 places well-known URIs at the origin root; each entry's ``<base>`` is the same as from its own root."""
+def test_the_origin_root_lists_only_the_dsp_provider_with_an_origin_relative_path() -> None:
+    """RFC 8615 places well-known URIs at the origin root; the entry's ``<base>`` is the same as from ``/dsp``.
+
+    The Tier 1 catalogue makes no DSP conformance claim, so it is listed only at ``/.well-known/mc-tier1``.
+    """
     with Harness() as harness:
         connector_root = harness.client.get("/dsp/.well-known/dspace-version").json()
-        tier1_root = harness.client.get("/mc-tier1/.well-known/dspace-version").json()
         response = harness.client.get("/.well-known/dspace-version")
         head = harness.client.head("/.well-known/dspace-version")
         post = harness.client.post("/.well-known/dspace-version")
@@ -871,11 +873,10 @@ def test_the_origin_root_lists_the_services_of_every_root_with_origin_relative_p
     assert response.headers["content-type"] == "application/json"
     origin = response.json()
     mcdsp_contract().validate("https://w3id.org/dspace/2025/1/common/protocol-version-schema.json", origin)
-    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/mc-tier1/2025-1"]
-    assert [
-        *({**entry, "path": "/dsp" + entry["path"]} for entry in connector_root["protocolVersions"]),
-        *({**entry, "path": "/mc-tier1" + entry["path"]} for entry in tier1_root["protocolVersions"]),
-    ] == origin["protocolVersions"]
+    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1"]
+    assert [{**entry, "path": "/dsp" + entry["path"]} for entry in connector_root["protocolVersions"]] == origin[
+        "protocolVersions"
+    ]
     assert head.status_code == 200
     assert post.status_code == 405
     assert post.headers["allow"] == "GET, HEAD"

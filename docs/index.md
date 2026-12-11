@@ -17,11 +17,11 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
 
 - `mc_server.tier0`: the DCAT-AP `GET` catalogue application (static-capable)
   and the `/.well-known/mc-dcat-ap` discovery document.
-- `mc_server.tier1`: the catalogue endpoint: version discovery, the paginated
-  catalogue request and the dataset request, with the DCAT-AP representation
-  selected by an `Accept` profile parameter. `create_tier1_app` serves it
-  standalone; a standalone Tier 1 makes no DSP conformance claim and has no
-  negotiation or transfer routes.
+- `mc_server.tier1`: the catalogue endpoint: the paginated catalogue request
+  and the dataset request in the DSP catalogue schema, with the DCAT-AP
+  representation selected by an `Accept` profile parameter. `create_tier1_app`
+  serves it standalone; Tier 1 makes no DSP conformance claim and has no
+  negotiation, transfer or DSP version-discovery routes.
 - `mc_server.tier2`: the DSP provider: a catalogue plus contract negotiation
   and the transfer process (`MCDSPProvider`, `create_dsp_app`). Every
   negotiation, agreement and transfer is bound to the consumer party that an
@@ -51,31 +51,30 @@ select over the publications of an httk store (see
 [Setting up a server](setup.md)). The prototype deployment,
 `startup_prototype.py`, serves all three tiers over a store of four example
 datasets: the two public data files under
-`/files`, the provider's own data plane under `/data`, and two roots, each
-answering version discovery at `<root>/.well-known/dspace-version` for one
-service with its own `serviceId`:
+`/files`, the provider's own data plane under `/data`, and two services, each
+with its own `serviceId`:
 
-- the DSP connector root `/dsp`: the Tier 2 provider, at version path
+- the Tier 2 provider at the DSP connector root `/dsp`, at version path
   `/2025-1` (so its endpoints are under `/dsp/2025-1`), whose catalogue holds
   all four example datasets (the third is held at a partner's DSP connector
   and the fourth is obtained only through this provider's connector, so both
-  are beyond Tier 1), and whose entry advertises the anonymous-session
-  protocol in `auth`; and
-- the Tier 1 root `/mc-tier1`: the Tier 1 catalogue of the other two, at
-  version path `/2025-1`, with no `auth`. Tier 1 makes no DSP conformance
-  claim, so its root lies outside the DSP connector's.
+  are beyond Tier 1). Its DSP version discovery,
+  `/dsp/.well-known/dspace-version`, lists it alone, and its entry advertises
+  the anonymous-session protocol in `auth`. The origin root also answers DSP
+  version discovery, `/.well-known/dspace-version`, with the same entry and
+  the path `/dsp/2025-1`, since DSP says the endpoint SHOULD follow RFC 8615,
+  which places well-known URIs at the origin root.
+- the Tier 1 catalogue of the other two, its endpoints under
+  `/mc-tier1/2025-1`. Tier 1 uses the DSP catalogue schema but makes no DSP
+  conformance claim, so it lies outside the DSP connector root and appears in
+  no DSP version discovery. It is discovered only at `/.well-known/mc-tier1`,
+  a document of the same shape with the single entry
+  `{"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS",
+  "serviceId": ...}`, its path relative to the origin and with no `auth`.
 
-The anonymous-session endpoint is at `/dsp/session`, the complete Tier 1
+The anonymous-session endpoint is at `/dsp/session`, and the complete Tier 1
 catalogue under the DCAT-AP context is at `/mc-dcat-ap/prototype/` as the
-Tier 0 companion, and Tier 0 discovery at the origin root points at
-`/mc-tier1/.well-known/dspace-version`.
-
-The origin root also answers version discovery,
-`/.well-known/dspace-version`, since DSP says the endpoint SHOULD follow RFC
-8615, which places well-known URIs at the origin root. It lists both services,
-the provider first, with paths relative to the origin (`/dsp/2025-1` and
-`/mc-tier1/2025-1`), so every service's endpoints are the same whichever root
-a client starts from.
+Tier 0 companion, announced by Tier 0 discovery at `/.well-known/mc-dcat-ap`.
 
 DSP fixes only paths relative to a root that the deployment chooses: the version
 discovery `<root>/.well-known/dspace-version`, and each service's endpoints
@@ -84,6 +83,20 @@ prescribes no path. `/dsp` is this server's DSP connector, which a future Tier
 3 would extend in place rather than add beside it. The session endpoint
 `<root>/session` lies outside these paths and is a convention of this
 prototype.
+
+### Departures from the tier specifications
+
+Placing Tier 1 discovery only at `/.well-known/mc-tier1` departs from the
+specification branch this server follows, pending a change to it:
+
+- Tier 1 Sections 5.2 and 6 require version discovery at
+  `<root>/.well-known/dspace-version`. This server serves none for Tier 1,
+  because that is DSP's discovery endpoint and Tier 1 makes no DSP
+  conformance claim.
+- Tier 0 says the discovery entry SHOULD carry `dspVersionDiscovery`, which
+  MUST end in `/.well-known/dspace-version` and identify the Tier 1
+  companion. No such URL exists here, so the entry omits it. The Tier 0
+  catalogue still lists the Tier 1 service with its `endpointURL`.
 
 ## Errors and catalogue changes
 

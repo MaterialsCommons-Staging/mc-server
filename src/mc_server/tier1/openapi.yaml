@@ -2,18 +2,8 @@ openapi: 3.1.0
 info:
   title: Materials Commons Tier 1 catalogue endpoint
   version: 2025-1
-  description: Catalogue-endpoint subset of DSP 2025-1 (version discovery, paginated catalogue and dataset requests) with DCAT-AP profile selection; no negotiation or transfer.
+  description: Catalogue endpoint using the DSP 2025-1 catalogue schema (paginated catalogue and dataset requests) with DCAT-AP profile selection; no negotiation or transfer. Version discovery is served by the composing server at /.well-known/mc-tier1, outside DSP's /.well-known/dspace-version, since Tier 1 makes no DSP conformance claim.
 paths:
-  /.well-known/dspace-version:
-    get:
-      operationId: version_discovery
-      responses:
-        '200':
-          description: Supported protocol versions.
-          content:
-            application/json:
-              schema:
-                $ref: https://w3id.org/dspace/2025/1/common/protocol-version-schema.json
   /2025-1/catalog/request:
     post:
       operationId: catalog_request

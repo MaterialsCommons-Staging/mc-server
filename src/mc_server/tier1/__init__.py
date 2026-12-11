@@ -1,8 +1,10 @@
 """Materials Commons DSP Tier 1: the DSP catalogue endpoint only.
 
-Tier 1 serves version discovery, the catalogue request and the dataset request,
-with an optional DCAT-AP representation selected through ``Accept``. It has no
-negotiation or transfer. Tier 2 composes this catalogue with its connector, so
+Tier 1 serves the catalogue request and the dataset request in the DSP
+catalogue schema, with an optional DCAT-AP representation selected through
+``Accept``. It has no negotiation or transfer, and makes no DSP conformance
+claim, so it serves no DSP version discovery: the composing server publishes
+its version document at ``/.well-known/mc-tier1``. Tier 2 composes this catalogue with its connector, so
 it never depends on [``mc_server.tier2``][mc_server.tier2].
 """
 

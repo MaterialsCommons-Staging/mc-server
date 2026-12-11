@@ -196,7 +196,8 @@ def test_catalogue_and_session_responses_never_echo_the_request(harness: Harness
     _expect(c, m, 404, "GET", f"{root}/2025-1/catalog/{m('nested')}%0A")
     _expect(c, m, 404, "POST", f"{catalogue}/", headers={"Host": f"{m('host')}.example"})
     _expect(c, m, 405, "GET", f"{catalogue}?{m('qname')}={m('qvalue')}")
-    _expect(c, m, 200, "GET", f"{root}/.well-known/dspace-version?{m('qname')}={m('qvalue')}")
+    discovery = "/dsp/.well-known/dspace-version" if root == "/dsp" else "/.well-known/mc-tier1"
+    _expect(c, m, 200, "GET", f"{discovery}?{m('qname')}={m('qvalue')}")
     _expect(c, m, 400, "POST", catalogue, json=_message("CatalogRequestMessage", filter=[m("filter")]))
     _expect(c, m, 400, "POST", catalogue, json=_message("CatalogRequestMessage", filter=m("filterstring")))
     # Members the protocol ignores are accepted, and never returned.

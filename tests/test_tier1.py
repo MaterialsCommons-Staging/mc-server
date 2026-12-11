@@ -89,18 +89,15 @@ def _standards(values: object) -> list[str]:
 
 def test_standalone_tier1_app_serves_only_the_catalogue_endpoint() -> None:
     assert {(operation.method, operation.path) for operation in tier1_contract().operations} == {
-        ("get", "/.well-known/dspace-version"),
         ("post", "/2025-1/catalog/request"),
         ("get", "/2025-1/catalog/datasets/{id}"),
     }
     with TestClient(create_tier1_app(_catalogue())) as client:
-        version = client.get("/.well-known/dspace-version")
+        # Tier 1 makes no DSP conformance claim, so it serves no DSP version discovery.
+        assert client.get("/.well-known/dspace-version").status_code == 404
         catalogue = client.post("/2025-1/catalog/request", json=_catalog_request())
         dataset = client.get(f"/2025-1/catalog/datasets/{DATASET}")
-        assert version.status_code == catalogue.status_code == dataset.status_code == 200
-        assert version.json() == {
-            "protocolVersions": [{"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": SERVICE}]
-        }
+        assert catalogue.status_code == dataset.status_code == 200
         assert catalogue.json()["dataset"][0]["@id"] == dataset.json()["@id"] == DATASET
         assert client.get("/2025-1/catalog/datasets/unknown").json()["@type"] == "CatalogError"
         for flow in ("negotiations", "transfers"):

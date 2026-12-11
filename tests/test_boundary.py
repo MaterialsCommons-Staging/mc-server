@@ -895,7 +895,7 @@ _EVERY_APP_SLASH_PATHS = [
     "/dsp/.well-known/dspace-version/",
     "/dsp/2025-1/catalog/request/",
     "/dsp/2025-1/negotiations/request/",
-    "/mc-tier1/.well-known/dspace-version/",
+    "/.well-known/mc-tier1/",
     "/mc-tier1/2025-1/catalog/request/",
     "/dsp/session/",
     "/dsp/",
@@ -926,7 +926,7 @@ def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
     provider = app.state.provider
     return {
         "dsp": (create_dsp_app(provider), ["/.well-known/dspace-version/", "/2025-1/catalog/request/"]),
-        "tier1": (create_tier1_app(provider.tier1_catalog), ["/.well-known/dspace-version/"]),
+        "tier1": (create_tier1_app(provider.tier1_catalog), ["/2025-1/catalog/request/"]),
         "dcat": (create_dcat_ap_get_app(provider.tier1_catalog.dcat_catalogue), ["/x/"]),
         "discovery": (create_discovery_app(lambda: _discovery(app)), ["/.well-known/mc-dcat-ap/"]),
         "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/"]),
@@ -982,7 +982,7 @@ _CONTROL_PATHS = [
     "/dsp/2025-1/negotiations/request%0A",
     "/dsp/2025-1/negotiations/x%0D/events",
     "/dsp/2025-1/transfers/request%09",
-    "/mc-tier1/.well-known/dspace-version%0A",
+    "/.well-known/mc-tier1%0A",
     "/mc-tier1/2025-1/catalog/request%00",
 ]
 

@@ -358,9 +358,14 @@ class CatalogService:
         )
 
     def version_document(self) -> dict[str, JsonValue]:
-        """Return the DSP 2025-1 HTTPS version-discovery document.
+        """Return the version-discovery document, in the DSP protocol-version shape.
 
-        :return: Plain DSP protocol-version document.
+        Its ``path`` is relative to the catalogue's mount. A Tier 1 catalogue
+        serves no DSP version discovery itself; the composing server publishes
+        this document at ``/.well-known/mc-tier1``, and a Tier 2 provider builds
+        its own from it.
+
+        :return: Protocol-version document with the catalogue's single entry.
         """
         return version_document(self.config.service_id)
 

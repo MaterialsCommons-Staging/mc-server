@@ -171,7 +171,7 @@ def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls(
 
 def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
     with TestClient(create_prototype_app("https://provider.example")) as client:
-        version = client.get("/mc-tier1/.well-known/dspace-version")
+        version = client.get("/.well-known/mc-tier1")
         dsp = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request())
         alternate = client.post(
             "/mc-tier1/2025-1/catalog/request",
@@ -190,7 +190,8 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         companion = next(service for service in dcat.json()["service"] if service["@id"] == entry["serviceId"])
         assert entry["endpoint"] == companion["endpointURL"] == "https://provider.example/mc-dcat-ap/prototype/"
         assert entry["catalogueId"] == dcat.json()["@id"]
-        assert entry["dspVersionDiscovery"] == "https://provider.example/mc-tier1/.well-known/dspace-version"
+        # Tier 0 requires dspVersionDiscovery to name a DSP /.well-known/dspace-version, which Tier 1 does not serve.
+        assert "dspVersionDiscovery" not in entry
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
         token = client.post("/dsp/session").json()["access_token"]
@@ -246,11 +247,18 @@ def test_split_catalogue_serves_tier1_at_its_own_root() -> None:
                 },
             ]
         }
-        assert client.get("/mc-tier1/.well-known/dspace-version").json() == {
+        assert client.get("/.well-known/mc-tier1").json() == {
             "protocolVersions": [
-                {"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": f"{base}/services/dsp-tier1"}
+                {
+                    "version": "2025-1",
+                    "path": "/mc-tier1/2025-1",
+                    "binding": "HTTPS",
+                    "serviceId": f"{base}/services/dsp-tier1",
+                }
             ]
         }
+        for nowhere_else in ("/mc-tier1/.well-known/dspace-version", "/mc-tier1/.well-known/mc-tier1"):
+            assert client.get(nowhere_else).status_code == 404
         tier2 = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
         tier1 = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request())
         tier0 = client.get("/mc-dcat-ap/prototype/").json()

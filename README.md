@@ -50,9 +50,9 @@ The prototype serves all three tiers:
 
 | Path | Serves |
 | --- | --- |
-| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap`), and version discovery (`/.well-known/dspace-version`) listing both services below |
+| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap`), Tier 1 discovery (`/.well-known/mc-tier1`), and DSP version discovery (`/.well-known/dspace-version`) listing the Tier 2 DSP service |
 | `/mc-dcat-ap/prototype/` | The Tier 0 DCAT-AP catalogue |
-| `/mc-tier1` | The Tier 1 catalogue root: version discovery (`/mc-tier1/.well-known/dspace-version`) and the catalogue service of the publicly downloadable datasets at `/mc-tier1/2025-1` |
+| `/mc-tier1` | The Tier 1 catalogue service, of the publicly downloadable datasets, at `/mc-tier1/2025-1` |
 | `/dsp` | The DSP connector root: version discovery (`/dsp/.well-known/dspace-version`) and the Tier 2 DSP service at `/dsp/2025-1`, whose catalogue holds every dataset, with contract negotiation and transfer |
 | `/dsp/session` | The anonymous-session endpoint |
 | `/files` | The public data files |
@@ -62,8 +62,9 @@ DSP fixes only the paths relative to a root of the deployment's choosing: the
 version discovery `<root>/.well-known/dspace-version`, and each listed
 service's endpoints below `<root>` plus that service's version `path`. `/dsp`
 is this server's DSP connector, which a future Tier 3 would extend in place.
-Tier 1 makes no DSP conformance claim, so its catalogue has a root of its own
-outside `/dsp`, with the same version discovery and catalogue paths. The
+Tier 1 uses the DSP catalogue schema but makes no DSP conformance claim, so
+its catalogue lies outside `/dsp` and is discovered only at
+`/.well-known/mc-tier1`, never in a DSP `/.well-known/dspace-version`. The
 session endpoint, `<root>/session`, is a convention of this prototype outside
 DSP's paths.
 

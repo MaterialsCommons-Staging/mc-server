@@ -6,11 +6,11 @@ tiers from a caller-owned store holding the DSP publication family
 entries), and [``serve``][mc_server.server.serve] runs it. Which tiers are
 served is a parameter; every tier builds on Tier 1:
 
-- Tier 1: the Tier 1 catalogue of the store's Tier 1-conforming datasets at
-  its root ``/mc-tier1``, with version discovery at
-  ``/mc-tier1/.well-known/dspace-version`` and its endpoints at
-  ``/mc-tier1/2025-1``. Tier 1 makes no DSP conformance claim, so it lies
-  outside the DSP connector root.
+- Tier 1: the Tier 1 catalogue of the store's Tier 1-conforming datasets,
+  its endpoints at ``/mc-tier1/2025-1``. Tier 1 uses the DSP catalogue schema
+  but makes no DSP conformance claim, so it lies outside the DSP connector
+  root, and its version discovery is ``/.well-known/mc-tier1`` only, never a
+  DSP ``/.well-known/dspace-version``.
 - With Tier 2: the DSP connector root ``/dsp``, with the Tier 2 provider at
   ``/dsp/2025-1``, whose catalogue holds every dataset of the store and which
   adds contract negotiation and transfer bound to anonymous-session bearer
@@ -21,9 +21,9 @@ served is a parameter; every tier builds on Tier 1:
   DCAT-AP companion service that the store declares, and the Tier 0 well-known
   discovery document at the origin root.
 
-Public data files, if given, are served under ``/files``. The origin root
-answers version discovery with the entries of every root, ``/dsp`` first, their
-paths relative to the origin, as RFC 8615 places well-known URIs at the origin
+Public data files, if given, are served under ``/files``. With Tier 2, the
+origin root also answers DSP version discovery with the provider's entry, its
+path relative to the origin, as RFC 8615 places well-known URIs at the origin
 root.
 
 The session endpoint is ``<root>/session`` for the version-discovery root
@@ -79,6 +79,7 @@ _FILES_MOUNT = "/files"
 _DATA_MOUNT = "/data"
 _NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _VERSION_DISCOVERY_PATH = "/.well-known/dspace-version"
+_TIER1_DISCOVERY_PATH = "/.well-known/mc-tier1"
 _TIERS = frozenset({0, 1, 2})
 
 
@@ -153,11 +154,11 @@ class _SessionEndpoint:
 
 
 class _OriginVersionDiscovery:
-    """Serve version discovery at the origin root (RFC 8615).
+    """Serve a version-discovery document at the origin root (RFC 8615).
 
-    The document lists the entries of every root's own discovery, in the order
-    given, each ``path`` prefixed with its root's mount, so that every entry's
-    ``<base>`` is the same from either root. It is a plain ASGI application, so
+    The document lists the entries of the given roots' version documents, in
+    the order given, each ``path`` prefixed with its root's mount so that it is
+    relative to the origin. It is a plain ASGI application, so
     that the route placing it takes every method: it answers ``405`` itself to
     all but ``GET`` and ``HEAD``, which a method-restricted route would instead
     let fall through to the root mount's ``404``.
@@ -195,7 +196,14 @@ def _companion(catalogue: CatalogService) -> DcatDataServiceProfile | None:
 
 
 def _dcat_ap_discovery(catalogue: CatalogService) -> DcatAPDiscoveryService:
-    """Declare the Tier 0 companion catalogue, pointing at the Tier 1 catalogue's version discovery."""
+    """Declare the Tier 0 companion catalogue.
+
+    The declaration carries no ``dspVersionDiscovery``: Tier 0 requires that URL
+    to be a DSP ``/.well-known/dspace-version``, and the Tier 1 catalogue,
+    which makes no DSP conformance claim, is discovered at
+    ``/.well-known/mc-tier1`` instead. The Tier 0 catalogue still lists the
+    Tier 1 service and its endpoint URL.
+    """
     service = _companion(catalogue)
     if service is None:
         raise RuntimeError("the Tier 1 catalogue no longer lists its DCAT-AP companion service")
@@ -203,7 +211,6 @@ def _dcat_ap_discovery(catalogue: CatalogService) -> DcatAPDiscoveryService:
         endpoint=service.endpoint_url,
         catalogue_id=catalogue.profile.id,
         service_id=service.id,
-        dsp_version_discovery=f"{catalogue.config.connector_root_url}{_VERSION_DISCOVERY_PATH}",
     )
 
 
@@ -348,7 +355,6 @@ def create_app(
             allow_private_callback_addresses=allow_private_callback_addresses,
         )
         catalogue = provider.tier1_catalog
-        discovery_roots = [(provider.version_document, _DSP_MOUNT)]
         mounts.append(ASGIAppMount(_DSP_MOUNT, create_dsp_app(provider)))
         mounts.append(ASGIAppMount(_TIER1_MOUNT, create_tier1_app(catalogue, limits=resolved_limits)))
         if data_plane_files:
@@ -364,10 +370,8 @@ def create_app(
     else:
         sessions = None
         catalogue = CatalogService(tier1.config(base, participant_id, _TIER1_MOUNT), store=store)
-        discovery_roots = []
         mounts.append(ASGIAppMount(_TIER1_MOUNT, create_tier1_app(catalogue, limits=resolved_limits)))
         dsp_roots = (_TIER1_MOUNT,)
-    discovery_roots.append((catalogue.version_document, _TIER1_MOUNT))
     if files:
         mounts.append(ASGIAppMount(_FILES_MOUNT, create_file_map_app(dict(files))))
     root = None
@@ -380,12 +384,15 @@ def create_app(
     app = compose_asgi_apps(mounts, root=root)
     # Exact-path routes ahead of the mounts: Mount("/dsp") would otherwise take the
     # session request, and a Mount("/dsp/session") never matches the bare path. The
-    # root mount would otherwise answer 404 for the origin's DSP version discovery.
-    if sessions is not None:
+    # root mount would otherwise answer 404 for the origin's well-known documents.
+    tier1_discovery = _OriginVersionDiscovery([(catalogue.version_document, _TIER1_MOUNT)])
+    app.router.routes.insert(0, Route(_TIER1_DISCOVERY_PATH, endpoint=tier1_discovery))
+    if provider is not None and sessions is not None:
         app.router.routes.insert(
             0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions)))
         )
-    app.router.routes.insert(0, Route(_VERSION_DISCOVERY_PATH, endpoint=_OriginVersionDiscovery(discovery_roots)))
+        dsp_discovery = _OriginVersionDiscovery([(provider.version_document, _DSP_MOUNT)])
+        app.router.routes.insert(0, Route(_VERSION_DISCOVERY_PATH, endpoint=dsp_discovery))
     app.add_middleware(
         RequestBoundary,
         request_body_bytes=resolved_limits["request_body_bytes"],
