@@ -19,9 +19,9 @@ from httk.serve.http.webhook import (
     is_public_unicast_address,
 )
 from httk.serve.jsondata import JsonValue
+from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
 from starlette.types import Message, Scope
-from startup_prototype import create_prototype_app
 from test_tier2_sessions import (
     CALLBACK,
     CSV,

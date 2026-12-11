@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, fields
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Protocol, Self
 from urllib.parse import urlsplit
 
 from httk.core import (
@@ -18,7 +18,7 @@ from httk.core.validation.iris import (
     is_absolute_iri,
     is_https_url,
 )
-from httk.store import EntryFamilyDeclaration, EntryRecordDeclaration
+from httk.store import Backend, EntryFamilyDeclaration, EntryRecordDeclaration, SqlStore
 
 
 def nonempty(field_name: str, value: object) -> str:
@@ -293,6 +293,67 @@ MCDSP_PUBLICATION_DECLARATION = EntryFamilyDeclaration(
 )
 """Application-local store declaration for the prototype publication envelope."""
 
+
+class PublicationStore(Protocol):
+    """A store that publications can be saved in, such as an httk ``SqlStore`` or ``MongoStore``."""
+
+    def save(self, obj: Any) -> int:
+        """Store ``obj`` and return its integer sid.
+
+        :param obj: Record to store.
+        :return: The stored record's sid.
+        """
+        ...
+
+
+def create_publication_store() -> SqlStore:
+    """Create an empty in-memory store for dataset and service publications.
+
+    The store lives in an in-memory SQLite database configured with
+    [``MCDSP_PUBLICATION_DECLARATION``][mc_server.publications.MCDSP_PUBLICATION_DECLARATION];
+    add publications with [``publish_dataset``][mc_server.publications.publish_dataset]
+    and [``publish_service``][mc_server.publications.publish_service]. Any other
+    store configured with that declaration may be served as well.
+
+    :return: The empty store.
+    """
+    return SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
+
+
+def publish_dataset(
+    store: PublicationStore,
+    dataset: Dataset,
+    *,
+    license: str,
+    access_service_id: str | None = None,
+    offer_id: str | None = None,
+) -> None:
+    """Add a dataset publication to a publication store.
+
+    :param store: Store configured with the publication declaration.
+    :param dataset: The dataset, with exactly one distribution.
+    :param license: IRI of the distribution's licence.
+    :param access_service_id: IRI of the DSP connector ``DataService`` through
+        which the dataset is obtained by negotiation and transfer, for a
+        dataset without a direct download (see
+        [``MCDSPDatasetPublication``][mc_server.publications.MCDSPDatasetPublication]).
+    :param offer_id: IRI of the dataset's offer; by default ``<dataset id>#offer``.
+    """
+    publication = MCDSPDatasetPublication(
+        dataset, offer_id=offer_id, license=license, access_service_id=access_service_id
+    )
+    store.save(MCDSPPublicationRecord(dataset=publication))
+
+
+def publish_service(store: PublicationStore, service: Service) -> None:
+    """Add a service publication, such as a DCAT-AP companion catalogue or another DSP connector.
+
+    :param store: Store configured with the publication declaration.
+    :param service: The service to list in the catalogues.
+    """
+    store.save(MCDSPPublicationRecord(service=service))
+
+
 __all__ = [
     "EU_FILE_TYPE_CSV",
     "EU_FILE_TYPE_JSON",
@@ -302,6 +363,10 @@ __all__ = [
     "MCDSPDatasetPublication",
     "MCDSPPublicationEntry",
     "MCDSPPublicationRecord",
+    "PublicationStore",
+    "create_publication_store",
     "https_url",
     "nonempty",
+    "publish_dataset",
+    "publish_service",
 ]

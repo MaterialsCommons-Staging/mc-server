@@ -17,9 +17,10 @@ The code is split in two:
 
 - The `mc_server` package is generic. [`serve`][mc_server.server.serve] (and
   [`create_app`][mc_server.server.create_app], which composes the application
-  without running it) serves the dataset and service publications of any httk
-  store configured with the DSP publication family, at the tiers you select.
-  It holds no data of its own.
+  without running it) serves what a [`Deployment`][mc_server.server.Deployment]
+  describes: the dataset and service publications of any httk store
+  configured with the DSP publication family, at the tiers you select. It
+  holds no data of its own.
 - [`startup_prototype.py`](https://github.com/MaterialsCommons-Staging/mc-server/blob/main/startup_prototype.py),
   at the top of the repository, is the prototype deployment. It builds an
   in-memory store with the four example datasets in `datasets/` and the
@@ -45,8 +46,11 @@ and session state is held in memory, so a restart loses it.
 
 ## Adding your own datasets to the prototype
 
-The prototype's datasets are configured in `prototype_store` in
-`startup_prototype.py`. The four examples show each kind of publication:
+`startup_prototype.py` sets the prototype up in three steps:
+`prototype_store` publishes the datasets and services in an in-memory store,
+`prototype_deployment` describes what to serve (the store, the catalogues,
+the tiers and the files), and `main` hands that description to `serve`. The
+four example datasets show each kind of publication:
 
 - `dataset1` and `dataset2`: public files with a download URL under `/files`.
   These appear in all catalogues: Tier 2 at `/dsp/2025-1`, Tier 1 at
@@ -62,35 +66,33 @@ To publish a file of your own for download:
 
 1. Put the file in `datasets/`, and add a path constant for it next to
    `DATASET1`.
-2. Add a publication to the `publications` tuple in `prototype_store`:
+2. Describe and publish the dataset in `prototype_store`, next to the
+   examples:
 
     ```python
-    MCDSPDatasetPublication(
-        _dataset(
-            base,
-            "mydataset",
-            "My dataset",
-            "What the dataset holds.",
-            "/files/mydataset.csv",
-            MYDATASET,
-        ),
-        license=LICENSE,
-    ),
+    mydataset = Dataset(
+        id=f"{base_url}/datasets/mydataset",
+        title="My dataset",
+        description="What the dataset holds.",
+        publisher_id=participant_id,
+        publisher_name=PUBLISHER_NAME,
+        distributions=(file_distribution("/files/mydataset.csv", MYDATASET),),
+    )
+    publish_dataset(store, mydataset, license=LICENSE)
     ```
 
-    The identifier becomes `<base>/datasets/mydataset`, and `_dataset` records
-    the file's size and SHA-256 digest. CSV and JSON files get their format and
-    media type automatically; for any other format, build the `Dataset` and its
-    `DatasetDistribution` yourself with `format_iri` and `media_type_iri`, as
-    `dataset3` does. `LICENSE` is CC BY 4.0; pass another licence IRI if yours
-    differs.
-3. Add the file to the `files` map in `_deployment`, so that
+    `file_distribution` records the file's size and SHA-256 digest. CSV and
+    JSON files get their format and media type automatically; for any other
+    format, build the `DatasetDistribution` yourself with `format_iri` and
+    `media_type_iri`, as `dataset3` does. `LICENSE` is CC BY 4.0; pass another
+    licence IRI if yours differs.
+3. Add the file to the `files` map in `prototype_deployment`, so that
    `/files/mydataset.csv` serves it. Only files listed there are served.
 4. Update the `catalog_description` texts of the two catalogue descriptions in
-   `_deployment`, which describe the catalogues' content.
+   `prototype_deployment`, which describe the catalogues' content.
 
-To publish a dataset obtained only through this provider's connector, give its
-publication `access_service_id=f"{base}/services/dsp"` and an access URL under
+To publish a dataset obtained only through this provider's connector, publish
+it with `access_service_id=f"{base_url}/services/dsp"` and an access URL under
 `/data`, and map that path to the dataset and its file in `data_plane_files`,
 as for `dataset4`.
 
@@ -99,37 +101,52 @@ run `make test` or `make validate`.
 
 ## Serving another store
 
-To serve other data, write a startup file of your own: build an httk store
-configured with the DSP publication family, save a
-[`MCDSPPublicationRecord`][mc_server.publications.MCDSPPublicationRecord] for
-every dataset and service to publish, and call `serve`:
+To serve other data, write a startup file of your own: create a publication
+store, publish every dataset and service in it, describe the server as a
+[`Deployment`][mc_server.server.Deployment], and hand it to `serve`:
 
 ```python
-from httk.store import Backend, SqlStore
+from httk.core import Dataset, DatasetDistribution
 
-from mc_server import CatalogueDescription, serve
-from mc_server.publications import MCDSP_PUBLICATION_DECLARATION
+from mc_server import CatalogueDescription, Deployment, serve
+from mc_server.publications import create_publication_store, publish_dataset
 
-base = "https://data.example.org"
-store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
-# ... save an MCDSPPublicationRecord for each dataset and service ...
+base_url = "https://data.example.org"
 
-serve(
-    store,
-    base,
-    participant_id=f"{base}/participants/me",
-    tier1=CatalogueDescription(
-        catalog_id=f"{base}/catalogues/main",
-        catalog_title="My catalogue",
-        catalog_description="What the catalogue holds.",
-        service_id=f"{base}/services/dsp",
-        service_title="My DSP catalogue service",
-    ),
-    tiers={1},
-    files={"/mydataset.csv": "data/mydataset.csv"},
-    port=8000,
+store = create_publication_store()
+mydataset = Dataset(
+    id=f"{base_url}/datasets/mydataset",
+    title="My dataset",
+    description="What the dataset holds.",
+    publisher_id=f"{base_url}/participants/me",
+    publisher_name="My organisation",
+    distributions=(DatasetDistribution(access_url="/files/mydataset.csv"),),
 )
+publish_dataset(store, mydataset, license="http://creativecommons.org/licenses/by/4.0/")
+
+catalogue = CatalogueDescription(
+    catalog_id=f"{base_url}/catalogues/main",
+    catalog_title="My catalogue",
+    catalog_description="What the catalogue holds.",
+    service_id=f"{base_url}/services/dsp",
+    service_title="My DSP catalogue service",
+)
+
+deployment = Deployment(
+    store=store,
+    public_base_url=base_url,
+    participant_id=f"{base_url}/participants/me",
+    tiers={1},
+    tier1=catalogue,
+    files={"/mydataset.csv": "data/mydataset.csv"},
+)
+serve(deployment, port=8000)
 ```
+
+Any httk store configured with
+[`MCDSP_PUBLICATION_DECLARATION`][mc_server.publications.MCDSP_PUBLICATION_DECLARATION]
+can be served, such as a persistent one. `create_app(deployment)` composes the
+same application without running it, for tests or another ASGI server.
 
 `tiers` selects what is served; every tier builds on Tier 1:
 

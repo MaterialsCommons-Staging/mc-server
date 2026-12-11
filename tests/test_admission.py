@@ -28,8 +28,8 @@ from httk.serve.http.webhook import (
     _ResolvedAddress,
 )
 from httk.serve.jsondata import JsonValue, freeze_json
+from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
-from startup_prototype import create_prototype_app
 from test_tier2_sessions import (
     CALLBACK,
     CSV,

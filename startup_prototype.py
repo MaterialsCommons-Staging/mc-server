@@ -1,10 +1,16 @@
-"""Start the Materials Commons tiers prototype: four example datasets served at Tiers 0, 1 and 2.
+"""Start the Materials Commons tiers prototype.
 
-This file holds everything specific to the prototype: it builds an in-memory
-httk store with the example datasets in ``datasets/`` and the services they
-refer to, and hands it to [``serve``][mc_server.server.serve], which composes
-and runs the tiers. To serve other datasets, edit the publications here, or
-write a startup file of your own that builds another store.
+The prototype serves four small example datasets at Tiers 0, 1 and 2. This file
+holds everything that is specific to the prototype, in three steps:
+
+1. ``prototype_store`` puts the example datasets, and the services they refer
+   to, into an in-memory httk store.
+2. ``prototype_deployment`` describes what to serve: that store, its
+   catalogues, the tiers and the data files.
+3. ``main`` hands the description to ``mc_server.serve``, which does the rest.
+
+To serve other datasets, edit the store here, or copy this file and build a
+store of your own.
 
 Run it from a checkout, behind an HTTPS-terminating proxy::
 
@@ -18,190 +24,204 @@ interface and port to listen on (default ``127.0.0.1`` and ``8000``).
 import hashlib
 import os
 from pathlib import Path
-from typing import Any
 
 from httk.core import Dataset, DatasetDistribution, Service
-from httk.serve.http import ServeApp
-from httk.store import Backend, SqlStore
+from httk.store import EntryStore
 
+from mc_server import CatalogueDescription, Deployment, serve
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     IANA_MEDIA_TYPE_CSV,
-    MCDSP_PUBLICATION_DECLARATION,
-    MCDSPDatasetPublication,
-    MCDSPPublicationRecord,
+    create_publication_store,
+    publish_dataset,
+    publish_service,
 )
-from mc_server.server import CatalogueDescription, create_app, serve
 from mc_server.tier0 import DCAT_AP_3_0_1_PROFILE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 from mc_server.tier1 import DSP_SPECIFICATION_IRI
 
+# The example data files, in the datasets/ directory next to this file.
 DATASETS = Path(__file__).resolve().parent / "datasets"
-"""The directory holding the example data files."""
 DATASET1 = DATASETS / "dataset1.csv"
 DATASET2 = DATASETS / "dataset2.json"
 DATASET4 = DATASETS / "dataset4.csv"
+
+# Every example dataset is published under CC BY 4.0.
 LICENSE = "http://creativecommons.org/licenses/by/4.0/"
-"""The licence of every example dataset: CC BY 4.0."""
+
+# An illustrative partner's DSP connector, which holds dataset3.
 PARTNER_SERVICE = "https://partner.example/services/dsp"
-"""The illustrative partner DSP connector that holds ``dataset3``."""
+PARTNER_ENDPOINT = "https://partner.example/dsp/2025-1"
+
+PUBLISHER_NAME = "Materials Commons prototype publisher"
 
 
-def _dataset(base: str, identity: str, title: str, description: str, access_url: str, path: Path) -> Dataset:
-    """Describe one example dataset with a single distribution of the file at ``path``."""
+def file_distribution(access_url: str, path: Path) -> DatasetDistribution:
+    """Describe a data file: the URL it is served at, its size and its SHA-256 digest.
+
+    :param access_url: URL of the file, here a path on this server.
+    :param path: The file on disk.
+    :return: The distribution of the file.
+    """
     content = path.read_bytes()
-    return Dataset(
-        f"{base}/datasets/{identity}",
-        title,
-        description,
-        f"{base}/participants/example",
-        "Materials Commons prototype publisher",
-        (
-            DatasetDistribution(
-                access_url=access_url,
-                byte_size=len(content),
-                sha256=hashlib.sha256(content).hexdigest(),
-            ),
-        ),
+    return DatasetDistribution(
+        access_url=access_url,
+        byte_size=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
     )
 
 
-def prototype_store(public_base_url: str) -> SqlStore:
-    """Build an in-memory store holding the prototype's publications.
+def prototype_store(base_url: str) -> EntryStore:
+    """Build an in-memory store holding the prototype's datasets and services.
 
-    It holds four datasets: ``dataset1`` and ``dataset2``, public files served
-    under ``/files``; ``dataset3``, held at a partner's DSP connector; and
-    ``dataset4``, obtained only through this provider's connector and served by
-    its data plane under ``/data``. It also holds the services they refer to:
-    the Tier 0 DCAT-AP companion catalogue and the partner's connector.
-
-    :param public_base_url: Public HTTPS origin the identifiers are minted under.
+    :param base_url: Public HTTPS origin under which the identifiers are minted.
     :return: The populated store.
     """
-    base = public_base_url.rstrip("/")
-    publications = (
-        MCDSPDatasetPublication(
-            _dataset(
-                base, "dataset1", "Tabular example", "A small public CSV dataset.", "/files/dataset1.csv", DATASET1
-            ),
-            license=LICENSE,
+    participant_id = f"{base_url}/participants/example"
+    store = create_publication_store()
+
+    # dataset1: a public CSV file, which anyone can download from /files.
+    dataset1 = Dataset(
+        id=f"{base_url}/datasets/dataset1",
+        title="Tabular example",
+        description="A small public CSV dataset.",
+        publisher_id=participant_id,
+        publisher_name=PUBLISHER_NAME,
+        distributions=(file_distribution("/files/dataset1.csv", DATASET1),),
+    )
+    publish_dataset(store, dataset1, license=LICENSE)
+
+    # dataset2: a public JSON file, which anyone can download from /files.
+    dataset2 = Dataset(
+        id=f"{base_url}/datasets/dataset2",
+        title="JSON example",
+        description="A small public JSON dataset.",
+        publisher_id=participant_id,
+        publisher_name=PUBLISHER_NAME,
+        distributions=(file_distribution("/files/dataset2.json", DATASET2),),
+    )
+    publish_dataset(store, dataset2, license=LICENSE)
+
+    # dataset3: held at a partner's DSP connector; it is obtained there, by
+    # contract negotiation and transfer, so it has no file here.
+    dataset3 = Dataset(
+        id=f"{base_url}/datasets/dataset3",
+        title="Partner-held example",
+        description=(
+            "A dataset obtained only through contract negotiation and transfer at a partner's DSP"
+            " connector, and therefore not in the Tier 1 catalogue."
         ),
-        MCDSPDatasetPublication(
-            _dataset(
-                base, "dataset2", "JSON example", "A small public JSON dataset.", "/files/dataset2.json", DATASET2
+        publisher_id=participant_id,
+        publisher_name=PUBLISHER_NAME,
+        distributions=(
+            DatasetDistribution(
+                access_url=PARTNER_ENDPOINT,
+                format_iri=EU_FILE_TYPE_CSV,
+                media_type_iri=IANA_MEDIA_TYPE_CSV,
             ),
-            license=LICENSE,
-        ),
-        MCDSPDatasetPublication(
-            Dataset(
-                f"{base}/datasets/dataset3",
-                "Partner-held example",
-                "A dataset obtained only through contract negotiation and transfer at a partner's DSP"
-                " connector, and therefore not in the Tier 1 catalogue.",
-                f"{base}/participants/example",
-                "Materials Commons prototype publisher",
-                (
-                    DatasetDistribution(
-                        access_url="https://partner.example/dsp/2025-1",
-                        format_iri=EU_FILE_TYPE_CSV,
-                        media_type_iri=IANA_MEDIA_TYPE_CSV,
-                    ),
-                ),
-            ),
-            license=LICENSE,
-            access_service_id=PARTNER_SERVICE,
-        ),
-        MCDSPDatasetPublication(
-            _dataset(
-                base,
-                "dataset4",
-                "Negotiated-access example",
-                "A small CSV dataset with no download URL, obtained only through contract negotiation and"
-                " transfer at this provider, whose data plane serves it to a started transfer's credential.",
-                "/data/dataset4.csv",
-                DATASET4,
-            ),
-            license=LICENSE,
-            access_service_id=f"{base}/services/dsp",
         ),
     )
-    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
-    for publication in publications:
-        store.save(MCDSPPublicationRecord(dataset=publication))
-    store.save(
-        MCDSPPublicationRecord(
-            service=Service(
-                f"{base}/services/mc-dcat-ap",
-                "Materials Commons Tier 0 DCAT-AP catalogue",
-                f"{base}/mc-dcat-ap/prototype/",
-                (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
-            )
-        )
+    publish_dataset(store, dataset3, license=LICENSE, access_service_id=PARTNER_SERVICE)
+
+    # dataset4: obtained only through this provider's own DSP connector. After
+    # a transfer starts, this provider's data plane serves the file from /data.
+    dataset4 = Dataset(
+        id=f"{base_url}/datasets/dataset4",
+        title="Negotiated-access example",
+        description=(
+            "A small CSV dataset with no download URL, obtained only through contract negotiation and"
+            " transfer at this provider, whose data plane serves it to a started transfer's credential."
+        ),
+        publisher_id=participant_id,
+        publisher_name=PUBLISHER_NAME,
+        distributions=(file_distribution("/data/dataset4.csv", DATASET4),),
     )
-    store.save(
-        MCDSPPublicationRecord(
-            service=Service(
-                PARTNER_SERVICE,
-                "Partner DSP connector (illustrative)",
-                "https://partner.example/dsp/2025-1",
-                (DSP_SPECIFICATION_IRI,),
-                serves_dataset_ids=(f"{base}/datasets/dataset3",),
-            )
-        )
+    publish_dataset(store, dataset4, license=LICENSE, access_service_id=f"{base_url}/services/dsp")
+
+    # The Tier 0 DCAT-AP catalogue. It is served at the path of its endpoint URL.
+    tier0_catalogue = Service(
+        id=f"{base_url}/services/mc-dcat-ap",
+        title="Materials Commons Tier 0 DCAT-AP catalogue",
+        endpoint_url=f"{base_url}/mc-dcat-ap/prototype/",
+        conforms_to=(MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
     )
+    publish_service(store, tier0_catalogue)
+
+    # The partner's DSP connector, which serves dataset3.
+    partner_connector = Service(
+        id=PARTNER_SERVICE,
+        title="Partner DSP connector (illustrative)",
+        endpoint_url=PARTNER_ENDPOINT,
+        conforms_to=(DSP_SPECIFICATION_IRI,),
+        serves_dataset_ids=(f"{base_url}/datasets/dataset3",),
+    )
+    publish_service(store, partner_connector)
+
     return store
 
 
-def _deployment(public_base_url: str) -> dict[str, Any]:
-    """Return the arguments shared by ``create_app`` and ``serve`` for the prototype."""
-    base = public_base_url.rstrip("/")
-    return {
-        "store": prototype_store(base),
-        "public_base_url": base,
-        "participant_id": f"{base}/participants/example",
-        "tier1": CatalogueDescription(
-            catalog_id=f"{base}/catalogues/prototype-tier1",
-            catalog_title="Materials Commons prototype Tier 1 catalogue",
-            catalog_description=(
-                "Two public files, catalogued by the Tier 1 catalogue endpoint of a Tier 2 DSP provider"
-                " and published as a Tier 0 DCAT-AP catalogue."
-            ),
-            service_id=f"{base}/services/dsp-tier1",
-            service_title="Materials Commons Tier 1 catalogue service",
+def prototype_deployment(base_url: str) -> Deployment:
+    """Describe the prototype server: its store, catalogues, tiers and data files.
+
+    :param base_url: Public HTTPS origin of the server.
+    :return: The description to hand to ``serve`` or ``create_app``.
+    """
+    base_url = base_url.rstrip("/")
+
+    # The Tier 1 catalogue: the datasets anyone can download (dataset1 and dataset2).
+    tier1_catalogue = CatalogueDescription(
+        catalog_id=f"{base_url}/catalogues/prototype-tier1",
+        catalog_title="Materials Commons prototype Tier 1 catalogue",
+        catalog_description=(
+            "Two public files, catalogued by the Tier 1 catalogue endpoint of a Tier 2 DSP provider"
+            " and published as a Tier 0 DCAT-AP catalogue."
         ),
-        "tier2": CatalogueDescription(
-            catalog_id=f"{base}/catalogues/prototype",
-            catalog_title="Materials Commons prototype catalogue",
-            catalog_description=(
-                "Two public files, one dataset obtained only through this provider's DSP connector and"
-                " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
-            ),
-            service_id=f"{base}/services/dsp",
-            service_title="Materials Commons Tier 2 DSP service",
+        service_id=f"{base_url}/services/dsp-tier1",
+        service_title="Materials Commons Tier 1 catalogue service",
+    )
+
+    # The Tier 2 provider's catalogue: every dataset in the store.
+    tier2_catalogue = CatalogueDescription(
+        catalog_id=f"{base_url}/catalogues/prototype",
+        catalog_title="Materials Commons prototype catalogue",
+        catalog_description=(
+            "Two public files, one dataset obtained only through this provider's DSP connector and"
+            " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
         ),
-        "tiers": (0, 1, 2),
-        "files": {"/dataset1.csv": DATASET1, "/dataset2.json": DATASET2},
-        "data_plane_files": {"/dataset4.csv": (f"{base}/datasets/dataset4", DATASET4)},
+        service_id=f"{base_url}/services/dsp",
+        service_title="Materials Commons Tier 2 DSP service",
+    )
+
+    # The public files, served under /files.
+    files = {
+        "/dataset1.csv": DATASET1,
+        "/dataset2.json": DATASET2,
     }
 
+    # The files served only to a started transfer, under /data, each with its dataset.
+    data_plane_files = {
+        "/dataset4.csv": (f"{base_url}/datasets/dataset4", DATASET4),
+    }
 
-def create_prototype_app(public_base_url: str = "https://localhost:8000", **options: Any) -> ServeApp:
-    r"""Compose the prototype without serving it, for tests and other ASGI servers.
-
-    :param public_base_url: Public HTTPS origin, in visible ASCII.
-    :param \*\*options: Further keyword arguments of [``create_app``][mc_server.server.create_app],
-        such as ``limits``, ``sessions`` or ``callback_sender``.
-    :return: The composed application.
-    """
-    return create_app(**_deployment(public_base_url), **options)
+    return Deployment(
+        store=prototype_store(base_url),
+        public_base_url=base_url,
+        participant_id=f"{base_url}/participants/example",
+        tiers={0, 1, 2},
+        tier1=tier1_catalogue,
+        tier2=tier2_catalogue,
+        files=files,
+        data_plane_files=data_plane_files,
+    )
 
 
 def main() -> None:
     """Serve the prototype as configured by the environment."""
-    serve(
-        **_deployment(os.environ.get("MC_SERVER_BASE_URL", "https://localhost:8000")),
-        host=os.environ.get("MC_DSP_HOST", "127.0.0.1"),
-        port=int(os.environ.get("MC_DSP_PORT", "8000")),
-    )
+    base_url = os.environ.get("MC_SERVER_BASE_URL", "https://localhost:8000")
+    host = os.environ.get("MC_DSP_HOST", "127.0.0.1")
+    port = int(os.environ.get("MC_DSP_PORT", "8000"))
+
+    deployment = prototype_deployment(base_url)
+    serve(deployment, host=host, port=port)
 
 
 if __name__ == "__main__":

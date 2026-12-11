@@ -43,7 +43,7 @@ request's ``Host``.
 """
 
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -229,49 +229,75 @@ def _tier0_mount(catalogue: CatalogService, public_base_url: str) -> str:
     return path
 
 
-def create_app(
-    store: EntryStore,
-    public_base_url: str,
-    *,
-    participant_id: str,
-    tier1: CatalogueDescription,
-    tier2: CatalogueDescription | None = None,
-    tiers: Collection[int] = (0, 1, 2),
-    files: Mapping[str, str | Path] | None = None,
-    data_plane_files: Mapping[str, tuple[str, str | Path]] | None = None,
-    callback_sender: WebhookSender | None = None,
-    sessions: AnonymousSessions | None = None,
-    limits: Limits | None = None,
-    allow_private_callback_addresses: bool = False,
-) -> ServeApp:
-    """Compose the Materials Commons tiers serving the publications of ``store``.
+@dataclass(frozen=True, slots=True)
+class Deployment:
+    """Describe what one server serves: a publication store, its catalogues, the tiers and the files.
 
-    The store is read live: a publication saved after construction appears in
-    the catalogues at once. The Tier 0 catalogue is mounted at the path of the
-    DCAT-AP companion service the store declares at construction.
+    Every tier builds on Tier 1, so ``tiers`` always holds 1:
 
-    :param store: Caller-owned entry store configured with the DSP publication
-        family; its dataset and service publications are served.
+    - ``{1}``: the Tier 1 catalogue at ``/dsp``;
+    - with 2: the Tier 2 provider at ``/dsp``, described by ``tier2``, and the
+      Tier 1 catalogue of the store's Tier 1-conforming datasets at
+      ``/dsp/tier1``;
+    - with 0: the Tier 0 DCAT-AP catalogue, at the path of the DCAT-AP
+      companion service the store declares, and its well-known discovery.
+
+    :param store: Store configured with the publication declaration, such as
+        one from [``create_publication_store``][mc_server.publications.create_publication_store];
+        its dataset and service publications are served, read live.
     :param public_base_url: Public HTTPS origin, in visible ASCII.
     :param participant_id: Absolute IRI of the providing participant.
-    :param tier1: The Tier 1 catalogue: at ``/dsp`` alone, or at ``/dsp/tier1``
-        with Tier 2. It lists the store's Tier 1-conforming datasets.
-    :param tier2: The Tier 2 provider's catalogue at ``/dsp``, which lists every
-        dataset of the store; given exactly when ``tiers`` holds 2.
+    :param tier1: The Tier 1 catalogue.
+    :param tier2: The Tier 2 provider's catalogue, which lists every dataset of
+        the store; given exactly when ``tiers`` holds 2.
     :param tiers: The tiers to serve: 1, and optionally 0 and 2.
-    :param files: Public files served under ``/files``, by path below it, such as
-        ``{"/dataset1.csv": path}``; a distribution's download URL names them.
+    :param files: Public files served under ``/files``, by path below it, such
+        as ``{"/dataset1.csv": path}``; a distribution's download URL names them.
     :param data_plane_files: Files of datasets obtained only through the Tier 2
         provider, served under ``/data`` to a started transfer's credential, by
         path below it, each with its dataset identifier (see
         [``create_data_plane_app``][mc_server.tier2.data_plane.create_data_plane_app]).
         Tier 2 only.
-    :param callback_sender: Optional callback transport for controlled
-        deployments or tests. Tier 2 only.
-    :param sessions: Optional anonymous-session issuer, for example with a fixed key
-        and clock in tests; by default one with a random per-process key. The
-        Tier 2 connector shares its clock, for agreement timestamps and to
-        decide which sessions have expired. Tier 2 only.
+    :raises ValueError: If ``tiers`` lacks 1 or names another tier, or
+        ``tier2`` or ``data_plane_files`` is given without Tier 2, or ``tier2``
+        is missing with it.
+    """
+
+    store: EntryStore
+    public_base_url: str
+    participant_id: str
+    tier1: CatalogueDescription
+    tier2: CatalogueDescription | None = None
+    tiers: Collection[int] = frozenset({0, 1, 2})
+    files: Mapping[str, str | Path] = field(default_factory=dict)
+    data_plane_files: Mapping[str, tuple[str, str | Path]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        tiers = frozenset(self.tiers)
+        object.__setattr__(self, "tiers", tiers)
+        if not tiers <= _TIERS or 1 not in tiers:
+            raise ValueError("tiers must hold 1, and optionally 0 and 2")
+        if (2 in tiers) != (self.tier2 is not None):
+            raise ValueError("tier2 describes the Tier 2 catalogue: give it exactly when tiers holds 2")
+        if self.data_plane_files and 2 not in tiers:
+            raise ValueError("data_plane_files are served only by the Tier 2 provider")
+
+
+def create_app(
+    deployment: Deployment,
+    *,
+    limits: Limits | None = None,
+    allow_private_callback_addresses: bool = False,
+    callback_sender: WebhookSender | None = None,
+    sessions: AnonymousSessions | None = None,
+) -> ServeApp:
+    """Compose the Materials Commons tiers that ``deployment`` describes, without running them.
+
+    The store is read live: a publication saved after construction appears in
+    the catalogues at once. The Tier 0 catalogue is mounted at the path of the
+    DCAT-AP companion service the store declares at construction.
+
+    :param deployment: What to serve.
     :param limits: Partial [``Limits``][mc_server.limits.Limits], resolved once
         against [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] and passed
         to the request boundary, the Tier 1 catalogue and the Tier 2 provider.
@@ -279,26 +305,33 @@ def create_app(
         on private, loopback or other rejected addresses and ``localhost``; for
         tests and closed networks only (see
         [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider]). Tier 2 only.
+    :param callback_sender: Optional callback transport for controlled
+        deployments or tests. Tier 2 only.
+    :param sessions: Optional anonymous-session issuer, for example with a fixed key
+        and clock in tests; by default one with a random per-process key. The
+        Tier 2 connector shares its clock, for agreement timestamps and to
+        decide which sessions have expired. Tier 2 only.
     :return: Composed ASGI application, exposing ``app.state.store``,
         ``app.state.catalogue`` (the Tier 1 catalogue), and with Tier 2
         ``app.state.provider`` and ``app.state.sessions`` (otherwise ``None``).
-    :raises TypeError: If a limit is not an ``int``, or a value has the wrong type.
-    :raises ValueError: If ``tiers`` lacks 1 or names another tier, ``tier2`` or
-        ``data_plane_files`` is given without Tier 2 or ``tier2`` is missing
-        with it, Tier 0 is served without exactly one DCAT-AP companion service
-        in the store or the store declares one without Tier 0, ``limits``
-        names an unknown limit or a non-positive value, or ``public_base_url``
-        is not a visible-ASCII HTTPS origin.
+    :raises TypeError: If ``deployment`` is not a
+        [``Deployment``][mc_server.server.Deployment], or a limit is not an ``int``.
+    :raises ValueError: If Tier 0 is served without exactly one DCAT-AP
+        companion service in the store or the store declares one without Tier
+        0, ``limits`` names an unknown limit or a non-positive value, or
+        ``public_base_url`` is not a visible-ASCII HTTPS origin.
     """
-    served = frozenset(tiers)
-    if not served <= _TIERS or 1 not in served:
-        raise ValueError("tiers must hold 1, and optionally 0 and 2")
-    if (2 in served) != (tier2 is not None):
-        raise ValueError("tier2 describes the Tier 2 catalogue: give it exactly when tiers holds 2")
-    if data_plane_files and 2 not in served:
-        raise ValueError("data_plane_files are served only by the Tier 2 provider")
+    if not isinstance(deployment, Deployment):
+        raise TypeError("deployment must be a Deployment")
+    store = deployment.store
+    participant_id = deployment.participant_id
+    tier1 = deployment.tier1
+    tier2 = deployment.tier2
+    served = deployment.tiers
+    files = deployment.files
+    data_plane_files = deployment.data_plane_files
     resolved_limits = resolve_limits(limits)
-    base = public_base_url.rstrip("/")
+    base = deployment.public_base_url.rstrip("/")
     provider: MCDSPProvider | None = None
     mounts: list[ASGIAppMount] = []
     if tier2 is not None:
@@ -368,57 +401,29 @@ def create_app(
 
 
 def serve(
-    store: EntryStore,
-    public_base_url: str,
+    deployment: Deployment,
     *,
-    participant_id: str,
-    tier1: CatalogueDescription,
-    tier2: CatalogueDescription | None = None,
-    tiers: Collection[int] = (0, 1, 2),
-    files: Mapping[str, str | Path] | None = None,
-    data_plane_files: Mapping[str, tuple[str, str | Path]] | None = None,
-    limits: Limits | None = None,
-    allow_private_callback_addresses: bool = False,
     host: str = "127.0.0.1",
     port: int = 8000,
+    limits: Limits | None = None,
+    allow_private_callback_addresses: bool = False,
 ) -> None:
-    """Serve the tiers of [``create_app``][mc_server.server.create_app] with uvicorn until interrupted.
+    """Serve what ``deployment`` describes with uvicorn until interrupted.
 
     The server speaks plain HTTP; run it behind an HTTPS-terminating proxy that
-    serves ``public_base_url``.
+    serves the deployment's ``public_base_url``.
 
-    :param store: Caller-owned entry store configured with the DSP publication family.
-    :param public_base_url: Public HTTPS origin, in visible ASCII.
-    :param participant_id: Absolute IRI of the providing participant.
-    :param tier1: The Tier 1 catalogue.
-    :param tier2: The Tier 2 provider's catalogue; given exactly when ``tiers`` holds 2.
-    :param tiers: The tiers to serve: 1, and optionally 0 and 2.
-    :param files: Public files served under ``/files``, by path below it.
-    :param data_plane_files: Files served by the Tier 2 provider's data plane under ``/data``.
+    :param deployment: What to serve.
+    :param host: Interface to listen on.
+    :param port: Port to listen on.
     :param limits: Partial [``Limits``][mc_server.limits.Limits].
     :param allow_private_callback_addresses: Admit private consumer callback
         addresses; for tests and closed networks only.
-    :param host: Interface to listen on.
-    :param port: Port to listen on.
     """
     import uvicorn
 
-    uvicorn.run(
-        create_app(
-            store,
-            public_base_url,
-            participant_id=participant_id,
-            tier1=tier1,
-            tier2=tier2,
-            tiers=tiers,
-            files=files,
-            data_plane_files=data_plane_files,
-            limits=limits,
-            allow_private_callback_addresses=allow_private_callback_addresses,
-        ),
-        host=host,
-        port=port,
-    )
+    app = create_app(deployment, limits=limits, allow_private_callback_addresses=allow_private_callback_addresses)
+    uvicorn.run(app, host=host, port=port)
 
 
-__all__ = ["CatalogueDescription", "create_app", "serve"]
+__all__ = ["CatalogueDescription", "Deployment", "create_app", "serve"]

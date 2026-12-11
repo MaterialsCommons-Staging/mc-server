@@ -13,11 +13,12 @@ from typing import Self
 import pytest
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve.jsondata import JsonValue
+from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
 from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocketDisconnect
 from startup_prototype import DATASET4 as DATASET4_FILE
-from startup_prototype import PARTNER_SERVICE, create_prototype_app
+from startup_prototype import PARTNER_SERVICE
 
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
 from mc_server.limits import Limits

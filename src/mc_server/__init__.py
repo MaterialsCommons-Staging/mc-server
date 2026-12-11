@@ -7,15 +7,16 @@ catalogue plus contract negotiation and transfer, bound to authenticated
 consumers). [``mc_server.anonymous_session``][mc_server.anonymous_session] issues the anonymous-session
 tokens that authenticate those consumers. [``create_app``][mc_server.server.create_app]
 and [``serve``][mc_server.server.serve], also importable from ``mc_server``,
-compose and run the selected tiers over the publications of an httk store.
+compose and run what a [``Deployment``][mc_server.server.Deployment] describes:
+the selected tiers over the publications of an httk store.
 """
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .server import CatalogueDescription, create_app, serve
+    from .server import CatalogueDescription, Deployment, create_app, serve
 
-_SERVER_NAMES = frozenset({"CatalogueDescription", "create_app", "serve"})
+_SERVER_NAMES = frozenset({"CatalogueDescription", "Deployment", "create_app", "serve"})
 
 
 def __getattr__(name: str) -> object:
@@ -34,4 +35,4 @@ def __getattr__(name: str) -> object:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__all__ = ["CatalogueDescription", "create_app", "serve"]
+__all__ = ["CatalogueDescription", "Deployment", "create_app", "serve"]

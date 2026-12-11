@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 from httk.core import Dataset, DatasetDistribution, DatasetRecord, Service
+from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
-from startup_prototype import create_prototype_app
 
 import mc_server.tier1
 from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord

@@ -8,7 +8,7 @@ from httk.store import Backend, SqlStore
 from starlette.testclient import TestClient
 from startup_prototype import DATASET1, DATASET4, prototype_store
 
-from mc_server import CatalogueDescription, create_app
+from mc_server import CatalogueDescription, Deployment, create_app
 from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier0 import DCAT_AP_3_0_1_PROFILE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 from mc_server.tier1 import DSP_CONTEXT
@@ -59,8 +59,12 @@ def _store(*services: Service) -> SqlStore:
     return store
 
 
+def _deployment(store: SqlStore, **options: Any) -> Deployment:
+    return Deployment(store=store, public_base_url=BASE, participant_id=PARTICIPANT, tier1=TIER1, **options)
+
+
 def _app(store: SqlStore, **options: Any) -> Any:
-    return create_app(store, BASE, participant_id=PARTICIPANT, tier1=TIER1, **options)
+    return create_app(_deployment(store, **options))
 
 
 def test_tier1_alone_serves_the_catalogue_at_the_connector_root() -> None:
@@ -115,6 +119,11 @@ def test_tier2_without_data_plane_files_mounts_no_data_plane() -> None:
     assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/dsp/tier1/2025-1"]
 
 
+def test_create_app_takes_only_a_deployment() -> None:
+    with pytest.raises(TypeError, match="Deployment"):
+        create_app(_store())  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(
     ("options", "message"),
     [
@@ -145,12 +154,11 @@ def test_a_declared_companion_service_must_be_served_here() -> None:
 def test_the_prototype_store_serves_all_three_tiers_through_the_generic_composition() -> None:
     store = prototype_store(BASE)
     app = create_app(
-        store,
-        BASE,
-        participant_id=PARTICIPANT,
-        tier1=TIER1,
-        tier2=TIER2,
-        data_plane_files={"/dataset4.csv": (f"{BASE}/datasets/dataset4", DATASET4)},
+        _deployment(
+            store,
+            tier2=TIER2,
+            data_plane_files={"/dataset4.csv": (f"{BASE}/datasets/dataset4", DATASET4)},
+        )
     )
     assert app.state.store is store
     with TestClient(app, base_url=BASE) as client:

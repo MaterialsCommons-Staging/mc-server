@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
+from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
-from startup_prototype import create_prototype_app
 
 from mc_server.anonymous_session import (
     ANONYMOUS_SESSION_PROTOCOL,

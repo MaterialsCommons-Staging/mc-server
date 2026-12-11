@@ -83,10 +83,11 @@ loses it.
 
 The prototype publishes four example datasets. You can add your own, or
 replace the examples, by editing [`startup_prototype.py`](startup_prototype.py):
-put the file in `datasets/`, add an `MCDSPDatasetPublication` for it in
-`prototype_store`, and add the file to the `files` map that is served under
-`/files`. To serve another store, or other tiers, write a startup file of your
-own that calls `mc_server.serve`. See [Setting up a server](docs/setup.md) for
+put the file in `datasets/`, describe it as a `Dataset` and publish it with
+`publish_dataset` in `prototype_store`, and add it to the `files` map in
+`prototype_deployment`, which is served under `/files`. To serve another store,
+or other tiers, write a startup file of your own that describes a
+`mc_server.Deployment` and hands it to `mc_server.serve`. See [Setting up a server](docs/setup.md) for
 the steps, the other kinds of publication, and the configurable limits.
 
 ## Validating with the Eclipse DSP TCK

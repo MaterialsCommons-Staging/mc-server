@@ -10,8 +10,8 @@ import pytest
 from httk.core import Dataset, DatasetDistribution
 from httk.core.register import known_entry_families, known_entry_records
 from httk.serve.jsondata import JsonValue
+from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
-from startup_prototype import create_prototype_app
 
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.publications import (

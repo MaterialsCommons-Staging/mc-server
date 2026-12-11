@@ -148,7 +148,7 @@ def test_tck_fixtures_and_scenario_controls(tmp_path: Path) -> None:
         assert client.post("/dsp/2025-1/transfers/request", json=message, headers=headers).status_code == 400
 
     # Test-only control routes must never become part of the distributed server.
-    from startup_prototype import create_prototype_app
+    from prototype_app import create_prototype_app
 
     with TestClient(create_prototype_app()) as client:
         assert client.post("/_tck/scenario/TP:03-01").status_code == 404

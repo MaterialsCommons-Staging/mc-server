@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 from httk.core import Dataset, DatasetDistribution
 from httk.serve.http.openapi import OpenAPISchemaError
+from prototype_app import create_prototype_app
 from pyshacl import validate as validate_shacl
 from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS
 from starlette.testclient import TestClient
-from startup_prototype import DATASET1, create_prototype_app
+from startup_prototype import DATASET1
 
 from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier0 import (
