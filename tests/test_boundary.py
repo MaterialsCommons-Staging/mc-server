@@ -21,6 +21,7 @@ from httk.serve.http.webhook import (
 from httk.serve.jsondata import JsonValue
 from starlette.testclient import TestClient
 from starlette.types import Message, Scope
+from startup_prototype import create_prototype_app
 from test_tier2_sessions import (
     CALLBACK,
     CSV,
@@ -32,7 +33,6 @@ from test_tier2_sessions import (
     _validated_error,
 )
 
-from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity, create_anonymous_session_app
 from mc_server.boundary import RequestBoundary
 from mc_server.limits import DEFAULT_LIMITS, resolve_limits
@@ -100,7 +100,7 @@ def test_limits_reject_unknown_keys_and_non_positive_or_non_int_values(limits: o
     with pytest.raises(error):
         resolve_limits(limits)  # type: ignore[arg-type]
     with pytest.raises(error):
-        create_app(BASE, limits=limits)  # type: ignore[arg-type]
+        create_prototype_app(BASE, limits=limits)  # type: ignore[arg-type]
 
 
 def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -111,8 +111,8 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
             posters.append(options)
 
     monkeypatch.setattr(service_module, "PinnedHttpsJsonPoster", Poster)
-    app = create_app(BASE, limits={"callback_concurrency": 7, "identifier_length": 9})
-    provider = app.state.prototype_provider
+    app = create_prototype_app(BASE, limits={"callback_concurrency": 7, "identifier_length": 9})
+    provider = app.state.provider
     assert dict(provider.limits) == {**DEFAULT_LIMITS, "callback_concurrency": 7, "identifier_length": 9}
     assert provider.connector.limits == provider.limits
     assert posters == [{"max_concurrency": 7, "max_concurrency_per_host": 4, "allow_private_addresses": False}]
@@ -122,7 +122,7 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
         "dsp_roots": ("/dsp", "/dsp/tier1"),
         "json_error_paths": ("/dsp/session",),
     }
-    create_app(BASE, allow_private_callback_addresses=True)
+    create_prototype_app(BASE, allow_private_callback_addresses=True)
     assert posters[-1] == {"max_concurrency": 32, "max_concurrency_per_host": 4, "allow_private_addresses": True}
     # A caller-supplied sender is used as given.
     posters.clear()
@@ -130,12 +130,12 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
     async def sender(_url: str, _document: dict[str, JsonValue]) -> int:
         return 204
 
-    create_app(BASE, callback_sender=sender)
+    create_prototype_app(BASE, callback_sender=sender)
     assert posters == []
 
 
 def test_operator_settings_that_reach_headers_are_visible_ascii() -> None:
-    config = create_app(BASE).state.prototype_provider.config
+    config = create_prototype_app(BASE).state.provider.config
     for mount in ("/dsp\u00e9", "/dsp x", "/d\tsp", "/dsp\x7f"):
         with pytest.raises(ValueError, match="dsp_mount"):
             Tier1Config(**{**_config_fields(config), "dsp_mount": mount})
@@ -143,7 +143,7 @@ def test_operator_settings_that_reach_headers_are_visible_ascii() -> None:
         with pytest.raises(ValueError, match="public_base_url"):
             Tier1Config(**{**_config_fields(config), "public_base_url": origin})
     with pytest.raises(ValueError):
-        create_app("https://provid\u00e9r.example")
+        create_prototype_app("https://provid\u00e9r.example")
     assert Tier1Config(**{**_config_fields(config), "public_base_url": "https://xn--provider-9za.example"})
 
 
@@ -221,7 +221,7 @@ class _Wrapped:
 
 
 def _token(app: Any) -> str:
-    return app.state.prototype_sessions.issue()
+    return app.state.sessions.issue()
 
 
 # --- request body size --------------------------------------------------------------------------------
@@ -231,7 +231,7 @@ _JSON = ("Content-Type", "application/json")
 
 
 def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() -> None:
-    app = create_app(BASE, limits={"request_body_bytes": 100})
+    app = create_prototype_app(BASE, limits={"request_body_bytes": 100})
     token = _token(app)
     over = [_JSON, ("Content-Length", "101")]
     cases: list[tuple[str, list[tuple[str, str]], str | None]] = [
@@ -283,7 +283,7 @@ def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() 
     "value", ["", " 10", "10 ", "+10", "-1", "1e3", "0x10", "1,0", "\u0661\u0660", "1" * 21, "10\t"]
 )
 def test_a_malformed_content_length_answers_400(value: str) -> None:
-    app = create_app(BASE)
+    app = create_prototype_app(BASE)
     for path, type_name in ((CATALOGUE, "CatalogError"), (NEGOTIATIONS, "ContractNegotiationError"), ("/x", None)):
         headers = [_JSON, ("Content-Length", value)] if value.isascii() else [_JSON]
         scope = _scope("POST", path, headers)
@@ -300,7 +300,7 @@ def test_a_malformed_content_length_answers_400(value: str) -> None:
 
 
 def test_two_content_length_fields_answer_400() -> None:
-    app = create_app(BASE)
+    app = create_prototype_app(BASE)
     status, _headers, _body = _response(
         _drive(app, _scope("POST", CATALOGUE, [_JSON, ("Content-Length", "2"), ("Content-Length", "2")]), [b"{}"])
     )
@@ -320,7 +320,7 @@ def test_a_streamed_body_over_the_limit_answers_the_boundarys_413_not_the_inner_
     path: str, type_name: str, authorized: bool
 ) -> None:
     """The Tier 1 and Tier 2 applications install an ``Exception`` handler; its 500 never reaches the client."""
-    app = create_app(BASE, limits={"request_body_bytes": 1000})
+    app = create_prototype_app(BASE, limits={"request_body_bytes": 1000})
     headers = [_JSON, ("Transfer-Encoding", "chunked")]
     if authorized:
         headers.append(("Authorization", f"Bearer {_token(app)}"))
@@ -412,7 +412,7 @@ def test_a_client_that_disconnects_mid_body_gets_nothing_and_raises_nothing(
     path: str, authorized: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A client that disconnects mid-body gets no response; nothing escapes or is logged above DEBUG."""
-    app = create_app(BASE)
+    app = create_prototype_app(BASE)
     headers = [_JSON, ("Transfer-Encoding", "chunked")]
     if authorized:
         headers.append(("Authorization", f"Bearer {_token(app)}"))
@@ -420,7 +420,7 @@ def test_a_client_that_disconnects_mid_body_gets_nothing_and_raises_nothing(
         sent = _disconnecting(app, _scope("POST", path, headers))
     assert sent == []
     assert [record for record in caplog.records if record.levelno > logging.DEBUG] == []
-    assert app.state.prototype_provider.connector._state._negotiations == {}
+    assert app.state.provider.connector._state._negotiations == {}
 
 
 def test_an_unrelated_failure_still_propagates_before_any_disconnect() -> None:
@@ -448,7 +448,7 @@ def _post_raw(client: TestClient, path: str, content: bytes, headers: dict[str, 
 
 @pytest.mark.parametrize("path", [CATALOGUE, TIER1_CATALOGUE])
 def test_catalogue_bodies_are_bounded_in_depth_and_strict_in_numbers_and_text(path: str) -> None:
-    with TestClient(create_app(BASE, limits={"json_depth": 8})) as client:
+    with TestClient(create_prototype_app(BASE, limits={"json_depth": 8})) as client:
         base = _message("CatalogRequestMessage")
         assert client.post(path, json={**base, "x": _nested(7)}).status_code == 200
         for body in (
@@ -797,7 +797,7 @@ def test_callback_host_keys_are_canonical() -> None:
 
 
 def test_callback_addresses_are_bounded_in_length() -> None:
-    connector = create_app(BASE, limits={"url_length": 40}).state.prototype_provider.connector
+    connector = create_prototype_app(BASE, limits={"url_length": 40}).state.provider.connector
     assert connector._callback_address("https://consumer.example/" + "a" * 15, "negotiation")
     with pytest.raises(DspProtocolError) as refusal:
         connector._callback_address("https://consumer.example/" + "a" * 16, "negotiation")
@@ -821,7 +821,7 @@ def test_private_callback_addresses_are_admitted_only_when_allowed() -> None:
             )
         assert response.status_code == (201 if allowed else 400), response.text
     with pytest.raises(TypeError):
-        ConnectorService(create_app(BASE).state.prototype_provider.catalog, allow_private_callback_addresses=1)  # type: ignore[arg-type]
+        ConnectorService(create_prototype_app(BASE).state.provider.catalog, allow_private_callback_addresses=1)  # type: ignore[arg-type]
 
 
 def test_callback_address_policy_is_httk_serves() -> None:
@@ -909,7 +909,7 @@ _BARE_MOUNT_PATHS = ["/files", "/data", "/dsp", "/dsp/tier1", "/mc-dcat-ap/proto
 @pytest.mark.parametrize("root_path", ["", "/deploy"])
 def test_a_bare_mount_path_redirects_to_a_location_built_from_configuration_only(root_path: str) -> None:
     """``307`` to the slash form under ``root_path``; never from ``Host`` or the query."""
-    with TestClient(create_app(BASE), follow_redirects=False, root_path=root_path) as client:
+    with TestClient(create_prototype_app(BASE), follow_redirects=False, root_path=root_path) as client:
         for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
             for path in _BARE_MOUNT_PATHS:
                 response = client.request(method, f"{root_path}{path}?evilquery=1", headers={"Host": "evil.example"})
@@ -922,8 +922,8 @@ def test_a_bare_mount_path_redirects_to_a_location_built_from_configuration_only
 
 
 def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
-    app = create_app(BASE)
-    provider = app.state.prototype_provider
+    app = create_prototype_app(BASE)
+    provider = app.state.provider
     return {
         "dsp": (create_dsp_app(provider), ["/.well-known/dspace-version/", "/2025-1/catalog/request/"]),
         "tier1": (create_tier1_app(provider.tier1_catalog), ["/.well-known/dspace-version/"]),
@@ -937,12 +937,12 @@ def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
 def _discovery(app: Any) -> Any:
     from mc_server.server import _dcat_ap_discovery
 
-    return _dcat_ap_discovery(app.state.prototype_provider)
+    return _dcat_ap_discovery(app.state.catalogue)
 
 
 @pytest.mark.parametrize(("root_path", "prefix"), [("/", ""), ("/deploy/", "/deploy")])
 def test_a_root_path_with_a_trailing_slash_never_yields_a_network_path_location(root_path: str, prefix: str) -> None:
-    with TestClient(create_app(BASE), follow_redirects=False, root_path=root_path) as client:
+    with TestClient(create_prototype_app(BASE), follow_redirects=False, root_path=root_path) as client:
         for path in _BARE_MOUNT_PATHS:
             response = client.get(path)
             assert (response.status_code, response.headers.get("location")) == (307, f"{prefix}{path}/")
@@ -950,7 +950,7 @@ def test_a_root_path_with_a_trailing_slash_never_yields_a_network_path_location(
 
 def test_no_application_redirects_a_trailing_slash_or_builds_a_location_from_host() -> None:
     evil = {"Host": "evil.example"}
-    with TestClient(create_app(BASE), follow_redirects=False) as client:
+    with TestClient(create_prototype_app(BASE), follow_redirects=False) as client:
         for method in ("GET", "POST"):
             for path in _EVERY_APP_SLASH_PATHS:
                 response = client.request(method, path, headers=evil)
@@ -989,7 +989,7 @@ _CONTROL_PATHS = [
 
 def test_control_characters_on_every_mount_answer_404_before_routing() -> None:
     sessions = AnonymousSessions()
-    with TestClient(create_app(BASE, sessions=sessions)) as client:
+    with TestClient(create_prototype_app(BASE, sessions=sessions)) as client:
         token = sessions.issue()
         for path in _CONTROL_PATHS:
             for method in ("GET", "POST"):
@@ -1014,7 +1014,7 @@ def test_control_characters_on_every_mount_answer_404_before_routing() -> None:
                         "Not Found",
                         "text/plain",
                     )
-    app = create_app(BASE)
+    app = create_prototype_app(BASE)
     for root_path in ("/base\n", "/b\x00"):
         status, _headers, body = _response(
             _drive(app, _scope("GET", root_path + "/files/dataset1.csv", root_path=root_path))

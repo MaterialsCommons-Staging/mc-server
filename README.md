@@ -36,7 +36,17 @@ Consumers authenticate negotiations and transfers with anonymous session
 tokens (`mc_server.anonymous_session`), which they obtain from the server
 itself.
 
-`mc-server` composes one deployment of all three tiers:
+The server serves the datasets of an httk store at the tiers you select. The
+code is split in two:
+
+- the `mc_server` package is generic: `mc_server.serve` serves any httk store
+  holding dataset publications, with Tier 1 alone or together with Tier 0
+  and Tier 2;
+- [`startup_prototype.py`](startup_prototype.py) is the prototype deployment:
+  it builds a store with the example datasets in [`datasets/`](datasets/) and
+  hands it to `serve`.
+
+The prototype serves all three tiers:
 
 | Path | Serves |
 | --- | --- |
@@ -65,19 +75,19 @@ Run the server behind an HTTPS-terminating proxy, giving it the public HTTPS
 origin the proxy serves:
 
 ```bash
-MC_SERVER_BASE_URL=https://data.example.org MC_DSP_HOST=127.0.0.1 MC_DSP_PORT=8000 mc-server
+MC_SERVER_BASE_URL=https://data.example.org MC_DSP_HOST=127.0.0.1 MC_DSP_PORT=8000 python startup_prototype.py
 ```
 
 All negotiation, transfer and session state is held in memory, so a restart
 loses it.
 
-The server publishes four example datasets. You can add your own, or replace
-the examples, by editing `create_app` in
-[`src/mc_server/server.py`](src/mc_server/server.py): put the file in
-`src/mc_server/`, add an `MCDSPDatasetPublication` for it to the
-`publications` tuple, and add the file to the `create_file_map_app` map that
-serves `/files`. See [Setting up a server](docs/setup.md) for the steps, the
-other kinds of publication, and the configurable limits.
+The prototype publishes four example datasets. You can add your own, or
+replace the examples, by editing [`startup_prototype.py`](startup_prototype.py):
+put the file in `datasets/`, add an `MCDSPDatasetPublication` for it in
+`prototype_store`, and add the file to the `files` map that is served under
+`/files`. To serve another store, or other tiers, write a startup file of your
+own that calls `mc_server.serve`. See [Setting up a server](docs/setup.md) for
+the steps, the other kinds of publication, and the configurable limits.
 
 ## Validating with the Eclipse DSP TCK
 

@@ -50,15 +50,15 @@ clean: docs-clean dist-clean
 	find . -name "__pycache__" -print0 | xargs -0 rm -rf
 
 format:
-	$(PYTHON) -m ruff check src tests tools --fix
-	$(PYTHON) -m ruff format src tests tools
+	$(PYTHON) -m ruff check src tests tools startup_prototype.py --fix
+	$(PYTHON) -m ruff format src tests tools startup_prototype.py
 
 format-check: lint
-	$(PYTHON) -m ruff format --check src tests tools
+	$(PYTHON) -m ruff format --check src tests tools startup_prototype.py
 
 lint:
-	$(PYTHON) -m ruff check src tests tools
-	pydoclint --quiet src
+	$(PYTHON) -m ruff check src tests tools startup_prototype.py
+	pydoclint --quiet src startup_prototype.py
 
 typecheck_pyright:
 	$(PYTHON) -m pyright

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from httk.core import Dataset, DatasetDistribution, DatasetRecord, Service
 from starlette.testclient import TestClient
+from startup_prototype import create_prototype_app
 
 import mc_server.tier1
-from mc_server import create_app
 from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier0 import (
     DCAT_AP_3_0_1_PROFILE,
@@ -128,7 +128,7 @@ def test_service_and_catalogue_conformance(deployment: str) -> None:
     service = SERVICE
     if deployment == "tier2":
         # The Tier 1 catalogue served beside the Tier 2 provider's split catalogue.
-        with TestClient(create_app(BASE)) as client:
+        with TestClient(create_prototype_app(BASE)) as client:
             catalogue = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request()).json()
         negotiating = True
         service = f"{BASE}/services/dsp-tier1"
@@ -227,8 +227,8 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
     The provider's catalogue holds every stored dataset, the one beyond Tier 1
     included; the composed ``/dsp`` catalogue at the end lists them on one page.
     """
-    app = create_app(BASE)
-    composed, store = app.state.prototype_provider, app.state.prototype_store
+    app = create_prototype_app(BASE)
+    composed, store = app.state.provider, app.state.store
     provider = MCDSPProvider(
         replace(composed.config, page_size=2, dcat_ap_content_negotiation=True),
         tier1_config=composed.tier1_catalog.config,
@@ -319,7 +319,7 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
 
 
 def test_every_distribution_states_its_licence() -> None:
-    with TestClient(create_app(BASE)) as client:
+    with TestClient(create_prototype_app(BASE)) as client:
         catalogue = client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json()
     for dataset in catalogue["dataset"]:
         assert dataset["distribution"][0]["dct:license"] == {"@id": LICENSE, "@type": "dct:LicenseDocument"}
@@ -332,8 +332,8 @@ def test_every_distribution_states_its_licence() -> None:
 
 
 def test_neutral_publications_hydrate_from_sql_and_catalogue_is_live() -> None:
-    app = create_app("https://provider.example")
-    provider, store = app.state.prototype_provider, app.state.prototype_store
+    app = create_prototype_app("https://provider.example")
+    provider, store = app.state.provider, app.state.store
     publication = MCDSPDatasetPublication(
         Dataset(
             "https://provider.example/datasets/late",
@@ -365,8 +365,8 @@ def test_neutral_publications_hydrate_from_sql_and_catalogue_is_live() -> None:
 
 def test_root_relative_distribution_urls_resolve_at_the_protocol_boundary() -> None:
     """Neutral file paths remain relative until projected into a public catalogue."""
-    app = create_app("https://provider.example")
-    provider = app.state.prototype_provider
+    app = create_prototype_app("https://provider.example")
+    provider = app.state.provider
     publications = tuple(item.dataset for item in provider.catalog._publications() if item.dataset is not None)
     assert {publication.access_url for publication in publications} == {
         "/files/dataset1.csv",

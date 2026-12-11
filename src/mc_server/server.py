@@ -1,23 +1,29 @@
-"""Run the composed Materials Commons tiers prototype.
+"""Serve the Materials Commons tiers from an httk store.
 
-The application serves the two public data files under ``/files``; the
-provider's own data plane under ``/data``, which serves the file of the
-negotiated-access dataset only to a started transfer's credential; and the
-DSP connector root ``/dsp``, whose version discovery
-(``/dsp/.well-known/dspace-version``) lists two DSP services. The first is the
-Tier 2 DSP provider at ``/dsp/2025-1``, whose catalogue holds all four example
-datasets, including the negotiated-access one and one obtained only through a
-partner's DSP connector, and which adds contract negotiation and transfer
-(paginated, with DCAT-AP profile selection), bound to anonymous-session bearer
-tokens issued by ``POST /dsp/session``. The second is the separate Tier 1
-catalogue of the two Tier 1-conforming datasets at ``/dsp/tier1/2025-1``
-(paginated, with DCAT-AP profile selection), which also answers version
-discovery at its own root ``/dsp/tier1``. The application further serves the
-Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the complete Tier 1
-catalogue under the DCAT-AP context, under ``/mc-dcat-ap/prototype/``; and,
-at the origin root, the Tier 0 well-known discovery document and the same DSP
-version discovery as ``/dsp`` with origin-relative paths, as RFC 8615 places
-well-known URIs at the origin root.
+[``create_app``][mc_server.server.create_app] composes one deployment of the
+tiers from a caller-owned store holding the DSP publication family
+([``MCDSPPublicationRecord``][mc_server.publications.MCDSPPublicationRecord]
+entries), and [``serve``][mc_server.server.serve] runs it. Which tiers are
+served is a parameter; every tier builds on Tier 1:
+
+- Tier 1 alone: the Tier 1 catalogue at the DSP connector root ``/dsp``, its
+  endpoints at ``/dsp/2025-1``.
+- With Tier 2: the DSP connector root ``/dsp`` lists two DSP services, the
+  Tier 2 provider at ``/dsp/2025-1``, whose catalogue holds every dataset of
+  the store and which adds contract negotiation and transfer bound to
+  anonymous-session bearer tokens issued by ``POST /dsp/session``, and the
+  separate Tier 1 catalogue of the Tier 1-conforming datasets at
+  ``/dsp/tier1/2025-1``, which also answers version discovery at its own root
+  ``/dsp/tier1``. The provider's own data plane, if given files, is at
+  ``/data``.
+- With Tier 0: the Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the
+  complete Tier 1 catalogue under the DCAT-AP context, at the path of the
+  DCAT-AP companion service that the store declares, and the Tier 0 well-known
+  discovery document at the origin root.
+
+Public data files, if given, are served under ``/files``. The origin root
+answers DSP version discovery with the same entries as ``/dsp``, their paths
+relative to the origin, as RFC 8615 places well-known URIs at the origin root.
 
 The session endpoint is ``<root>/session`` for the version-discovery root
 ``<root>`` (``/dsp``); it lies outside the versioned DSP paths and needs no
@@ -36,15 +42,16 @@ a ``Location`` built from the deployment's ``root_path`` only (*httk-serve*'s
 request's ``Host``.
 """
 
-import hashlib
-import os
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
-from httk.serve.http import create_file_map_app
+from httk.serve.http import ServeApp, create_file_map_app
 from httk.serve.http.webhook import WebhookSender
-from httk.store import Backend, SqlStore
+from httk.serve.jsondata import JsonValue
+from httk.store import EntryStore
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -52,13 +59,6 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from mc_server.anonymous_session import AnonymousSessions, create_anonymous_session_app
 from mc_server.boundary import RequestBoundary
 from mc_server.limits import Limits, resolve_limits
-from mc_server.publications import (
-    EU_FILE_TYPE_CSV,
-    IANA_MEDIA_TYPE_CSV,
-    MCDSP_PUBLICATION_DECLARATION,
-    MCDSPDatasetPublication,
-    MCDSPPublicationRecord,
-)
 from mc_server.tier0 import (
     DCAT_AP_3_0_1_PROFILE,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
@@ -66,23 +66,59 @@ from mc_server.tier0 import (
     create_dcat_ap_get_app,
     create_discovery_app,
 )
-from mc_server.tier1 import DSP_SPECIFICATION_IRI, Tier1Config, create_tier1_app
+from mc_server.tier1 import Tier1Config, create_tier1_app
+from mc_server.tier1.catalogue import CatalogService
+from mc_server.tier1.models import DcatDataServiceProfile
 from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app
 
-LICENSE = "http://creativecommons.org/licenses/by/4.0/"
-PACKAGE_DIRECTORY = Path(__file__).resolve().parent
-DATASET1 = PACKAGE_DIRECTORY / "dataset1.csv"
-DATASET2 = PACKAGE_DIRECTORY / "dataset2.json"
-DATASET4 = PACKAGE_DIRECTORY / "dataset4.csv"
-PARTNER_SERVICE = "https://partner.example/services/dsp"
 _DSP_MOUNT = "/dsp"
 _TIER1_MOUNT = "/dsp/tier1"
 _SESSION_PATH = "/dsp/session"
+_FILES_MOUNT = "/files"
 _DATA_MOUNT = "/data"
-_PROTECTED = ("dataset4", "/dataset4.csv", DATASET4)
-"""The negotiated-access dataset's name, data-plane path and file: one row for its publication and the data plane."""
 _NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _VERSION_DISCOVERY_PATH = "/.well-known/dspace-version"
+_TIERS = frozenset({0, 1, 2})
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogueDescription:
+    """Identify and describe one served DSP catalogue and its DSP access service.
+
+    :param catalog_id: Absolute IRI of the catalogue.
+    :param catalog_title: Human-readable catalogue title.
+    :param catalog_description: Human-readable catalogue description.
+    :param service_id: Absolute IRI of the catalogue's DSP access service.
+    :param service_title: Human-readable access-service title.
+    """
+
+    catalog_id: str
+    catalog_title: str
+    catalog_description: str
+    service_id: str
+    service_title: str
+
+    def config(self, public_base_url: str, participant_id: str, dsp_mount: str) -> Tier1Config:
+        """Return the catalogue configuration for one mount of this description.
+
+        :param public_base_url: Public HTTPS origin of the deployment.
+        :param participant_id: Provider participant identifier.
+        :param dsp_mount: Root-relative path at which the catalogue's DSP root is mounted.
+        :return: Validated configuration, offering DCAT-AP by ``Accept`` profile.
+        :raises TypeError: If a value has the wrong type.
+        :raises ValueError: If a value is malformed.
+        """
+        return Tier1Config(
+            public_base_url=public_base_url,
+            service_id=self.service_id,
+            service_title=self.service_title,
+            participant_id=participant_id,
+            catalog_id=self.catalog_id,
+            catalog_title=self.catalog_title,
+            catalog_description=self.catalog_description,
+            dsp_mount=dsp_mount,
+            dcat_ap_content_negotiation=True,
+        )
 
 
 def _route_path(scope: Scope) -> str:
@@ -112,255 +148,273 @@ class _SessionEndpoint:
 
 
 class _OriginVersionDiscovery:
-    """Serve the provider's DSP version discovery at the origin root (RFC 8615).
+    """Serve DSP version discovery at the origin root (RFC 8615).
 
-    It is a plain ASGI application, so that the route placing it takes every
-    method: it answers ``405`` itself to all but ``GET`` and ``HEAD``, which a
-    method-restricted route would instead let fall through to the root mount's
-    ``404``.
+    The document lists the entries of the DSP connector root's own discovery,
+    each ``path`` prefixed with that root's mount, so that every entry's
+    ``<base>`` is the same from either root. It is a plain ASGI application, so
+    that the route placing it takes every method: it answers ``405`` itself to
+    all but ``GET`` and ``HEAD``, which a method-restricted route would instead
+    let fall through to the root mount's ``404``.
     """
 
-    def __init__(self, provider: MCDSPProvider) -> None:
-        self.provider = provider
+    def __init__(self, document: Callable[[], dict[str, JsonValue]], mount: str) -> None:
+        self.document = document
+        self.mount = mount
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["method"] in ("GET", "HEAD"):
-            response: Response = JSONResponse(self.provider.origin_version_document())
+            document = self.document()
+            versions = document["protocolVersions"]
+            assert isinstance(versions, list)
+            for entry in versions:
+                assert isinstance(entry, dict)
+                entry["path"] = f"{self.mount}{entry['path']}"
+            response: Response = JSONResponse(document)
         else:
             response = PlainTextResponse("Method Not Allowed", status_code=405, headers={"Allow": "GET, HEAD"})
         await response(scope, receive, send)
 
 
-def _dataset(base: str, identity: str, title: str, description: str, access_url: str, path: Path) -> Dataset:
-    content = path.read_bytes()
-    return Dataset(
-        f"{base}/datasets/{identity}",
-        title,
-        description,
-        f"{base}/participants/example",
-        "Materials Commons prototype publisher",
-        (
-            DatasetDistribution(
-                access_url=access_url,
-                byte_size=len(content),
-                sha256=hashlib.sha256(content).hexdigest(),
-            ),
-        ),
-    )
-
-
-def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
-    """Declare the Tier 0 companion catalogue, pointing at the Tier 1 catalogue's version discovery."""
-    catalogue = provider.tier1_catalog
-    profile = catalogue.profile
+def _companion(catalogue: CatalogService) -> DcatDataServiceProfile | None:
+    """Return the Tier 0 DCAT-AP companion service the catalogue lists, if any."""
     matching = [
         service
-        for service in profile.dcat_data_services
+        for service in catalogue.profile.dcat_data_services
         if MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
         and DCAT_AP_3_0_1_PROFILE in service.conforms_to
     ]
-    if len(matching) != 1:
-        raise RuntimeError("the prototype requires exactly one DCAT-AP companion service")
-    service = matching[0]
+    if len(matching) > 1:
+        raise ValueError("the Tier 1 catalogue lists more than one DCAT-AP companion service")
+    return matching[0] if matching else None
+
+
+def _dcat_ap_discovery(catalogue: CatalogService) -> DcatAPDiscoveryService:
+    """Declare the Tier 0 companion catalogue, pointing at the Tier 1 catalogue's version discovery."""
+    service = _companion(catalogue)
+    if service is None:
+        raise RuntimeError("the Tier 1 catalogue no longer lists its DCAT-AP companion service")
     return DcatAPDiscoveryService(
         endpoint=service.endpoint_url,
-        catalogue_id=profile.id,
+        catalogue_id=catalogue.profile.id,
         service_id=service.id,
-        dsp_version_discovery=f"{catalogue.config.connector_root_url}/.well-known/dspace-version",
+        dsp_version_discovery=f"{catalogue.config.connector_root_url}{_VERSION_DISCOVERY_PATH}",
     )
 
 
+def _tier0_mount(catalogue: CatalogService, public_base_url: str) -> str:
+    """Return the path at which the store's DCAT-AP companion service is served.
+
+    :param catalogue: The Tier 1 catalogue, listing the companion service.
+    :param public_base_url: The deployment's validated public origin.
+    :return: The root-relative mount path, without a trailing slash.
+    :raises ValueError: If the catalogue lists no companion service, or its
+        endpoint is not a path of this deployment's origin.
+    """
+    service = _companion(catalogue)
+    if service is None:
+        raise ValueError("Tier 0 needs a DCAT-AP companion service record in the store")
+    endpoint = service.endpoint_url
+    path = urlsplit(endpoint).path.rstrip("/")
+    if not endpoint.startswith(public_base_url + "/") or not path or urlsplit(endpoint).query:
+        raise ValueError("the DCAT-AP companion service's endpoint must be a path below public_base_url")
+    if path in {_DSP_MOUNT, _FILES_MOUNT, _DATA_MOUNT} or path.startswith(
+        tuple(f"{mount}/" for mount in (_DSP_MOUNT, _FILES_MOUNT, _DATA_MOUNT))
+    ):
+        raise ValueError("the DCAT-AP companion service's endpoint must not lie below another mount")
+    return path
+
+
 def create_app(
-    public_base_url: str = "https://localhost:8000",
+    store: EntryStore,
+    public_base_url: str,
     *,
+    participant_id: str,
+    tier1: CatalogueDescription,
+    tier2: CatalogueDescription | None = None,
+    tiers: Collection[int] = (0, 1, 2),
+    files: Mapping[str, str | Path] | None = None,
+    data_plane_files: Mapping[str, tuple[str, str | Path]] | None = None,
     callback_sender: WebhookSender | None = None,
     sessions: AnonymousSessions | None = None,
     limits: Limits | None = None,
     allow_private_callback_addresses: bool = False,
-):
-    """Create the file, data-plane, session, Tier 2 DSP, Tier 1 catalogue, Tier 0 DCAT-AP GET, and discovery apps.
+) -> ServeApp:
+    """Compose the Materials Commons tiers serving the publications of ``store``.
 
+    The store is read live: a publication saved after construction appears in
+    the catalogues at once. The Tier 0 catalogue is mounted at the path of the
+    DCAT-AP companion service the store declares at construction.
+
+    :param store: Caller-owned entry store configured with the DSP publication
+        family; its dataset and service publications are served.
     :param public_base_url: Public HTTPS origin, in visible ASCII.
-    :param callback_sender: Optional callback transport for controlled deployments or tests.
+    :param participant_id: Absolute IRI of the providing participant.
+    :param tier1: The Tier 1 catalogue: at ``/dsp`` alone, or at ``/dsp/tier1``
+        with Tier 2. It lists the store's Tier 1-conforming datasets.
+    :param tier2: The Tier 2 provider's catalogue at ``/dsp``, which lists every
+        dataset of the store; given exactly when ``tiers`` holds 2.
+    :param tiers: The tiers to serve: 1, and optionally 0 and 2.
+    :param files: Public files served under ``/files``, by path below it, such as
+        ``{"/dataset1.csv": path}``; a distribution's download URL names them.
+    :param data_plane_files: Files of datasets obtained only through the Tier 2
+        provider, served under ``/data`` to a started transfer's credential, by
+        path below it, each with its dataset identifier (see
+        [``create_data_plane_app``][mc_server.tier2.data_plane.create_data_plane_app]).
+        Tier 2 only.
+    :param callback_sender: Optional callback transport for controlled
+        deployments or tests. Tier 2 only.
     :param sessions: Optional anonymous-session issuer, for example with a fixed key
         and clock in tests; by default one with a random per-process key. The
         Tier 2 connector shares its clock, for agreement timestamps and to
-        decide which sessions have expired.
+        decide which sessions have expired. Tier 2 only.
     :param limits: Partial [``Limits``][mc_server.limits.Limits], resolved once
         against [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] and passed
         to the request boundary, the Tier 1 catalogue and the Tier 2 provider.
     :param allow_private_callback_addresses: Admit consumer callback addresses
         on private, loopback or other rejected addresses and ``localhost``; for
         tests and closed networks only (see
-        [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider]).
-    :return: Composed ASGI application, exposing the issuer as
-        ``app.state.prototype_sessions``.
-    :raises TypeError: If a limit is not an ``int``.
-    :raises ValueError: If ``limits`` names an unknown limit or a non-positive
-        value, or ``public_base_url`` is not a visible-ASCII HTTPS origin.
+        [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider]). Tier 2 only.
+    :return: Composed ASGI application, exposing ``app.state.store``,
+        ``app.state.catalogue`` (the Tier 1 catalogue), and with Tier 2
+        ``app.state.provider`` and ``app.state.sessions`` (otherwise ``None``).
+    :raises TypeError: If a limit is not an ``int``, or a value has the wrong type.
+    :raises ValueError: If ``tiers`` lacks 1 or names another tier, ``tier2`` or
+        ``data_plane_files`` is given without Tier 2 or ``tier2`` is missing
+        with it, Tier 0 is served without exactly one DCAT-AP companion service
+        in the store or the store declares one without Tier 0, ``limits``
+        names an unknown limit or a non-positive value, or ``public_base_url``
+        is not a visible-ASCII HTTPS origin.
     """
+    served = frozenset(tiers)
+    if not served <= _TIERS or 1 not in served:
+        raise ValueError("tiers must hold 1, and optionally 0 and 2")
+    if (2 in served) != (tier2 is not None):
+        raise ValueError("tier2 describes the Tier 2 catalogue: give it exactly when tiers holds 2")
+    if data_plane_files and 2 not in served:
+        raise ValueError("data_plane_files are served only by the Tier 2 provider")
     resolved_limits = resolve_limits(limits)
     base = public_base_url.rstrip("/")
-    if sessions is None:
-        sessions = AnonymousSessions()
-    dsp_service = f"{base}/services/dsp"
-    publications = (
-        MCDSPDatasetPublication(
-            _dataset(
-                base,
-                "dataset1",
-                "Tabular example",
-                "A small public CSV dataset.",
-                "/files/dataset1.csv",
-                DATASET1,
-            ),
-            license=LICENSE,
-        ),
-        MCDSPDatasetPublication(
-            _dataset(
-                base,
-                "dataset2",
-                "JSON example",
-                "A small public JSON dataset.",
-                "/files/dataset2.json",
-                DATASET2,
-            ),
-            license=LICENSE,
-        ),
-        MCDSPDatasetPublication(
-            Dataset(
-                f"{base}/datasets/dataset3",
-                "Partner-held example",
-                "A dataset obtained only through contract negotiation and transfer at a partner's DSP"
-                " connector, and therefore not in the Tier 1 catalogue.",
-                f"{base}/participants/example",
-                "Materials Commons prototype publisher",
-                (
-                    DatasetDistribution(
-                        access_url="https://partner.example/dsp/2025-1",
-                        format_iri=EU_FILE_TYPE_CSV,
-                        media_type_iri=IANA_MEDIA_TYPE_CSV,
+    provider: MCDSPProvider | None = None
+    mounts: list[ASGIAppMount] = []
+    if tier2 is not None:
+        if sessions is None:
+            sessions = AnonymousSessions()
+        provider = MCDSPProvider(
+            tier2.config(base, participant_id, _DSP_MOUNT),
+            tier1_config=tier1.config(base, participant_id, _TIER1_MOUNT),
+            authenticator=sessions,
+            store=store,
+            callback_sender=callback_sender,
+            utc_clock=sessions.clock,
+            limits=resolved_limits,
+            allow_private_callback_addresses=allow_private_callback_addresses,
+        )
+        catalogue = provider.tier1_catalog
+        root_document = provider.version_document
+        mounts.append(ASGIAppMount(_DSP_MOUNT, create_dsp_app(provider)))
+        mounts.append(ASGIAppMount(_TIER1_MOUNT, create_tier1_app(catalogue, limits=resolved_limits)))
+        if data_plane_files:
+            mounts.append(
+                ASGIAppMount(
+                    _DATA_MOUNT,
+                    create_data_plane_app(
+                        provider, {path: (dataset, Path(file)) for path, (dataset, file) in data_plane_files.items()}
                     ),
-                ),
-            ),
-            license=LICENSE,
-            access_service_id=PARTNER_SERVICE,
-        ),
-        MCDSPDatasetPublication(
-            _dataset(
-                base,
-                _PROTECTED[0],
-                "Negotiated-access example",
-                "A small CSV dataset with no download URL, obtained only through contract negotiation and"
-                " transfer at this provider, whose data plane serves it to a started transfer's credential.",
-                _DATA_MOUNT + _PROTECTED[1],
-                _PROTECTED[2],
-            ),
-            license=LICENSE,
-            access_service_id=dsp_service,
-        ),
-    )
-    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
-    for publication in publications:
-        store.save(MCDSPPublicationRecord(dataset=publication))
-    store.save(
-        MCDSPPublicationRecord(
-            service=Service(
-                f"{base}/services/mc-dcat-ap",
-                "Materials Commons Tier 0 DCAT-AP catalogue",
-                f"{base}/mc-dcat-ap/prototype/",
-                (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
+                )
             )
-        )
-    )
-    store.save(
-        MCDSPPublicationRecord(
-            service=Service(
-                PARTNER_SERVICE,
-                "Partner DSP connector (illustrative)",
-                "https://partner.example/dsp/2025-1",
-                (DSP_SPECIFICATION_IRI,),
-                serves_dataset_ids=(f"{base}/datasets/dataset3",),
-            )
-        )
-    )
-    provider = MCDSPProvider(
-        Tier1Config(
-            public_base_url=base,
-            dsp_mount=_DSP_MOUNT,
-            service_id=dsp_service,
-            service_title="Materials Commons Tier 2 DSP service",
-            participant_id=f"{base}/participants/example",
-            catalog_id=f"{base}/catalogues/prototype",
-            catalog_title="Materials Commons prototype catalogue",
-            catalog_description=(
-                "Two public files, one dataset obtained only through this provider's DSP connector and"
-                " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
-            ),
-            dcat_ap_content_negotiation=True,
-        ),
-        tier1_config=Tier1Config(
-            public_base_url=base,
-            dsp_mount=_TIER1_MOUNT,
-            service_id=f"{base}/services/dsp-tier1",
-            service_title="Materials Commons Tier 1 catalogue service",
-            participant_id=f"{base}/participants/example",
-            catalog_id=f"{base}/catalogues/prototype-tier1",
-            catalog_title="Materials Commons prototype Tier 1 catalogue",
-            catalog_description=(
-                "Two public files, catalogued by the Tier 1 catalogue endpoint of a Tier 2 DSP provider"
-                " and published as a Tier 0 DCAT-AP catalogue."
-            ),
-            dcat_ap_content_negotiation=True,
-        ),
-        authenticator=sessions,
-        store=store,
-        callback_sender=callback_sender,
-        utc_clock=sessions.clock,
-        limits=resolved_limits,
-        allow_private_callback_addresses=allow_private_callback_addresses,
-    )
-    files = create_file_map_app({"/dataset1.csv": DATASET1, "/dataset2.json": DATASET2})
-    mounts = [
-        ASGIAppMount("/files", files),
-        ASGIAppMount(
-            _DATA_MOUNT,
-            create_data_plane_app(provider, {_PROTECTED[1]: (f"{base}/datasets/{_PROTECTED[0]}", _PROTECTED[2])}),
-        ),
-        ASGIAppMount(_DSP_MOUNT, create_dsp_app(provider)),
-        ASGIAppMount(_TIER1_MOUNT, create_tier1_app(provider.tier1_catalog, limits=resolved_limits)),
-        ASGIAppMount(
-            "/mc-dcat-ap/prototype",
-            create_dcat_ap_get_app(provider.tier1_catalog.dcat_catalogue),
-        ),
-    ]
-    app = compose_asgi_apps(mounts, root=ASGIAppMount("/", create_discovery_app(lambda: _dcat_ap_discovery(provider))))
+        dsp_roots: tuple[str, ...] = (_DSP_MOUNT, _TIER1_MOUNT)
+    else:
+        sessions = None
+        catalogue = CatalogService(tier1.config(base, participant_id, _DSP_MOUNT), store=store)
+        root_document = catalogue.version_document
+        mounts.append(ASGIAppMount(_DSP_MOUNT, create_tier1_app(catalogue, limits=resolved_limits)))
+        dsp_roots = (_DSP_MOUNT,)
+    if files:
+        mounts.append(ASGIAppMount(_FILES_MOUNT, create_file_map_app(dict(files))))
+    root = None
+    if 0 in served:
+        tier0_mount = _tier0_mount(catalogue, catalogue.config.public_base_url)
+        mounts.append(ASGIAppMount(tier0_mount, create_dcat_ap_get_app(catalogue.dcat_catalogue)))
+        root = ASGIAppMount("/", create_discovery_app(lambda: _dcat_ap_discovery(catalogue)))
+    elif _companion(catalogue) is not None:
+        raise ValueError("the store declares a DCAT-AP companion service, but Tier 0 is not served")
+    app = compose_asgi_apps(mounts, root=root)
     # Exact-path routes ahead of the mounts: Mount("/dsp") would otherwise take the
     # session request, and a Mount("/dsp/session") never matches the bare path. The
     # root mount would otherwise answer 404 for the origin's DSP version discovery.
-    app.router.routes.insert(0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions))))
-    app.router.routes.insert(0, Route(_VERSION_DISCOVERY_PATH, endpoint=_OriginVersionDiscovery(provider)))
+    if sessions is not None:
+        app.router.routes.insert(
+            0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions)))
+        )
+    app.router.routes.insert(
+        0, Route(_VERSION_DISCOVERY_PATH, endpoint=_OriginVersionDiscovery(root_document, _DSP_MOUNT))
+    )
     app.add_middleware(
         RequestBoundary,
         request_body_bytes=resolved_limits["request_body_bytes"],
-        dsp_roots=(_DSP_MOUNT, _TIER1_MOUNT),
-        json_error_paths=(_SESSION_PATH,),
+        dsp_roots=dsp_roots,
+        json_error_paths=(_SESSION_PATH,) if sessions is not None else (),
     )
-    app.state.prototype_sessions = sessions
-    app.state.prototype_store = store
-    app.state.prototype_provider = provider
+    app.state.store = store
+    app.state.catalogue = catalogue
+    app.state.provider = provider
+    app.state.sessions = sessions
     return app
 
 
-def main() -> None:
-    """Run behind an HTTPS-terminating deployment proxy."""
+def serve(
+    store: EntryStore,
+    public_base_url: str,
+    *,
+    participant_id: str,
+    tier1: CatalogueDescription,
+    tier2: CatalogueDescription | None = None,
+    tiers: Collection[int] = (0, 1, 2),
+    files: Mapping[str, str | Path] | None = None,
+    data_plane_files: Mapping[str, tuple[str, str | Path]] | None = None,
+    limits: Limits | None = None,
+    allow_private_callback_addresses: bool = False,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+) -> None:
+    """Serve the tiers of [``create_app``][mc_server.server.create_app] with uvicorn until interrupted.
+
+    The server speaks plain HTTP; run it behind an HTTPS-terminating proxy that
+    serves ``public_base_url``.
+
+    :param store: Caller-owned entry store configured with the DSP publication family.
+    :param public_base_url: Public HTTPS origin, in visible ASCII.
+    :param participant_id: Absolute IRI of the providing participant.
+    :param tier1: The Tier 1 catalogue.
+    :param tier2: The Tier 2 provider's catalogue; given exactly when ``tiers`` holds 2.
+    :param tiers: The tiers to serve: 1, and optionally 0 and 2.
+    :param files: Public files served under ``/files``, by path below it.
+    :param data_plane_files: Files served by the Tier 2 provider's data plane under ``/data``.
+    :param limits: Partial [``Limits``][mc_server.limits.Limits].
+    :param allow_private_callback_addresses: Admit private consumer callback
+        addresses; for tests and closed networks only.
+    :param host: Interface to listen on.
+    :param port: Port to listen on.
+    """
     import uvicorn
 
     uvicorn.run(
-        create_app(os.environ.get("MC_SERVER_BASE_URL", "https://localhost:8000")),
-        host=os.environ.get("MC_DSP_HOST", "127.0.0.1"),
-        port=int(os.environ.get("MC_DSP_PORT", "8000")),
+        create_app(
+            store,
+            public_base_url,
+            participant_id=participant_id,
+            tier1=tier1,
+            tier2=tier2,
+            tiers=tiers,
+            files=files,
+            data_plane_files=data_plane_files,
+            limits=limits,
+            allow_private_callback_addresses=allow_private_callback_addresses,
+        ),
+        host=host,
+        port=port,
     )
 
 
-__all__ = ["create_app", "main"]
+__all__ = ["CatalogueDescription", "create_app", "serve"]

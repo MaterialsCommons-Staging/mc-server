@@ -16,13 +16,12 @@ from httk.serve.jsondata import JsonValue
 from starlette.testclient import TestClient
 from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocketDisconnect
+from startup_prototype import DATASET4 as DATASET4_FILE
+from startup_prototype import PARTNER_SERVICE, create_prototype_app
 
-from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
 from mc_server.limits import Limits
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.server import DATASET4 as DATASET4_FILE
-from mc_server.server import PARTNER_SERVICE
 from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
 from mc_server.tier1 import DSP_CONTEXT
 from mc_server.tier1.errors import DspProtocolError
@@ -94,8 +93,8 @@ class Harness:
             return 503 if self.fail_callbacks else 204
 
         self.sessions = AnonymousSessions(key=KEY, clock=lambda: self.now)
-        self.app = create_app(BASE, callback_sender=sender, sessions=self.sessions, limits=self.limits)
-        self.provider: MCDSPProvider = self.app.state.prototype_provider
+        self.app = create_prototype_app(BASE, callback_sender=sender, sessions=self.sessions, limits=self.limits)
+        self.provider: MCDSPProvider = self.app.state.provider
         self.client = TestClient(self.app, follow_redirects=False)
 
     def __enter__(self) -> Self:
@@ -946,7 +945,7 @@ def test_unknown_paths_and_methods_answer_dsp_json_errors() -> None:
 
 def test_unexpected_failures_answer_a_json_internal_error() -> None:
     harness = Harness()
-    harness.app.state.prototype_store.save(
+    harness.app.state.store.save(
         MCDSPPublicationRecord(
             dataset=MCDSPDatasetPublication(
                 Dataset(
@@ -1375,9 +1374,7 @@ def test_internal_errors_under_the_tier1_catalogue_are_json() -> None:
         "Materials Commons prototype publisher",
         (DatasetDistribution(access_url="/files/invalid.json"),),
     )
-    harness.app.state.prototype_store.save(
-        MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(unlicensed, license=None))
-    )
+    harness.app.state.store.save(MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(unlicensed, license=None)))
     with TestClient(harness.app, raise_server_exceptions=False) as client:
         response = client.post("/dsp/tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage"))
     assert response.status_code == 500

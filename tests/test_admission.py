@@ -29,6 +29,7 @@ from httk.serve.http.webhook import (
 )
 from httk.serve.jsondata import JsonValue, freeze_json
 from starlette.testclient import TestClient
+from startup_prototype import create_prototype_app
 from test_tier2_sessions import (
     CALLBACK,
     CSV,
@@ -41,7 +42,6 @@ from test_tier2_sessions import (
     _pull,
 )
 
-from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.limits import Limits
 from mc_server.tier1 import DSP_CONTEXT
@@ -121,7 +121,7 @@ class Tarpit:
 @cache
 def _catalog() -> CatalogService:
     """The composed server's Tier 1 catalogue, built once: ``dataset1`` is served in CSV through the connector."""
-    return create_app(BASE).state.prototype_provider.catalog
+    return create_prototype_app(BASE).state.provider.catalog
 
 
 def _connector(
@@ -142,8 +142,8 @@ class App:
     def __init__(self, sender: WebhookSender, clock: Clock | None = None, *, limits: Limits | None = None) -> None:
         self.clock = clock or Clock()
         self.sessions = AnonymousSessions(key=KEY, clock=self.clock)
-        app = create_app(BASE, callback_sender=sender, sessions=self.sessions, limits=limits)
-        self.connector: ConnectorService = app.state.prototype_provider.connector
+        app = create_prototype_app(BASE, callback_sender=sender, sessions=self.sessions, limits=limits)
+        self.connector: ConnectorService = app.state.provider.connector
         self.client = TestClient(app, follow_redirects=False, raise_server_exceptions=False)
 
     def __enter__(self) -> Self:
@@ -1511,7 +1511,7 @@ def test_the_last_application_to_stop_closes_and_replaces_the_default_poster(mon
     """Several applications may serve one provider; only the last to stop closes the connector's own poster."""
     closed: list[object] = []
     monkeypatch.setattr(PinnedHttpsJsonPoster, "close", lambda self: closed.append(self), raising=False)
-    provider = create_app(BASE).state.prototype_provider
+    provider = create_prototype_app(BASE).state.provider
     connector = provider.connector
     first = connector._sender
     assert isinstance(first, PinnedHttpsJsonPoster) and connector._default_sender is first

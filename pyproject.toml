@@ -52,9 +52,6 @@ dev = [
   "pyshacl>=0.30,<1",
 ]
 
-[project.scripts]
-mc-server = "mc_server.server:main"
-
 [tool.setuptools]
 package-dir = {"" = "src"}
 
@@ -63,13 +60,15 @@ where = ["src"]
 include = ["mc_server*"]
 
 [tool.setuptools.package-data]
-mc_server = ["py.typed", "dataset1.csv", "dataset2.json", "dataset4.csv"]
+mc_server = ["py.typed"]
 "mc_server.dsp_schemas" = ["**/*"]
 "mc_server.tier1" = ["openapi.yaml", "profile/**/*"]
 "mc_server.tier2" = ["openapi.yaml", "profile/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# startup_prototype.py, at the repository root, composes the prototype the tests exercise.
+pythonpath = ["."]
 addopts = "-n 4 --dist loadgroup -m 'not extended'"
 markers = [
   "extended: full-depth test case; selected only by the extended test profile",
@@ -100,7 +99,7 @@ skip-checking-raises = true
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src"]
+files = ["src", "startup_prototype.py"]
 mypy_path = ["src"]
 warn_unused_ignores = true
 

@@ -1,4 +1,4 @@
 {
-  "extraPaths": ["src"],
-  "include": ["src", "tests"]
+  "extraPaths": ["src", "."],
+  "include": ["src", "tests", "startup_prototype.py"]
 }

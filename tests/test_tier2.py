@@ -11,8 +11,8 @@ from httk.core import Dataset, DatasetDistribution
 from httk.core.register import known_entry_families, known_entry_records
 from httk.serve.jsondata import JsonValue
 from starlette.testclient import TestClient
+from startup_prototype import create_prototype_app
 
-from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.publications import (
     MCDSP_PUBLICATION_DECLARATION,
@@ -97,8 +97,8 @@ def test_live_store_never_serves_an_unvalidated_profiled_snapshot(
     format_iri: str, media_type_iri: str, license: str | None
 ) -> None:
     """Unsupported or mismatched controlled values, or a missing licence, fail before profile claiming."""
-    app = create_app("https://provider.example")
-    app.state.prototype_store.save(
+    app = create_prototype_app("https://provider.example")
+    app.state.store.save(
         MCDSPPublicationRecord(
             dataset=MCDSPDatasetPublication(
                 Dataset(
@@ -127,8 +127,8 @@ def test_live_store_never_serves_an_unvalidated_profiled_snapshot(
 
 def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> None:
     async def exercise() -> None:
-        app = create_app("https://provider.example")
-        original = app.state.prototype_provider
+        app = create_prototype_app("https://provider.example")
+        original = app.state.provider
         publication = MCDSPDatasetPublication(
             Dataset(
                 "https://provider.example/datasets/direct",
@@ -221,7 +221,7 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
 def test_split_tier1_catalogue_must_be_mounted_below_with_its_own_identifiers(
     changes: dict[str, str], message: str
 ) -> None:
-    composed = create_app("https://provider.example").state.prototype_provider
+    composed = create_prototype_app("https://provider.example").state.provider
     with pytest.raises(ValueError, match=message):
         MCDSPProvider(
             composed.config,
@@ -233,7 +233,7 @@ def test_split_tier1_catalogue_must_be_mounted_below_with_its_own_identifiers(
 
 def test_provider_requires_a_split_tier1_catalogue_and_an_authenticator() -> None:
     """The Tier 1 catalogue is always separate, and a provider that cannot bind consumers is refused."""
-    composed = create_app("https://provider.example").state.prototype_provider
+    composed = create_prototype_app("https://provider.example").state.provider
     publications = composed.catalog._publications()
     with pytest.raises(TypeError):
         MCDSPProvider(composed.config, authenticator=composed.authenticator, publications=publications)  # type: ignore[call-arg]
@@ -257,7 +257,7 @@ def test_provider_requires_a_split_tier1_catalogue_and_an_authenticator() -> Non
 
 def test_provider_access_service_claims_dsp_and_the_tier1_service_does_not() -> None:
     """Tier 1 section 8.6: the provider meets DSP in full and may claim it; the Tier 1 catalogue never does."""
-    provider = create_app("https://provider.example").state.prototype_provider
+    provider = create_prototype_app("https://provider.example").state.provider
     assert provider.catalog.profile.data_service.conforms_to == (
         DSP_SPECIFICATION_IRI,
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",

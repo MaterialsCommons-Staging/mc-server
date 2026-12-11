@@ -9,8 +9,8 @@ from uuid import UUID
 
 import pytest
 from starlette.testclient import TestClient
+from startup_prototype import create_prototype_app
 
-from mc_server import create_app
 from mc_server.anonymous_session import (
     ANONYMOUS_SESSION_PROTOCOL,
     ANONYMOUS_SESSION_VERSION,
@@ -226,8 +226,8 @@ def test_accepted_bounds_and_aware_clock() -> None:
 
 def test_session_endpoint_issues_tokens_through_the_composed_app() -> None:
     sessions = _sessions()
-    app = create_app("https://provider.example", sessions=sessions)
-    assert app.state.prototype_sessions is sessions
+    app = create_prototype_app("https://provider.example", sessions=sessions)
+    assert app.state.sessions is sessions
     with TestClient(app, follow_redirects=False) as client:
         response = client.post("/dsp/session", content=b"ignored, not parsed")
         assert response.status_code == 200

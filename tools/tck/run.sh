@@ -43,7 +43,7 @@ openssl pkcs12 -export -in "$TCK_LOG_DIR/tls.crt" -inkey "$TCK_LOG_DIR/tls.key" 
 chmod 644 "$TCK_LOG_DIR/tls.p12"
 keytool -importcert -noprompt -alias tck -file "$TCK_LOG_DIR/tls.crt" \
     -keystore "$TCK_LOG_DIR/trust-$$.p12" -storetype PKCS12 -storepass changeit
-"$PYTHON" tools/tck/server.py >"$TCK_LOG_DIR/server.log" 2>&1 &
+PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" tools/tck/server.py >"$TCK_LOG_DIR/server.log" 2>&1 &
 server_pid=$!
 ready=0
 for _ in $(seq 1 60); do

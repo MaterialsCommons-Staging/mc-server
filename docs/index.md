@@ -46,7 +46,11 @@ Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
 `tier2` and `anonymous_session` never import each other.
 
-`mc_server.create_app` composes one deployment: the two public data files under
+[`mc_server.create_app`][mc_server.server.create_app] composes the tiers you
+select over the publications of an httk store (see
+[Setting up a server](setup.md)). The prototype deployment,
+`startup_prototype.py`, serves all three tiers over a store of four example
+datasets: the two public data files under
 `/files`, the provider's own data plane under `/data`, and the DSP connector
 root `/dsp`. Its version discovery, `/dsp/.well-known/dspace-version`, lists
 two DSP services, each with its own `serviceId`:
