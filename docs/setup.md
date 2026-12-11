@@ -56,7 +56,7 @@ The published datasets are configured in code, in `create_app` in
 `src/mc_server/server.py`. The four examples show each kind of publication:
 
 - `dataset1` and `dataset2`: public files with a download URL under `/files`.
-  These appear in all catalogues: Tier 2 at `/dsp`, Tier 1 at `/dsp/tier1` and
+  These appear in all catalogues: Tier 2 at `/dsp/2025-1`, Tier 1 at `/dsp/tier1/2025-1` and
   the Tier 0 companion at `/mc-dcat-ap/prototype/`.
 - `dataset3`: a dataset held at a partner's DSP connector, published together
   with a service record for that connector. It appears only in the Tier 2

@@ -192,5 +192,24 @@ class MCDSPProvider:
         )
         return document
 
+    def origin_version_document(self) -> dict[str, JsonValue]:
+        """Return the DSP version-discovery document at the public origin's root.
+
+        DSP says the version endpoint SHOULD follow RFC 8615, which places
+        well-known URIs at the origin root. This document lists the same
+        entries as [``version_document``][mc_server.tier2.provider.MCDSPProvider.version_document],
+        each ``path`` prefixed with the provider's mount, so that ``<root>`` is
+        the origin and every entry's ``<base>`` stays the same.
+
+        :return: The provider catalogue's entry followed by the Tier 1 catalogue's entry.
+        """
+        document = self.version_document()
+        versions = document["protocolVersions"]
+        assert isinstance(versions, list)
+        for entry in versions:
+            assert isinstance(entry, dict)
+            entry["path"] = f"{self.config.dsp_mount}{entry['path']}"
+        return document
+
 
 __all__ = ["MCDSPProvider"]

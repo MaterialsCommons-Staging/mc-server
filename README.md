@@ -40,13 +40,21 @@ itself.
 
 | Path | Serves |
 | --- | --- |
-| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap`) |
+| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap`), and DSP version discovery (`/.well-known/dspace-version`) listing both DSP services below |
 | `/mc-dcat-ap/prototype/` | The Tier 0 DCAT-AP catalogue |
-| `/dsp/tier1` | The Tier 1 catalogue of the publicly downloadable datasets |
-| `/dsp` | The Tier 2 DSP provider, whose catalogue holds every dataset |
+| `/dsp` | The DSP connector root: version discovery (`/dsp/.well-known/dspace-version`) listing the two DSP services below |
+| `/dsp/2025-1` | The Tier 2 DSP service, whose catalogue holds every dataset, with contract negotiation and transfer |
+| `/dsp/tier1/2025-1` | The Tier 1 catalogue service, of the publicly downloadable datasets; `/dsp/tier1` is also its own root, with its own version discovery |
 | `/dsp/session` | The anonymous-session endpoint |
 | `/files` | The public data files |
 | `/data` | The provider's data plane, for datasets obtained only by transfer |
+
+DSP fixes only the paths relative to a root of the deployment's choosing: the
+version discovery `<root>/.well-known/dspace-version`, and each listed
+service's endpoints below `<root>` plus that service's version `path`. Several
+services may share a root under different paths, each with its own
+`serviceId`. The session endpoint, `<root>/session`, is a convention of this
+prototype outside DSP's paths.
 
 See [the documentation](docs/index.md) for the packages, the anonymous
 sessions, the data plane, and how untrusted input is handled.

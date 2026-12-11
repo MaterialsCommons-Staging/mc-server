@@ -47,15 +47,37 @@ Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2` and `anonymous_session` never import each other.
 
 `mc_server.create_app` composes one deployment: the two public data files under
-`/files`, the provider's own data plane under `/data`, a Tier 2 provider at
-`/dsp` whose catalogue holds all four example datasets (the third is held at a
-partner's DSP connector and the fourth is obtained only through this provider's
-connector, so both are beyond Tier 1), the
-anonymous-session endpoint at `/dsp/session`, the Tier 1 catalogue of the other
-two at `/dsp/tier1`, listed as the second entry of
-`/dsp/.well-known/dspace-version`, the complete Tier 1 catalogue under the
-DCAT-AP context at `/mc-dcat-ap/prototype/` as the Tier 0 companion, and Tier 0
-discovery at the root pointing at `/dsp/tier1/.well-known/dspace-version`.
+`/files`, the provider's own data plane under `/data`, and the DSP connector
+root `/dsp`. Its version discovery, `/dsp/.well-known/dspace-version`, lists
+two DSP services, each with its own `serviceId`:
+
+- the Tier 2 provider, at version path `/2025-1` (so its endpoints are under
+  `/dsp/2025-1`), whose catalogue holds all four example datasets (the third is
+  held at a partner's DSP connector and the fourth is obtained only through
+  this provider's connector, so both are beyond Tier 1), and whose entry
+  advertises the anonymous-session protocol in `auth`; and
+- the Tier 1 catalogue of the other two, at version path `/tier1/2025-1`, with
+  no `auth`. `/dsp/tier1` is also a root of its own, whose version discovery
+  lists only this service.
+
+The anonymous-session endpoint is at `/dsp/session`, the complete Tier 1
+catalogue under the DCAT-AP context is at `/mc-dcat-ap/prototype/` as the
+Tier 0 companion, and Tier 0 discovery at the origin root points at
+`/dsp/tier1/.well-known/dspace-version`.
+
+The origin root also answers DSP version discovery,
+`/.well-known/dspace-version`, since DSP says the endpoint SHOULD follow RFC
+8615, which places well-known URIs at the origin root. It lists the same two
+services, with paths relative to the origin (`/dsp/2025-1` and
+`/dsp/tier1/2025-1`), so every service's endpoints are the same whichever root
+a client starts from.
+
+DSP fixes only paths relative to a root that the deployment chooses: the version
+discovery `<root>/.well-known/dspace-version`, and each service's endpoints
+below `<root>` plus its version `path`. Several services may share a root, each
+under its own path and with its own `serviceId`. The session endpoint
+`<root>/session` lies outside these paths and is a convention of this
+prototype.
 
 ## Errors and catalogue changes
 

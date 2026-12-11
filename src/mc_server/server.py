@@ -2,18 +2,22 @@
 
 The application serves the two public data files under ``/files``; the
 provider's own data plane under ``/data``, which serves the file of the
-negotiated-access dataset only to a started transfer's credential; the Tier 2
-DSP provider under ``/dsp``, whose catalogue holds all four example datasets,
-including the negotiated-access one and one obtained only through a partner's
-DSP connector, and which adds
-contract negotiation and transfer (paginated, with DCAT-AP profile selection),
-bound to anonymous-session bearer tokens issued by ``POST /dsp/session``; the
-separate Tier 1 catalogue of the two Tier 1-conforming datasets under
-``/dsp/tier1`` (paginated, with DCAT-AP profile selection), listed as a second
-entry of the ``/dsp`` version discovery; the Tier 0 DCAT-AP catalogue, a
-static-capable ``GET`` of the complete Tier 1 catalogue under the DCAT-AP
-context, under ``/mc-dcat-ap/prototype/``; and the Tier 0 well-known discovery
-document at the root.
+negotiated-access dataset only to a started transfer's credential; and the
+DSP connector root ``/dsp``, whose version discovery
+(``/dsp/.well-known/dspace-version``) lists two DSP services. The first is the
+Tier 2 DSP provider at ``/dsp/2025-1``, whose catalogue holds all four example
+datasets, including the negotiated-access one and one obtained only through a
+partner's DSP connector, and which adds contract negotiation and transfer
+(paginated, with DCAT-AP profile selection), bound to anonymous-session bearer
+tokens issued by ``POST /dsp/session``. The second is the separate Tier 1
+catalogue of the two Tier 1-conforming datasets at ``/dsp/tier1/2025-1``
+(paginated, with DCAT-AP profile selection), which also answers version
+discovery at its own root ``/dsp/tier1``. The application further serves the
+Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the complete Tier 1
+catalogue under the DCAT-AP context, under ``/mc-dcat-ap/prototype/``; and,
+at the origin root, the Tier 0 well-known discovery document and the same DSP
+version discovery as ``/dsp`` with origin-relative paths, as RFC 8615 places
+well-known URIs at the origin root.
 
 The session endpoint is ``<root>/session`` for the version-discovery root
 ``<root>`` (``/dsp``); it lies outside the versioned DSP paths and needs no
@@ -41,7 +45,7 @@ from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
 from httk.serve.http.webhook import WebhookSender
 from httk.store import Backend, SqlStore
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -78,6 +82,7 @@ _DATA_MOUNT = "/data"
 _PROTECTED = ("dataset4", "/dataset4.csv", DATASET4)
 """The negotiated-access dataset's name, data-plane path and file: one row for its publication and the data plane."""
 _NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+_VERSION_DISCOVERY_PATH = "/.well-known/dspace-version"
 
 
 def _route_path(scope: Scope) -> str:
@@ -104,6 +109,26 @@ class _SessionEndpoint:
             await self.app(scope, receive, send)
             return
         await JSONResponse({"error": "not_found"}, status_code=404, headers=_NO_STORE)(scope, receive, send)
+
+
+class _OriginVersionDiscovery:
+    """Serve the provider's DSP version discovery at the origin root (RFC 8615).
+
+    It is a plain ASGI application, so that the route placing it takes every
+    method: it answers ``405`` itself to all but ``GET`` and ``HEAD``, which a
+    method-restricted route would instead let fall through to the root mount's
+    ``404``.
+    """
+
+    def __init__(self, provider: MCDSPProvider) -> None:
+        self.provider = provider
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["method"] in ("GET", "HEAD"):
+            response: Response = JSONResponse(self.provider.origin_version_document())
+        else:
+            response = PlainTextResponse("Method Not Allowed", status_code=405, headers={"Allow": "GET, HEAD"})
+        await response(scope, receive, send)
 
 
 def _dataset(base: str, identity: str, title: str, description: str, access_url: str, path: Path) -> Dataset:
@@ -310,9 +335,11 @@ def create_app(
         ),
     ]
     app = compose_asgi_apps(mounts, root=ASGIAppMount("/", create_discovery_app(lambda: _dcat_ap_discovery(provider))))
-    # An exact-path route ahead of the mounts: Mount("/dsp") would otherwise take the
-    # request, and a Mount("/dsp/session") never matches the bare path.
+    # Exact-path routes ahead of the mounts: Mount("/dsp") would otherwise take the
+    # session request, and a Mount("/dsp/session") never matches the bare path. The
+    # root mount would otherwise answer 404 for the origin's DSP version discovery.
     app.router.routes.insert(0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions))))
+    app.router.routes.insert(0, Route(_VERSION_DISCOVERY_PATH, endpoint=_OriginVersionDiscovery(provider)))
     app.add_middleware(
         RequestBoundary,
         request_body_bytes=resolved_limits["request_body_bytes"],

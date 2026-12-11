@@ -580,6 +580,8 @@ def test_ambient_request_headers_are_never_echoed_by_any_application(harness: Ha
         (206, "GET", "/files/dataset1.csv", {"headers": {"Range": "bytes=0-3"}}),
         (404, "GET", "/files/nothing.csv", {}),
         (405, "POST", "/files/dataset1.csv", {}),
+        (200, "GET", "/.well-known/dspace-version", {}),
+        (405, "POST", "/.well-known/dspace-version", {}),
         (200, "GET", "/dsp/.well-known/dspace-version", {}),
         (200, "POST", "/dsp/2025-1/catalog/request", {"json": message}),
         (200, "POST", "/dsp/tier1/2025-1/catalog/request", {"json": message}),

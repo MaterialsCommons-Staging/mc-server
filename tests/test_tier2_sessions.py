@@ -860,6 +860,26 @@ def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry
     assert all("auth" not in entry for entry in tier1["protocolVersions"])
 
 
+def test_the_origin_root_lists_the_same_services_with_origin_relative_paths() -> None:
+    """RFC 8615 places well-known URIs at the origin root; each entry's ``<base>`` is the same as from ``/dsp``."""
+    with Harness() as harness:
+        connector_root = harness.client.get("/dsp/.well-known/dspace-version").json()
+        response = harness.client.get("/.well-known/dspace-version")
+        head = harness.client.head("/.well-known/dspace-version")
+        post = harness.client.post("/.well-known/dspace-version")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    origin = response.json()
+    mcdsp_contract().validate("https://w3id.org/dspace/2025/1/common/protocol-version-schema.json", origin)
+    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/dsp/tier1/2025-1"]
+    assert [{**entry, "path": "/dsp" + entry["path"]} for entry in connector_root["protocolVersions"]] == origin[
+        "protocolVersions"
+    ]
+    assert head.status_code == 200
+    assert post.status_code == 405
+    assert post.headers["allow"] == "GET, HEAD"
+
+
 def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> None:
     """Defence in depth: the request scope supplies no party, so the operation answers the uniform 404."""
     with Harness() as harness:

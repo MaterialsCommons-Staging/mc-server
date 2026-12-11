@@ -3,8 +3,8 @@
 The `DSP TCK validation` GitHub workflow runs `make validate` on pushes to
 `main`, pull requests targeting `main` or `develop`, and manual dispatch.
 It validates the Tier 2 provider with **18 reviewed provider scenarios** from a
-pinned Eclipse image: metadata/catalogue (the Tier 2 provider's own catalogue
-at `/dsp`), direct-agreement negotiation, consumer-driven transfers, and
+pinned Eclipse image: metadata/catalogue (the Tier 2 provider's own catalogue,
+from the connector root `/dsp`), direct-agreement negotiation, consumer-driven transfers, and
 invalid-state checks. Consumer-role and optional offer-branch tests are
 excluded during discovery, not suppressed after execution.
 
