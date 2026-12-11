@@ -835,7 +835,8 @@ provider issues anonymous session tokens over a public endpoint.</p>
 <li><strong>Discovery.</strong> The provider's entry in <code>/dsp/.well-known/dspace-version</code>
   carries <code>"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
-  "1"}</code>. The Tier 1 catalogue's entry carries no <code>auth</code>.</li>
+  "1"}</code>. The Tier 1 catalogue's entry, in
+  <code>/mc-tier1/.well-known/dspace-version</code>, carries no <code>auth</code>.</li>
 <li><strong>Using it.</strong> Every request to a contract negotiation or transfer endpoint
   (<code>/dsp/2025-1/negotiations/...</code>, <code>/dsp/2025-1/transfers/...</code>) must carry exactly
   one <code>Authorization: Bearer &lt;token&gt;</code> field. Version discovery, the catalogue,

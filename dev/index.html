@@ -886,41 +886,43 @@ select over the publications of an httk store (see
 <a href="setup/">Setting up a server</a>). The prototype deployment,
 <code>startup_prototype.py</code>, serves all three tiers over a store of four example
 datasets: the two public data files under
-<code>/files</code>, the provider's own data plane under <code>/data</code>, and the DSP connector
-root <code>/dsp</code>. Its version discovery, <code>/dsp/.well-known/dspace-version</code>, lists
-two DSP services, each with its own <code>serviceId</code>:</p>
+<code>/files</code>, the provider's own data plane under <code>/data</code>, and two roots, each
+answering version discovery at <code>&lt;root&gt;/.well-known/dspace-version</code> for one
+service with its own <code>serviceId</code>:</p>
 <ul>
-<li>the Tier 2 provider, at version path <code>/2025-1</code> (so its endpoints are under
-  <code>/dsp/2025-1</code>), whose catalogue holds all four example datasets (the third is
-  held at a partner's DSP connector and the fourth is obtained only through
-  this provider's connector, so both are beyond Tier 1), and whose entry
-  advertises the anonymous-session protocol in <code>auth</code>; and</li>
-<li>the Tier 1 catalogue of the other two, at version path <code>/tier1/2025-1</code>, with
-  no <code>auth</code>. <code>/dsp/tier1</code> is also a root of its own, whose version discovery
-  lists only this service.</li>
+<li>the DSP connector root <code>/dsp</code>: the Tier 2 provider, at version path
+  <code>/2025-1</code> (so its endpoints are under <code>/dsp/2025-1</code>), whose catalogue holds
+  all four example datasets (the third is held at a partner's DSP connector
+  and the fourth is obtained only through this provider's connector, so both
+  are beyond Tier 1), and whose entry advertises the anonymous-session
+  protocol in <code>auth</code>; and</li>
+<li>the Tier 1 root <code>/mc-tier1</code>: the Tier 1 catalogue of the other two, at
+  version path <code>/2025-1</code>, with no <code>auth</code>. Tier 1 makes no DSP conformance
+  claim, so its root lies outside the DSP connector's.</li>
 </ul>
 <p>The anonymous-session endpoint is at <code>/dsp/session</code>, the complete Tier 1
 catalogue under the DCAT-AP context is at <code>/mc-dcat-ap/prototype/</code> as the
 Tier 0 companion, and Tier 0 discovery at the origin root points at
-<code>/dsp/tier1/.well-known/dspace-version</code>.</p>
-<p>The origin root also answers DSP version discovery,
+<code>/mc-tier1/.well-known/dspace-version</code>.</p>
+<p>The origin root also answers version discovery,
 <code>/.well-known/dspace-version</code>, since DSP says the endpoint SHOULD follow RFC
-8615, which places well-known URIs at the origin root. It lists the same two
-services, with paths relative to the origin (<code>/dsp/2025-1</code> and
-<code>/dsp/tier1/2025-1</code>), so every service's endpoints are the same whichever root
+8615, which places well-known URIs at the origin root. It lists both services,
+the provider first, with paths relative to the origin (<code>/dsp/2025-1</code> and
+<code>/mc-tier1/2025-1</code>), so every service's endpoints are the same whichever root
 a client starts from.</p>
 <p>DSP fixes only paths relative to a root that the deployment chooses: the version
 discovery <code>&lt;root&gt;/.well-known/dspace-version</code>, and each service's endpoints
-below <code>&lt;root&gt;</code> plus its version <code>path</code>. Several services may share a root, each
-under its own path and with its own <code>serviceId</code>. The session endpoint
+below <code>&lt;root&gt;</code> plus its version <code>path</code>. The Tier 1 specification likewise
+prescribes no path. <code>/dsp</code> is this server's DSP connector, which a future Tier
+3 would extend in place rather than add beside it. The session endpoint
 <code>&lt;root&gt;/session</code> lies outside these paths and is a convention of this
 prototype.</p>
 <h2 id="errors-and-catalogue-changes">Errors and catalogue changes<a class="headerlink" href="#errors-and-catalogue-changes" title="Permanent link">&para;</a></h2>
-<p>Requests under <code>/dsp</code> and <code>/dsp/tier1</code> that reach no DSP operation answer with
+<p>Requests under <code>/dsp</code> and <code>/mc-tier1</code> that reach no operation answer with
 <code>application/json</code> DSP error documents: <code>404</code> for an unrouted path (trailing-slash
 variants included, without redirects), <code>405</code> with <code>Allow</code> for an unsupported
 method (<code>Allow: POST</code> on <code>/negotiations/request</code> and <code>/transfers/request</code>), and
-<code>500</code> with no detail for an unexpected failure. A path under <code>/dsp</code> whose
+<code>500</code> with no detail for an unexpected failure. A path under either root whose
 decoded form contains a control character (C0 or DEL) answers the same <code>404</code>
 before routing.</p>
 <p>The catalogue is read live. Every transfer start, including a resume, carries
