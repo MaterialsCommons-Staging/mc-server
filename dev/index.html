@@ -644,8 +644,8 @@ negotiations, agreements and transfers to anonymous sessions:</p>
 <ul>
 <li><code>POST /dsp/session</code> (unauthenticated; by convention <code>&lt;root&gt;/session</code> for the
   version-discovery root <code>&lt;root&gt;</code>) returns <code>200</code> with
-  <code>{"access_token", "token_type": "Bearer", "expires_in"}</code> and
-  <code>Cache-Control: no-store</code>. It reuses OAuth 2.0 field names but is not an OAuth
+  <code>{"access_token", "token_type": "Bearer", "expires_in"}</code>,
+  <code>Cache-Control: no-store</code> and <code>X-Content-Type-Options: nosniff</code>. It reuses OAuth 2.0 field names but is not an OAuth
   2.0 token endpoint.</li>
 <li>The provider's version entry advertises <code>"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
@@ -707,7 +707,10 @@ delivered, when the session expires, or when the dataset is withdrawn.</p>
 <p>The data plane answers as an RFC 6750 protected resource. A missing credential
 gets <code>401</code> with a bare challenge, an empty <code>Bearer</code> credential or a repeated
 <code>Authorization</code> field gets <code>400</code> <code>invalid_request</code>, and a credential that
-grants nothing, on any path, gets the same <code>401</code> <code>invalid_token</code>. These
+grants nothing, on any path, gets the same <code>401</code> <code>invalid_token</code>. A file that
+cannot be read gets <code>500</code> <code>server_error</code>, logged server-side. Every data-plane
+response carries <code>Cache-Control: no-store</code> and <code>X-Content-Type-Options:
+nosniff</code>. These
 endpoint-property names and the data-plane realm are prototype choices made
 ahead of the Tier 2 specification.</p>
 <p>Unrouted paths, unsupported methods and unexpected failures under <code>/dsp</code> and
