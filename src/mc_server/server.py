@@ -153,13 +153,16 @@ def _slash_redirect(path: str):
     """Return an endpoint answering ``307`` from a mount path to its slash form.
 
     The ``Location`` is the deployment's ``root_path`` (server configuration)
-    followed by the mount path and ``/``: no part of it, and not the query,
-    comes from the request.
+    without trailing slashes, followed by the mount path and ``/``: no part of
+    it, and not the query, comes from the request. Stripping the slashes keeps
+    a ``root_path`` of ``/`` from producing ``//mount/``, which a browser
+    reads as a network-path reference to the host ``mount``.
     """
     target = path + "/"
 
     async def redirect(request: Request) -> Response:
-        location = quote(f"{request.scope.get('root_path', '')}{target}", safe="/!$&'()*+,;=:@-._~")
+        root_path = str(request.scope.get("root_path", "")).rstrip("/")
+        location = quote(f"{root_path}{target}", safe="/!$&'()*+,;=:@-._~")
         return Response(status_code=307, headers={"Location": location})
 
     return redirect

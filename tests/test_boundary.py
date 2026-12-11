@@ -992,6 +992,14 @@ def _discovery(app: Any) -> Any:
     return _dcat_ap_discovery(app.state.prototype_provider)
 
 
+@pytest.mark.parametrize(("root_path", "prefix"), [("/", ""), ("/deploy/", "/deploy")])
+def test_a_root_path_with_a_trailing_slash_never_yields_a_network_path_location(root_path: str, prefix: str) -> None:
+    with TestClient(create_app(BASE), follow_redirects=False, root_path=root_path) as client:
+        for path in _BARE_MOUNT_PATHS:
+            response = client.get(path)
+            assert (response.status_code, response.headers.get("location")) == (307, f"{prefix}{path}/")
+
+
 def test_no_application_redirects_a_trailing_slash_or_builds_a_location_from_host() -> None:
     evil = {"Host": "evil.example"}
     with TestClient(create_app(BASE), follow_redirects=False) as client:
