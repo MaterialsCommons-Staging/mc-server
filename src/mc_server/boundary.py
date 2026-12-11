@@ -91,7 +91,7 @@ class RequestBoundary:
     :param request_body_bytes: Largest accepted request body, in bytes (the
         ``request_body_bytes`` limit).
     :param dsp_roots: Mount paths of the DSP applications, such as ``/dsp`` and
-        ``/dsp/tier1``; a path belongs to the longest root it lies under.
+        ``/mc-tier1``; a path belongs to the longest root it lies under.
     :param json_error_paths: Exact paths of endpoints whose errors are
         ``{"error"}`` objects, such as the anonymous-session endpoint
         ``/dsp/session``; they take precedence over the DSP roots.

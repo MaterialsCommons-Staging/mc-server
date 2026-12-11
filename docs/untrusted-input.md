@@ -36,11 +36,11 @@ streamed, answers `413` (declared in both OpenAPI contracts). A body nesting
 deeper than `json_depth`, or holding a non-finite number or a lone surrogate,
 answers `400`. No application redirects a trailing slash, so no response
 builds a `Location` from the request's `Host`. The one redirect is a bare
-mount path (`/dsp`, `/dsp/tier1`, `/files`, `/data`, `/mc-dcat-ap/prototype`):
+mount path (`/dsp`, `/mc-tier1`, `/files`, `/data`, `/mc-dcat-ap/prototype`):
 it answers `307` to the same path with `/`, a relative target made of the
 deployment's `root_path` and the configured mount path only, without the
 request's query. At the session endpoint these
-answers are its own `{"error"}` objects, under `/dsp` and `/dsp/tier1` DSP
+answers are its own `{"error"}` objects, under `/dsp` and `/mc-tier1` DSP
 error documents, and elsewhere fixed plain text. A streamed body is counted
 only as an application reads it. A response that has already started, such as
 a streamed file, is truncated, not replaced, when an oversize body is detected

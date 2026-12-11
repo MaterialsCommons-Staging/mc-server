@@ -67,28 +67,28 @@ def _app(store: SqlStore, **options: Any) -> Any:
     return create_app(_deployment(store, **options))
 
 
-def test_tier1_alone_serves_the_catalogue_at_the_connector_root() -> None:
+def test_tier1_alone_serves_the_catalogue_at_its_own_root_and_nothing_at_dsp() -> None:
     app = _app(_store(), tiers={1}, files={"/d1.csv": DATASET1})
     assert app.state.provider is None
     assert app.state.sessions is None
     with TestClient(app, base_url=BASE) as client:
-        version = client.get("/dsp/.well-known/dspace-version").json()
+        version = client.get("/mc-tier1/.well-known/dspace-version").json()
         origin = client.get("/.well-known/dspace-version").json()
-        catalogue = client.post("/dsp/2025-1/catalog/request", json=REQUEST)
+        catalogue = client.post("/mc-tier1/2025-1/catalog/request", json=REQUEST)
         assert client.get("/files/d1.csv").content == DATASET1.read_bytes()
         assert client.post("/dsp/session").status_code == 404
-        assert client.get("/dsp/tier1/.well-known/dspace-version").status_code == 404
+        assert client.get("/dsp/.well-known/dspace-version").status_code == 404
         assert client.get("/.well-known/mc-dcat-ap").status_code == 404
-        unrouted = client.get("/dsp/2025-1/negotiations/x")
+        unrouted = client.get("/mc-tier1/2025-1/negotiations/x")
     assert version == {
         "protocolVersions": [
             {"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": TIER1.service_id}
         ]
     }
-    assert origin["protocolVersions"][0]["path"] == "/dsp/2025-1"
+    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/mc-tier1/2025-1"]
     assert catalogue.status_code == 200
     assert catalogue.json()["@id"] == TIER1.catalog_id
-    # Without Tier 2, a negotiation path is an unrouted DSP path, answered with a DSP error document.
+    # The Tier 1 catalogue has no negotiation: the path is unrouted, answered with a DSP error document.
     assert unrouted.status_code == 404
     assert unrouted.headers["content-type"] == "application/json"
 
@@ -103,7 +103,7 @@ def test_tier0_is_mounted_where_the_store_declares_its_companion_service() -> No
     assert dcat.json()["@id"] == TIER1.catalog_id
     [service] = discovery["services"]
     assert service["endpoint"] == f"{BASE}/dcat-ap/"
-    assert service["dspVersionDiscovery"] == f"{BASE}/dsp/.well-known/dspace-version"
+    assert service["dspVersionDiscovery"] == f"{BASE}/mc-tier1/.well-known/dspace-version"
     assert bare.status_code == 307
     assert bare.headers["location"] == "/dcat-ap/"
 
@@ -113,10 +113,10 @@ def test_tier2_without_data_plane_files_mounts_no_data_plane() -> None:
     assert app.state.provider is not None
     with TestClient(app, base_url=BASE) as client:
         assert client.post("/dsp/session").status_code == 200
-        assert client.post("/dsp/tier1/2025-1/catalog/request", json=REQUEST).status_code == 200
+        assert client.post("/mc-tier1/2025-1/catalog/request", json=REQUEST).status_code == 200
         assert client.get("/data/anything").status_code == 404
         origin = client.get("/.well-known/dspace-version").json()
-    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/dsp/tier1/2025-1"]
+    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/mc-tier1/2025-1"]
 
 
 def test_create_app_takes_only_a_deployment() -> None:

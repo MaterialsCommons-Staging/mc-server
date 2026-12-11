@@ -171,10 +171,10 @@ def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls(
 
 def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
     with TestClient(create_prototype_app("https://provider.example")) as client:
-        version = client.get("/dsp/tier1/.well-known/dspace-version")
-        dsp = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request())
+        version = client.get("/mc-tier1/.well-known/dspace-version")
+        dsp = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request())
         alternate = client.post(
-            "/dsp/tier1/2025-1/catalog/request",
+            "/mc-tier1/2025-1/catalog/request",
             json=_catalog_request(),
             headers={"Accept": DCAT_AP_MEDIA_TYPE},
         )
@@ -190,7 +190,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         companion = next(service for service in dcat.json()["service"] if service["@id"] == entry["serviceId"])
         assert entry["endpoint"] == companion["endpointURL"] == "https://provider.example/mc-dcat-ap/prototype/"
         assert entry["catalogueId"] == dcat.json()["@id"]
-        assert entry["dspVersionDiscovery"] == "https://provider.example/dsp/tier1/.well-known/dspace-version"
+        assert entry["dspVersionDiscovery"] == "https://provider.example/mc-tier1/.well-known/dspace-version"
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
         token = client.post("/dsp/session").json()["access_token"]
@@ -224,8 +224,8 @@ def test_console_factory_constructs_without_starting_server() -> None:
     assert defaulted.tier1_catalog.dcat_catalogue() == configured.tier1_catalog.dcat_catalogue()
 
 
-def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
-    """Tier 1 section 6: a dataset beyond Tier 1 moves the Tier 1 catalogue to a separate entry."""
+def test_split_catalogue_serves_tier1_at_its_own_root() -> None:
+    """The Tier 1 catalogue makes no DSP conformance claim, so it has its own root outside the DSP connector."""
     base = "https://provider.example"
     tier1_profile = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
     dsp_specification = "https://eclipse-dataspace-protocol-base.github.io/DataspaceProtocol/2025-1-err2/"
@@ -244,21 +244,15 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
                         "version": "1",
                     },
                 },
-                {
-                    "version": "2025-1",
-                    "path": "/tier1/2025-1",
-                    "binding": "HTTPS",
-                    "serviceId": f"{base}/services/dsp-tier1",
-                },
             ]
         }
-        assert client.get("/dsp/tier1/.well-known/dspace-version").json() == {
+        assert client.get("/mc-tier1/.well-known/dspace-version").json() == {
             "protocolVersions": [
                 {"version": "2025-1", "path": "/2025-1", "binding": "HTTPS", "serviceId": f"{base}/services/dsp-tier1"}
             ]
         }
         tier2 = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
-        tier1 = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request())
+        tier1 = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request())
         tier0 = client.get("/mc-dcat-ap/prototype/").json()
         profiled = client.post(
             "/dsp/2025-1/catalog/request", json=_catalog_request(), headers={"Accept": DCAT_AP_MEDIA_TYPE}
@@ -320,7 +314,7 @@ def test_split_catalogue_serves_tier1_under_its_own_version_entry() -> None:
     services = {service["@id"]: service for service in split["service"]}
     assert set(services) == {f"{base}/services/dsp-tier1", f"{base}/services/mc-dcat-ap"}
     own = services[f"{base}/services/dsp-tier1"]
-    assert own["endpointURL"] == f"{base}/dsp/tier1/2025-1"
+    assert own["endpointURL"] == f"{base}/mc-tier1/2025-1"
     assert {"@id": tier1_profile, "@type": "dct:Standard"} in own["dct:conformsTo"]
     assert dsp_specification not in _standards(own), "the split Tier 1 service answers catalogue requests only"
     assert _standards(split) == [MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE]
@@ -358,7 +352,7 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
     with TestClient(app) as client:
         documents = {
             "tier0": client.get("/mc-dcat-ap/prototype/").json(),
-            "tier1": client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request()).json(),
+            "tier1": client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request()).json(),
             "tier2": client.post("/dsp/2025-1/catalog/request", json=_catalog_request()).json(),
         }
     # The late dataset joins the Tier 0 service; the Tier 2 catalogue, which also holds dataset3, does not list it.

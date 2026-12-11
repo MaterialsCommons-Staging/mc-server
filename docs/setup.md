@@ -54,7 +54,7 @@ four example datasets show each kind of publication:
 
 - `dataset1` and `dataset2`: public files with a download URL under `/files`.
   These appear in all catalogues: Tier 2 at `/dsp/2025-1`, Tier 1 at
-  `/dsp/tier1/2025-1` and the Tier 0 companion at `/mc-dcat-ap/prototype/`.
+  `/mc-tier1/2025-1` and the Tier 0 companion at `/mc-dcat-ap/prototype/`.
 - `dataset3`: a dataset held at a partner's DSP connector, published together
   with a service record for that connector. It appears only in the Tier 2
   catalogue.
@@ -152,9 +152,9 @@ same application without running it, for tests or another ASGI server.
 
 | `tiers` | Serves |
 | --- | --- |
-| `{1}` | The Tier 1 catalogue at `/dsp`, its endpoints at `/dsp/2025-1` |
+| `{1}` | The Tier 1 catalogue at its root `/mc-tier1`, its endpoints at `/mc-tier1/2025-1` |
 | `{0, 1}` | As `{1}`, plus the Tier 0 DCAT-AP catalogue and its well-known discovery at the origin root |
-| `{1, 2}` | The Tier 2 provider at `/dsp/2025-1`, with its catalogue of every dataset, contract negotiation, transfer, the anonymous-session endpoint `/dsp/session` and, given `data_plane_files`, the data plane under `/data`; and the Tier 1 catalogue of the Tier 1-conforming datasets at `/dsp/tier1/2025-1` |
+| `{1, 2}` | The Tier 2 provider at `/dsp/2025-1`, with its catalogue of every dataset, contract negotiation, transfer, the anonymous-session endpoint `/dsp/session` and, given `data_plane_files`, the data plane under `/data`; and the Tier 1 catalogue of the Tier 1-conforming datasets at `/mc-tier1/2025-1` |
 | `{0, 1, 2}` | All of the above, as the prototype serves |
 
 With Tier 2, `tier2` describes the provider's own catalogue, and `tier1` the

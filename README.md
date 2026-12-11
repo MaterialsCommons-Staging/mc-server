@@ -50,21 +50,22 @@ The prototype serves all three tiers:
 
 | Path | Serves |
 | --- | --- |
-| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap`), and DSP version discovery (`/.well-known/dspace-version`) listing both DSP services below |
+| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap`), and version discovery (`/.well-known/dspace-version`) listing both services below |
 | `/mc-dcat-ap/prototype/` | The Tier 0 DCAT-AP catalogue |
-| `/dsp` | The DSP connector root: version discovery (`/dsp/.well-known/dspace-version`) listing the two DSP services below |
-| `/dsp/2025-1` | The Tier 2 DSP service, whose catalogue holds every dataset, with contract negotiation and transfer |
-| `/dsp/tier1/2025-1` | The Tier 1 catalogue service, of the publicly downloadable datasets; `/dsp/tier1` is also its own root, with its own version discovery |
+| `/mc-tier1` | The Tier 1 catalogue root: version discovery (`/mc-tier1/.well-known/dspace-version`) and the catalogue service of the publicly downloadable datasets at `/mc-tier1/2025-1` |
+| `/dsp` | The DSP connector root: version discovery (`/dsp/.well-known/dspace-version`) and the Tier 2 DSP service at `/dsp/2025-1`, whose catalogue holds every dataset, with contract negotiation and transfer |
 | `/dsp/session` | The anonymous-session endpoint |
 | `/files` | The public data files |
 | `/data` | The provider's data plane, for datasets obtained only by transfer |
 
 DSP fixes only the paths relative to a root of the deployment's choosing: the
 version discovery `<root>/.well-known/dspace-version`, and each listed
-service's endpoints below `<root>` plus that service's version `path`. Several
-services may share a root under different paths, each with its own
-`serviceId`. The session endpoint, `<root>/session`, is a convention of this
-prototype outside DSP's paths.
+service's endpoints below `<root>` plus that service's version `path`. `/dsp`
+is this server's DSP connector, which a future Tier 3 would extend in place.
+Tier 1 makes no DSP conformance claim, so its catalogue has a root of its own
+outside `/dsp`, with the same version discovery and catalogue paths. The
+session endpoint, `<root>/session`, is a convention of this prototype outside
+DSP's paths.
 
 See [the documentation](docs/index.md) for the packages, the anonymous
 sessions, the data plane, and how untrusted input is handled.

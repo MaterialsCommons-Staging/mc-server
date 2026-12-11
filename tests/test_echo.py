@@ -186,7 +186,7 @@ def test_tier0_and_file_responses_never_echo_the_request(harness: Harness) -> No
     _expect(c, m, 400, "POST", f"/{m('length')}", content=b"", headers={"Content-Length": f"1{m('clen')}"})
 
 
-@pytest.mark.parametrize("root", ["/dsp", "/dsp/tier1"])
+@pytest.mark.parametrize("root", ["/dsp", "/mc-tier1"])
 def test_catalogue_and_session_responses_never_echo_the_request(harness: Harness, root: str) -> None:
     m = _Markers()
     c = harness.client
@@ -584,8 +584,8 @@ def test_ambient_request_headers_are_never_echoed_by_any_application(harness: Ha
         (405, "POST", "/.well-known/dspace-version", {}),
         (200, "GET", "/dsp/.well-known/dspace-version", {}),
         (200, "POST", "/dsp/2025-1/catalog/request", {"json": message}),
-        (200, "POST", "/dsp/tier1/2025-1/catalog/request", {"json": message}),
-        (405, "GET", "/dsp/tier1/2025-1/catalog/request", {}),
+        (200, "POST", "/mc-tier1/2025-1/catalog/request", {"json": message}),
+        (405, "GET", "/mc-tier1/2025-1/catalog/request", {}),
         (200, "GET", f"/dsp/2025-1/catalog/datasets/{DATASET}", {}),
         (404, "GET", "/dsp/2025-1/nothing", {}),
         (200, "POST", "/dsp/session", {}),

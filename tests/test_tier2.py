@@ -208,17 +208,16 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"dsp_mount": "/tier1"}, "below the provider's dsp_mount"),
-        ({"dsp_mount": "/dspx"}, "below the provider's dsp_mount"),
+        ({"dsp_mount": "/dsp"}, "outside the provider's dsp_mount"),
+        ({"dsp_mount": "/dsp/tier1"}, "outside the provider's dsp_mount"),
+        ({"dsp_mount": "/dsp/2025-1"}, "outside the provider's dsp_mount"),
+        ({"dsp_mount": "/dsp/.well-known"}, "outside the provider's dsp_mount"),
         ({"public_base_url": "https://other.example"}, "public_base_url"),
         ({"service_id": "https://provider.example/services/dsp"}, "own service_id"),
         ({"catalog_id": "https://provider.example/catalogues/prototype"}, "own service_id and catalog_id"),
-        ({"dsp_mount": "/dsp/2025-1"}, "own DSP routes"),
-        ({"dsp_mount": "/dsp/2025-1/tier1"}, "own DSP routes"),
-        ({"dsp_mount": "/dsp/.well-known"}, "own DSP routes"),
     ],
 )
-def test_split_tier1_catalogue_must_be_mounted_below_with_its_own_identifiers(
+def test_split_tier1_catalogue_must_lie_outside_the_provider_with_its_own_identifiers(
     changes: dict[str, str], message: str
 ) -> None:
     composed = create_prototype_app("https://provider.example").state.provider

@@ -45,7 +45,7 @@ from mc_server.tier2.connector.service import ConnectorService
 
 BASE = "https://provider.example"
 CATALOGUE = "/dsp/2025-1/catalog/request"
-TIER1_CATALOGUE = "/dsp/tier1/2025-1/catalog/request"
+TIER1_CATALOGUE = "/mc-tier1/2025-1/catalog/request"
 NEGOTIATIONS = "/dsp/2025-1/negotiations/request"
 TRANSFERS = "/dsp/2025-1/transfers/request"
 
@@ -119,7 +119,7 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
     [boundary] = [middleware for middleware in app.user_middleware if middleware.cls is RequestBoundary]
     assert boundary.kwargs == {
         "request_body_bytes": DEFAULT_LIMITS["request_body_bytes"],
-        "dsp_roots": ("/dsp", "/dsp/tier1"),
+        "dsp_roots": ("/dsp", "/mc-tier1"),
         "json_error_paths": ("/dsp/session",),
     }
     create_prototype_app(BASE, allow_private_callback_addresses=True)
@@ -895,15 +895,15 @@ _EVERY_APP_SLASH_PATHS = [
     "/dsp/.well-known/dspace-version/",
     "/dsp/2025-1/catalog/request/",
     "/dsp/2025-1/negotiations/request/",
-    "/dsp/tier1/.well-known/dspace-version/",
-    "/dsp/tier1/2025-1/catalog/request/",
+    "/mc-tier1/.well-known/dspace-version/",
+    "/mc-tier1/2025-1/catalog/request/",
     "/dsp/session/",
     "/dsp/",
-    "/dsp/tier1/",
+    "/mc-tier1/",
     "/files/",
 ]
 
-_BARE_MOUNT_PATHS = ["/files", "/data", "/dsp", "/dsp/tier1", "/mc-dcat-ap/prototype"]
+_BARE_MOUNT_PATHS = ["/files", "/data", "/dsp", "/mc-tier1", "/mc-dcat-ap/prototype"]
 
 
 @pytest.mark.parametrize("root_path", ["", "/deploy"])
@@ -982,8 +982,8 @@ _CONTROL_PATHS = [
     "/dsp/2025-1/negotiations/request%0A",
     "/dsp/2025-1/negotiations/x%0D/events",
     "/dsp/2025-1/transfers/request%09",
-    "/dsp/tier1/.well-known/dspace-version%0A",
-    "/dsp/tier1/2025-1/catalog/request%00",
+    "/mc-tier1/.well-known/dspace-version%0A",
+    "/mc-tier1/2025-1/catalog/request%00",
 ]
 
 
@@ -996,7 +996,7 @@ def test_control_characters_on_every_mount_answer_404_before_routing() -> None:
                 response = client.request(method, path, headers=_bearer(token))
                 assert response.status_code == 404, (method, path, response.text)
                 assert "www-authenticate" not in response.headers
-                if path.startswith("/dsp"):
+                if path.startswith(("/dsp", "/mc-tier1")):
                     document = _validated_error(response)
                     assert document["code"] == "not-found"
                     expected = (

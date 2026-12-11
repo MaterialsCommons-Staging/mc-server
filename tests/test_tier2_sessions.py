@@ -830,10 +830,10 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
         garbage = {"Authorization": "Bearer !!! garbage"}
         for response in (
             harness.client.get("/dsp/.well-known/dspace-version", headers=garbage),
-            harness.client.get("/dsp/tier1/.well-known/dspace-version", headers=garbage),
+            harness.client.get("/mc-tier1/.well-known/dspace-version", headers=garbage),
             harness.client.post("/dsp/2025-1/catalog/request", json=_message("CatalogRequestMessage"), headers=garbage),
             harness.client.get(f"/dsp/2025-1/catalog/datasets/{DATASET}", headers=garbage),
-            harness.client.post("/dsp/tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage")),
+            harness.client.post("/mc-tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage")),
         ):
             assert response.status_code == 200, response.text
             assert "cache-control" not in response.headers
@@ -849,21 +849,21 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
 def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry_only() -> None:
     with Harness() as harness:
         provider = harness.client.get("/dsp/.well-known/dspace-version").json()
-        tier1 = harness.client.get("/dsp/tier1/.well-known/dspace-version").json()
+        tier1 = harness.client.get("/mc-tier1/.well-known/dspace-version").json()
     schema = "https://w3id.org/dspace/2025/1/common/protocol-version-schema.json"
     mcdsp_contract().validate(schema, provider)
     mcdsp_contract().validate(schema, tier1)
-    own, listed = provider["protocolVersions"]
+    [own] = provider["protocolVersions"]
     assert own["auth"] == {"protocol": "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version": "1"}
     assert "identifierType" not in own
-    assert "auth" not in listed
     assert all("auth" not in entry for entry in tier1["protocolVersions"])
 
 
-def test_the_origin_root_lists_the_same_services_with_origin_relative_paths() -> None:
-    """RFC 8615 places well-known URIs at the origin root; each entry's ``<base>`` is the same as from ``/dsp``."""
+def test_the_origin_root_lists_the_services_of_every_root_with_origin_relative_paths() -> None:
+    """RFC 8615 places well-known URIs at the origin root; each entry's ``<base>`` is the same as from its own root."""
     with Harness() as harness:
         connector_root = harness.client.get("/dsp/.well-known/dspace-version").json()
+        tier1_root = harness.client.get("/mc-tier1/.well-known/dspace-version").json()
         response = harness.client.get("/.well-known/dspace-version")
         head = harness.client.head("/.well-known/dspace-version")
         post = harness.client.post("/.well-known/dspace-version")
@@ -871,10 +871,11 @@ def test_the_origin_root_lists_the_same_services_with_origin_relative_paths() ->
     assert response.headers["content-type"] == "application/json"
     origin = response.json()
     mcdsp_contract().validate("https://w3id.org/dspace/2025/1/common/protocol-version-schema.json", origin)
-    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/dsp/tier1/2025-1"]
-    assert [{**entry, "path": "/dsp" + entry["path"]} for entry in connector_root["protocolVersions"]] == origin[
-        "protocolVersions"
-    ]
+    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1", "/mc-tier1/2025-1"]
+    assert [
+        *({**entry, "path": "/dsp" + entry["path"]} for entry in connector_root["protocolVersions"]),
+        *({**entry, "path": "/mc-tier1" + entry["path"]} for entry in tier1_root["protocolVersions"]),
+    ] == origin["protocolVersions"]
     assert head.status_code == 200
     assert post.status_code == 405
     assert post.headers["allow"] == "GET, HEAD"
@@ -910,12 +911,12 @@ def test_unknown_paths_and_methods_answer_dsp_json_errors() -> None:
             ("GET", "/dsp/nope", {}, 404, "CatalogError", None),
             ("POST", "/dsp/2025-1/catalog/request/", {}, 404, "CatalogError", None),
             ("GET", "/dsp/2025-1/catalog/request", {}, 405, "CatalogError", "POST"),
-            ("GET", "/dsp/tier1/2025-1/nope", {}, 404, "CatalogError", None),
-            ("GET", "/dsp/tier1/2025-1/catalog/request", {}, 405, "CatalogError", "POST"),
-            ("POST", "/dsp/tier1/2025-1/negotiations/request", {}, 404, "ContractNegotiationError", None),
-            ("GET", "/dsp/tier1/2025-1/negotiations/x/events", {}, 404, "ContractNegotiationError", None),
-            ("GET", "/dsp/tier1/2025-1/transfers/x", {}, 404, "TransferError", None),
-            ("PUT", "/dsp/tier1/2025-1/transfers/request", {}, 404, "TransferError", None),
+            ("GET", "/mc-tier1/2025-1/nope", {}, 404, "CatalogError", None),
+            ("GET", "/mc-tier1/2025-1/catalog/request", {}, 405, "CatalogError", "POST"),
+            ("POST", "/mc-tier1/2025-1/negotiations/request", {}, 404, "ContractNegotiationError", None),
+            ("GET", "/mc-tier1/2025-1/negotiations/x/events", {}, 404, "ContractNegotiationError", None),
+            ("GET", "/mc-tier1/2025-1/transfers/x", {}, 404, "TransferError", None),
+            ("PUT", "/mc-tier1/2025-1/transfers/request", {}, 404, "TransferError", None),
             ("GET", f"/dsp/2025-1/negotiations/{pid}/nope", own, 404, "ContractNegotiationError", None),
             ("GET", f"/dsp/2025-1/negotiations/{pid}/events", own, 405, "ContractNegotiationError", "POST"),
             ("PUT", f"/dsp/2025-1/negotiations/{pid}", own, 405, "ContractNegotiationError", "GET, HEAD"),
@@ -1245,7 +1246,7 @@ def test_control_characters_in_dsp_paths_answer_404_before_routing() -> None:
             ("POST", "/dsp/2025-1/negotiations/request%0A", request, "ContractNegotiationError"),
             ("GET", f"/dsp/2025-1/transfers/{pid}%7F", None, "TransferError"),
             ("POST", "/dsp/2025-1/catalog/request%0A", _message("CatalogRequestMessage"), "CatalogError"),
-            ("POST", "/dsp/tier1/2025-1/catalog/request%0A", _message("CatalogRequestMessage"), "CatalogError"),
+            ("POST", "/mc-tier1/2025-1/catalog/request%0A", _message("CatalogRequestMessage"), "CatalogError"),
             ("GET", "/dsp/.well-known/dspace-version%0A", None, "CatalogError"),
         ]
         for method, path, body, type_name in checks:
@@ -1377,7 +1378,7 @@ def test_internal_errors_under_the_tier1_catalogue_are_json() -> None:
     )
     harness.app.state.store.save(MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(unlicensed, license=None)))
     with TestClient(harness.app, raise_server_exceptions=False) as client:
-        response = client.post("/dsp/tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage"))
+        response = client.post("/mc-tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage"))
     assert response.status_code == 500
     assert "cache-control" not in response.headers
     assert _validated_error(response) == {

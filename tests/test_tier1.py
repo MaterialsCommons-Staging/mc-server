@@ -129,7 +129,7 @@ def test_service_and_catalogue_conformance(deployment: str) -> None:
     if deployment == "tier2":
         # The Tier 1 catalogue served beside the Tier 2 provider's split catalogue.
         with TestClient(create_prototype_app(BASE)) as client:
-            catalogue = client.post("/dsp/tier1/2025-1/catalog/request", json=_catalog_request()).json()
+            catalogue = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request()).json()
         negotiating = True
         service = f"{BASE}/services/dsp-tier1"
     else:
