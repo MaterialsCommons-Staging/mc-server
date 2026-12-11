@@ -40,6 +40,7 @@ from mc_server.tier2.connector.callback_policy import (
     _REJECTED_NETWORKS,
     CallbackAddressRejected,
     _embedded_ipv4,
+    callback_host,
     check_callback_url,
     is_public_unicast_address,
 )
@@ -778,6 +779,23 @@ def test_callback_admission_refuses_every_listed_form_directly() -> None:
     for url in ("https://localhost:8443/", "https://127.0.0.1/x", "https://[::1]/x", "https://10.0.0.1/x"):
         check_callback_url(url, allow_private_addresses=True)
     for url in ("http://localhost/", "https://localhost/?x", "https://u@localhost/"):
+        with pytest.raises(CallbackAddressRejected):
+            check_callback_url(url, allow_private_addresses=True)
+
+
+def test_callback_host_keys_are_canonical() -> None:
+    # One host spelled differently shares one key, as in httk-serve's poster.
+    assert (
+        callback_host("https://Consumer.Example./cb")
+        == callback_host("https://consumer.example/x")
+        == "consumer.example"
+    )
+    assert callback_host("https://[2606:4700:0:0:0:0:0:1111]/cb") == "2606:4700::1111"
+    assert callback_host("https://[2606:4700::1111]:8443/cb") == "2606:4700::1111"
+    assert callback_host("https://b\u00fccher.example/cb") == "xn--bcher-kva.example"
+    for url in ("https://[fe80::1%25eth0]/cb", "https://consumer_example/cb", "http://consumer.example/"):
+        with pytest.raises(CallbackAddressRejected):
+            callback_host(url)
         with pytest.raises(CallbackAddressRejected):
             check_callback_url(url, allow_private_addresses=True)
 

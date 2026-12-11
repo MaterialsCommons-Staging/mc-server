@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Self
 
@@ -1604,6 +1605,7 @@ def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
             response = harness.client.request(method, path, headers=headers)
             assert (response.status_code, response.headers.get("www-authenticate")) == (status, challenge), path
             assert response.headers["cache-control"] == "no-store"
+            assert response.headers["x-content-type-options"] == "nosniff"
             assert response.json()["error"]
         # A path holding a control character never reaches the data plane: the request boundary answers it.
         stopped = harness.client.get("/data/dataset4.csv%0A", headers=_bearer(credential))
@@ -1616,6 +1618,27 @@ def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
             assert refused.status_code == 405 and refused.headers["allow"] == "GET, HEAD"
             assert refused.headers["cache-control"] == "no-store"
         assert _pull(harness, credential).status_code == 200
+
+
+def test_an_unreadable_data_plane_file_answers_a_fixed_500(monkeypatch: pytest.MonkeyPatch) -> None:
+    with Harness() as harness:
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        credential = _credential(harness, "p1")
+        served = _pull(harness, credential)
+        assert served.status_code == 200
+        assert served.headers["x-content-type-options"] == "nosniff"
+
+        def unreadable(_path: Path) -> bytes:
+            raise PermissionError("denied")
+
+        monkeypatch.setattr(Path, "read_bytes", unreadable)
+        failed = _pull(harness, credential)
+        assert failed.status_code == 500
+        assert failed.json()["error"] == "server_error"
+        assert failed.headers["cache-control"] == "no-store"
+        assert failed.headers["x-content-type-options"] == "nosniff"
+        assert "denied" not in failed.text
 
 
 def test_the_credential_follows_the_transfer_state() -> None:

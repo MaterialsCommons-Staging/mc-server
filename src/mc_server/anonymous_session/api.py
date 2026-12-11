@@ -9,7 +9,7 @@ from starlette.routing import Route
 
 from .tokens import AnonymousSessions
 
-_NO_STORE = {"Cache-Control": "no-store"}
+_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 def create_anonymous_session_app(sessions: AnonymousSessions) -> ServeApp:

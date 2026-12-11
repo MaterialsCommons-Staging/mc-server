@@ -77,7 +77,7 @@ _SESSION_PATH = "/dsp/session"
 _DATA_MOUNT = "/data"
 _PROTECTED = ("dataset4", "/dataset4.csv", DATASET4)
 """The negotiated-access dataset's name, data-plane path and file: one row for its publication and the data plane."""
-_NO_STORE = {"Cache-Control": "no-store"}
+_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 def _route_path(scope: Scope) -> str:

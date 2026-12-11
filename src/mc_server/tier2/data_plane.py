@@ -34,7 +34,7 @@ DATA_PLANE_REALM = "tag:materialscommons.eu,2026:dsp/prototype-data-plane"
 _CHALLENGE = f'Bearer realm="{DATA_PLANE_REALM}"'
 _BEARER = re.compile(r"Bearer(?:[ \t]+(.*))?", re.IGNORECASE | re.ASCII | re.DOTALL)
 _MEDIA_TYPES = {IANA_MEDIA_TYPE_CSV: "text/csv", IANA_MEDIA_TYPE_JSON: "application/json"}
-_NO_STORE = {"Cache-Control": "no-store"}
+_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _INVALID_TOKEN = "the data credential does not grant this resource"
 
 
@@ -108,7 +108,12 @@ class _DataPlane:
         if media_type is None:
             _LOGGER.error("a protected distribution has an unsupported media type")
             return _error(500, "server_error", "internal error")
-        content = await asyncio.to_thread(entry[1].read_bytes)
+        try:
+            content = await asyncio.to_thread(entry[1].read_bytes)
+        except OSError:
+            # A missing or unreadable published file is a server fault, answered with fixed text.
+            _LOGGER.exception("reading a protected distribution failed")
+            return _error(500, "server_error", "internal error")
         # ponytail: whole-file response without Range or ETag; fine for the small example files.
         response = Response(content, media_type=media_type, headers=_NO_STORE)
         if scope["method"] == "HEAD":
@@ -123,8 +128,8 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
     no directory listing and no path resolution. ``GET`` and ``HEAD`` need
     exactly one ``Authorization: Bearer <credential>`` that the connector
     accepts for the requested dataset; a WebSocket connection is closed at
-    once. Every response carries ``Cache-Control:
-    no-store``, and failures answer as an RFC 6750 protected resource with a
+    once. Every response carries ``Cache-Control: no-store`` and
+    ``X-Content-Type-Options: nosniff``, and failures answer as an RFC 6750 protected resource with a
     ``Bearer`` challenge whose realm is
     [``DATA_PLANE_REALM``][mc_server.tier2.data_plane.DATA_PLANE_REALM]:
 
@@ -135,7 +140,9 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
       ``400`` ``invalid_request``;
     - a credential the connector does not accept for the path, for any reason,
       including an unknown path: ``401`` ``invalid_token``, always the same
-      answer, so it reveals neither why nor which files exist.
+      answer, so it reveals neither why nor which files exist;
+    - an accepted request whose file cannot be read: ``500`` ``server_error``,
+      logged server-side.
 
     No response carries a value taken from the request: every error text and
     challenge is fixed server text.

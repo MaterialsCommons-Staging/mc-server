@@ -195,7 +195,14 @@ def _parsed_host(url: str) -> str:
         request_target = (parsed.path or "/").encode("ascii").decode("ascii")
     except UnicodeError:
         raise CallbackAddressRejected("callback URL host and path must be ASCII-compatible") from None
-    if any(not (character.isalnum() or character in ".-:") for character in hostname):
+    if ":" in hostname:
+        # Only a bracketed IPv6 literal holds ':' in the host; it must parse, unscoped.
+        try:
+            if ipaddress.IPv6Address(hostname).scope_id is not None:
+                raise CallbackAddressRejected("callback URL host is malformed")
+        except ValueError:
+            raise CallbackAddressRejected("callback URL host is malformed") from None
+    elif any(not (character.isalnum() or character in ".-") for character in hostname):
         raise CallbackAddressRejected("callback URL host is malformed")
     if _control_or_space(request_target):
         raise CallbackAddressRejected("callback URL path must not contain spaces or control characters")
@@ -237,19 +244,25 @@ def check_callback_url(url: str, *, allow_private_addresses: bool = False) -> No
 def callback_host(url: str) -> str:
     """Return the key under which the connector's callback scheduler counts a URL's host for its per-host slots.
 
-    The key is the host's lowercase IDNA name or address literal, as the
-    strict parse of
-    [``check_callback_url``][mc_server.tier2.connector.callback_policy.check_callback_url]
-    yields it, which is also how *httk-serve*'s poster keys its own per-host
-    slots; two URLs share per-host slots exactly when their keys are equal.
-    The address policy is not applied.
+    The key is the canonicalized host of the strict parse of
+    [``check_callback_url``][mc_server.tier2.connector.callback_policy.check_callback_url]:
+    a lowercase IDNA name without trailing dots, or a canonical (compressed)
+    IP address literal. That is also how *httk-serve*'s poster (2.1.6 and
+    later) keys its own per-host slots, so ``example.org.`` and
+    ``EXAMPLE.org`` share slots, as do two spellings of one IPv6 address. Two
+    URLs share per-host slots exactly when their keys are equal. The address
+    policy is not applied.
 
     :param url: Callback URL.
     :return: The host key.
     :raises CallbackAddressRejected: If the URL is not one the parse admits;
         the message is fixed text that never repeats the URL.
     """
-    return _parsed_host(url)
+    hostname = _parsed_host(url)
+    try:
+        return ipaddress.ip_address(hostname).compressed
+    except ValueError:
+        return hostname.rstrip(".")
 
 
 __all__ = ["CallbackAddressRejected", "callback_host", "check_callback_url", "is_public_unicast_address"]

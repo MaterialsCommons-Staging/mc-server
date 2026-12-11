@@ -68,8 +68,8 @@ provider issues anonymous session tokens over a public endpoint.
 
 - **Obtaining a token.** `POST /dsp/session`, with no authorization and any (or
   no) body, returns `200` with `application/json`
-  `{"access_token": "...", "token_type": "Bearer", "expires_in": 86400}` and
-  `Cache-Control: no-store`. The field names are borrowed from OAuth 2.0, but
+  `{"access_token": "...", "token_type": "Bearer", "expires_in": 86400}`,
+  `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The field names are borrowed from OAuth 2.0, but
   this is not an OAuth 2.0 token endpoint. Clients find it by convention: it is
   `<root>/session` for the version-discovery root `<root>` (here `/dsp`), outside
   the versioned DSP paths. Other methods answer `405` with `Allow: POST`.
@@ -231,8 +231,9 @@ Failures answer as an RFC 6750 protected resource, with realm
 | More than one `Authorization` field, or `Bearer` without a credential | `400`, `error="invalid_request"` |
 | A credential that grants nothing here, for any reason, or an unknown path | `401`, `error="invalid_token"`, always the same answer |
 | Any method but `GET` and `HEAD`, on any path below `/data/` | `405`, `Allow: GET, HEAD` |
+| An accepted credential, but the file cannot be read | `500`, `error="server_error"`, logged server-side |
 
-Every response carries `Cache-Control: no-store`.
+Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
 Known limits:
 - The file is served whole, without `Range` or `ETag`.

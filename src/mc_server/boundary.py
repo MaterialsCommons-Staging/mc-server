@@ -40,7 +40,7 @@ _JSON_ERRORS = {
 }
 """The fixed ``error`` values of the boundary's answers at a JSON endpoint path."""
 
-_NO_STORE = {"Cache-Control": "no-store"}
+_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 _LOGGER = logging.getLogger(__name__)
 
