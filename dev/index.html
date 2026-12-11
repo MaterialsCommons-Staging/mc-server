@@ -881,16 +881,40 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
 <p>Dependencies run one way: <code>tier2</code> → <code>tier1</code> → <code>tier0</code>. <code>tier1</code> never imports
 <code>tier2</code>, and <code>tier2</code> serves the <code>tier1</code> catalogue code itself rather than a copy.
 <code>tier2</code> and <code>anonymous_session</code> never import each other.</p>
-<p><code>mc_server.create_app</code> composes one deployment: the two public data files under
-<code>/files</code>, the provider's own data plane under <code>/data</code>, a Tier 2 provider at
-<code>/dsp</code> whose catalogue holds all four example datasets (the third is held at a
-partner's DSP connector and the fourth is obtained only through this provider's
-connector, so both are beyond Tier 1), the
-anonymous-session endpoint at <code>/dsp/session</code>, the Tier 1 catalogue of the other
-two at <code>/dsp/tier1</code>, listed as the second entry of
-<code>/dsp/.well-known/dspace-version</code>, the complete Tier 1 catalogue under the
-DCAT-AP context at <code>/mc-dcat-ap/prototype/</code> as the Tier 0 companion, and Tier 0
-discovery at the root pointing at <code>/dsp/tier1/.well-known/dspace-version</code>.</p>
+<p><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_app&lt;/span&gt;" href="reference/mc_server/#mc_server.server.create_app"><code>mc_server.create_app</code></a> composes the tiers you
+select over the publications of an httk store (see
+<a href="setup/">Setting up a server</a>). The prototype deployment,
+<code>startup_prototype.py</code>, serves all three tiers over a store of four example
+datasets: the two public data files under
+<code>/files</code>, the provider's own data plane under <code>/data</code>, and the DSP connector
+root <code>/dsp</code>. Its version discovery, <code>/dsp/.well-known/dspace-version</code>, lists
+two DSP services, each with its own <code>serviceId</code>:</p>
+<ul>
+<li>the Tier 2 provider, at version path <code>/2025-1</code> (so its endpoints are under
+  <code>/dsp/2025-1</code>), whose catalogue holds all four example datasets (the third is
+  held at a partner's DSP connector and the fourth is obtained only through
+  this provider's connector, so both are beyond Tier 1), and whose entry
+  advertises the anonymous-session protocol in <code>auth</code>; and</li>
+<li>the Tier 1 catalogue of the other two, at version path <code>/tier1/2025-1</code>, with
+  no <code>auth</code>. <code>/dsp/tier1</code> is also a root of its own, whose version discovery
+  lists only this service.</li>
+</ul>
+<p>The anonymous-session endpoint is at <code>/dsp/session</code>, the complete Tier 1
+catalogue under the DCAT-AP context is at <code>/mc-dcat-ap/prototype/</code> as the
+Tier 0 companion, and Tier 0 discovery at the origin root points at
+<code>/dsp/tier1/.well-known/dspace-version</code>.</p>
+<p>The origin root also answers DSP version discovery,
+<code>/.well-known/dspace-version</code>, since DSP says the endpoint SHOULD follow RFC
+8615, which places well-known URIs at the origin root. It lists the same two
+services, with paths relative to the origin (<code>/dsp/2025-1</code> and
+<code>/dsp/tier1/2025-1</code>), so every service's endpoints are the same whichever root
+a client starts from.</p>
+<p>DSP fixes only paths relative to a root that the deployment chooses: the version
+discovery <code>&lt;root&gt;/.well-known/dspace-version</code>, and each service's endpoints
+below <code>&lt;root&gt;</code> plus its version <code>path</code>. Several services may share a root, each
+under its own path and with its own <code>serviceId</code>. The session endpoint
+<code>&lt;root&gt;/session</code> lies outside these paths and is a convention of this
+prototype.</p>
 <h2 id="errors-and-catalogue-changes">Errors and catalogue changes<a class="headerlink" href="#errors-and-catalogue-changes" title="Permanent link">&para;</a></h2>
 <p>Requests under <code>/dsp</code> and <code>/dsp/tier1</code> that reach no DSP operation answer with
 <code>application/json</code> DSP error documents: <code>404</code> for an unrouted path (trailing-slash

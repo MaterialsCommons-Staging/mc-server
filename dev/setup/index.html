@@ -501,10 +501,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#running" class="md-nav__link">
+  <a href="#two-parts-the-server-and-the-prototype" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Running
+        Two parts: the server and the prototype
       </span>
     </span>
   </a>
@@ -512,10 +512,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-your-own-datasets" class="md-nav__link">
+  <a href="#running-the-prototype" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Adding your own datasets
+        Running the prototype
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-your-own-datasets-to-the-prototype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding your own datasets to the prototype
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serving-another-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Serving another store
       </span>
     </span>
   </a>
@@ -778,10 +800,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#running" class="md-nav__link">
+  <a href="#two-parts-the-server-and-the-prototype" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Running
+        Two parts: the server and the prototype
       </span>
     </span>
   </a>
@@ -789,10 +811,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-your-own-datasets" class="md-nav__link">
+  <a href="#running-the-prototype" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Adding your own datasets
+        Running the prototype
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#adding-your-own-datasets-to-the-prototype" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Adding your own datasets to the prototype
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#serving-another-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Serving another store
       </span>
     </span>
   </a>
@@ -846,13 +890,23 @@ virtual environment, then do:</p>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>mc-server
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.
 </span></code></pre></div>
-<p>The editable install (<code>-e</code>) lets you edit the server's configuration in place,
-as described below.</p>
-<h2 id="running">Running<a class="headerlink" href="#running" title="Permanent link">&para;</a></h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">MC_SERVER_BASE_URL</span><span class="o">=</span>https://data.example.org<span class="w"> </span>mc-server
+<h2 id="two-parts-the-server-and-the-prototype">Two parts: the server and the prototype<a class="headerlink" href="#two-parts-the-server-and-the-prototype" title="Permanent link">&para;</a></h2>
+<p>The code is split in two:</p>
+<ul>
+<li>The <code>mc_server</code> package is generic. <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;serve&lt;/span&gt;" href="../reference/mc_server/#mc_server.server.serve"><code>serve</code></a> (and
+  <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_app&lt;/span&gt;" href="../reference/mc_server/#mc_server.server.create_app"><code>create_app</code></a>, which composes the application
+  without running it) serves the dataset and service publications of any httk
+  store configured with the DSP publication family, at the tiers you select.
+  It holds no data of its own.</li>
+<li><a href="https://github.com/MaterialsCommons-Staging/mc-server/blob/main/startup_prototype.py"><code>startup_prototype.py</code></a>,
+  at the top of the repository, is the prototype deployment. It builds an
+  in-memory store with the four example datasets in <code>datasets/</code> and the
+  services they refer to, and hands it to <code>serve</code>.</li>
+</ul>
+<h2 id="running-the-prototype">Running the prototype<a class="headerlink" href="#running-the-prototype" title="Permanent link">&para;</a></h2>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">MC_SERVER_BASE_URL</span><span class="o">=</span>https://data.example.org<span class="w"> </span>python<span class="w"> </span>startup_prototype.py
 </span></code></pre></div>
-<p><code>mc-server</code> serves the composed application with uvicorn. It reads three
-environment variables:</p>
+<p><code>startup_prototype.py</code> reads three environment variables:</p>
 <table>
 <thead>
 <tr>
@@ -882,26 +936,13 @@ environment variables:</p>
 <p>The server speaks plain HTTP and is meant to run behind an HTTPS-terminating
 proxy that serves <code>MC_SERVER_BASE_URL</code>. All negotiation, agreement, transfer
 and session state is held in memory, so a restart loses it.</p>
-<p>To set other options, compose the application yourself and serve it with any
-ASGI server:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">uvicorn</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_app</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">app</span> <span class="o">=</span> <span class="n">create_app</span><span class="p">(</span><span class="s2">"https://data.example.org"</span><span class="p">,</span> <span class="n">limits</span><span class="o">=</span><span class="p">{</span><span class="s2">"request_body_bytes"</span><span class="p">:</span> <span class="mi">256</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">})</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">uvicorn</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="s2">"127.0.0.1"</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">8000</span><span class="p">)</span>
-</span></code></pre></div>
-<p><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_app&lt;/span&gt;" href="../reference/mc_server/#mc_server.server.create_app"><code>create_app</code></a> takes the request and resource
-limits described in <a href="../untrusted-input/">Untrusted input</a>, and
-<code>allow_private_callback_addresses=True</code> for tests and closed networks whose
-consumers call back to private addresses.</p>
-<h2 id="adding-your-own-datasets">Adding your own datasets<a class="headerlink" href="#adding-your-own-datasets" title="Permanent link">&para;</a></h2>
-<p>The published datasets are configured in code, in <code>create_app</code> in
-<code>src/mc_server/server.py</code>. The four examples show each kind of publication:</p>
+<h2 id="adding-your-own-datasets-to-the-prototype">Adding your own datasets to the prototype<a class="headerlink" href="#adding-your-own-datasets-to-the-prototype" title="Permanent link">&para;</a></h2>
+<p>The prototype's datasets are configured in <code>prototype_store</code> in
+<code>startup_prototype.py</code>. The four examples show each kind of publication:</p>
 <ul>
 <li><code>dataset1</code> and <code>dataset2</code>: public files with a download URL under <code>/files</code>.
-  These appear in all catalogues: Tier 2 at <code>/dsp</code>, Tier 1 at <code>/dsp/tier1</code> and
-  the Tier 0 companion at <code>/mc-dcat-ap/prototype/</code>.</li>
+  These appear in all catalogues: Tier 2 at <code>/dsp/2025-1</code>, Tier 1 at
+  <code>/dsp/tier1/2025-1</code> and the Tier 0 companion at <code>/mc-dcat-ap/prototype/</code>.</li>
 <li><code>dataset3</code>: a dataset held at a partner's DSP connector, published together
   with a service record for that connector. It appears only in the Tier 2
   catalogue.</li>
@@ -911,22 +952,21 @@ consumers call back to private addresses.</p>
 </ul>
 <p>To publish a file of your own for download:</p>
 <ol>
-<li>Put the file in <code>src/mc_server/</code>, next to <code>dataset1.csv</code>, and add a path
-   constant for it next to <code>DATASET1</code>. For a non-editable install, also list
-   the file under <code>[tool.setuptools.package-data]</code> in <code>pyproject.toml</code>.</li>
+<li>Put the file in <code>datasets/</code>, and add a path constant for it next to
+   <code>DATASET1</code>.</li>
 <li>
-<p>Add a publication to the <code>publications</code> tuple in <code>create_app</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">MCDSPDatasetPublication</span><span class="p">(</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="n">_dataset</span><span class="p">(</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>        <span class="n">base</span><span class="p">,</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>        <span class="s2">"mydataset"</span><span class="p">,</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        <span class="s2">"My dataset"</span><span class="p">,</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>        <span class="s2">"What the dataset holds."</span><span class="p">,</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>        <span class="s2">"/files/mydataset.csv"</span><span class="p">,</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="n">MYDATASET</span><span class="p">,</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="p">),</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="n">license</span><span class="o">=</span><span class="n">LICENSE</span><span class="p">,</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="p">),</span>
+<p>Add a publication to the <code>publications</code> tuple in <code>prototype_store</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">MCDSPDatasetPublication</span><span class="p">(</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">_dataset</span><span class="p">(</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>        <span class="n">base</span><span class="p">,</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>        <span class="s2">"mydataset"</span><span class="p">,</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        <span class="s2">"My dataset"</span><span class="p">,</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        <span class="s2">"What the dataset holds."</span><span class="p">,</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>        <span class="s2">"/files/mydataset.csv"</span><span class="p">,</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">MYDATASET</span><span class="p">,</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="p">),</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">license</span><span class="o">=</span><span class="n">LICENSE</span><span class="p">,</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">),</span>
 </span></code></pre></div>
 <p>The identifier becomes <code>&lt;base&gt;/datasets/mydataset</code>, and <code>_dataset</code> records
 the file's size and SHA-256 digest. CSV and JSON files get their format and
@@ -934,18 +974,93 @@ media type automatically; for any other format, build the <code>Dataset</code> a
 <code>DatasetDistribution</code> yourself with <code>format_iri</code> and <code>media_type_iri</code>, as
 <code>dataset3</code> does. <code>LICENSE</code> is CC BY 4.0; pass another licence IRI if yours
 differs.
-3. Add the file to the <code>create_file_map_app({...})</code> map, so that
+3. Add the file to the <code>files</code> map in <code>_deployment</code>, so that
    <code>/files/mydataset.csv</code> serves it. Only files listed there are served.
-4. Update the <code>catalog_description</code> texts of the two <code>Tier1Config</code>s, which
-   describe the catalogue's content.</p>
+4. Update the <code>catalog_description</code> texts of the two catalogue descriptions in
+   <code>_deployment</code>, which describe the catalogues' content.</p>
 </li>
 </ol>
 <p>To publish a dataset obtained only through this provider's connector, give its
-publication <code>access_service_id=dsp_service</code> and an access URL under <code>/data</code>,
-and map that path to the dataset and its file in <code>create_data_plane_app</code>, as
-for <code>dataset4</code>.</p>
+publication <code>access_service_id=f"{base}/services/dsp"</code> and an access URL under
+<code>/data</code>, and map that path to the dataset and its file in <code>data_plane_files</code>,
+as for <code>dataset4</code>.</p>
 <p>The tests and the TCK fixture expect the four examples, so keep them when you
 run <code>make test</code> or <code>make validate</code>.</p>
+<h2 id="serving-another-store">Serving another store<a class="headerlink" href="#serving-another-store" title="Permanent link">&para;</a></h2>
+<p>To serve other data, write a startup file of your own: build an httk store
+configured with the DSP publication family, save a
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;MCDSPPublicationRecord&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="../reference/mc_server/#mc_server.publications.MCDSPPublicationRecord"><code>MCDSPPublicationRecord</code></a> for
+every dataset and service to publish, and call <code>serve</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Backend</span><span class="p">,</span> <span class="n">SqlStore</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server</span><span class="w"> </span><span class="kn">import</span> <span class="n">CatalogueDescription</span><span class="p">,</span> <span class="n">serve</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.publications</span><span class="w"> </span><span class="kn">import</span> <span class="n">MCDSP_PUBLICATION_DECLARATION</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">base</span> <span class="o">=</span> <span class="s2">"https://data.example.org"</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="n">store</span> <span class="o">=</span> <span class="n">SqlStore</span><span class="p">(</span><span class="n">Backend</span><span class="o">.</span><span class="n">sqlite</span><span class="p">(),</span> <span class="n">entry_families</span><span class="o">=</span><span class="p">(</span><span class="n">MCDSP_PUBLICATION_DECLARATION</span><span class="p">,))</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="c1"># ... save an MCDSPPublicationRecord for each dataset and service ...</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">serve</span><span class="p">(</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="n">store</span><span class="p">,</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="n">base</span><span class="p">,</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="n">participant_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/participants/me"</span><span class="p">,</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="n">tier1</span><span class="o">=</span><span class="n">CatalogueDescription</span><span class="p">(</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>        <span class="n">catalog_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/catalogues/main"</span><span class="p">,</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>        <span class="n">catalog_title</span><span class="o">=</span><span class="s2">"My catalogue"</span><span class="p">,</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>        <span class="n">catalog_description</span><span class="o">=</span><span class="s2">"What the catalogue holds."</span><span class="p">,</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>        <span class="n">service_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">/services/dsp"</span><span class="p">,</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>        <span class="n">service_title</span><span class="o">=</span><span class="s2">"My DSP catalogue service"</span><span class="p">,</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>    <span class="p">),</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>    <span class="n">tiers</span><span class="o">=</span><span class="p">{</span><span class="mi">1</span><span class="p">},</span>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>    <span class="n">files</span><span class="o">=</span><span class="p">{</span><span class="s2">"/mydataset.csv"</span><span class="p">:</span> <span class="s2">"data/mydataset.csv"</span><span class="p">},</span>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>    <span class="n">port</span><span class="o">=</span><span class="mi">8000</span><span class="p">,</span>
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="p">)</span>
+</span></code></pre></div>
+<p><code>tiers</code> selects what is served; every tier builds on Tier 1:</p>
+<table>
+<thead>
+<tr>
+<th><code>tiers</code></th>
+<th>Serves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{1}</code></td>
+<td>The Tier 1 catalogue at <code>/dsp</code>, its endpoints at <code>/dsp/2025-1</code></td>
+</tr>
+<tr>
+<td><code>{0, 1}</code></td>
+<td>As <code>{1}</code>, plus the Tier 0 DCAT-AP catalogue and its well-known discovery at the origin root</td>
+</tr>
+<tr>
+<td><code>{1, 2}</code></td>
+<td>The Tier 2 provider at <code>/dsp/2025-1</code>, with its catalogue of every dataset, contract negotiation, transfer, the anonymous-session endpoint <code>/dsp/session</code> and, given <code>data_plane_files</code>, the data plane under <code>/data</code>; and the Tier 1 catalogue of the Tier 1-conforming datasets at <code>/dsp/tier1/2025-1</code></td>
+</tr>
+<tr>
+<td><code>{0, 1, 2}</code></td>
+<td>All of the above, as the prototype serves</td>
+</tr>
+</tbody>
+</table>
+<p>With Tier 2, <code>tier2</code> describes the provider's own catalogue, and <code>tier1</code> the
+separate Tier 1 catalogue. Tier 0 needs exactly one DCAT-AP companion service
+record in the store (a <code>Service</code> conforming to both the Materials Commons Tier
+0 profile and DCAT-AP 3.0.1, as the prototype's): the Tier 0 catalogue is
+served at the path of its endpoint URL, which must lie on the public origin.
+Without Tier 0, the store must declare no such service, since the catalogues
+would otherwise advertise a service that is not served.</p>
+<p>Every deployment also answers DSP version discovery at the origin root, and
+serves the files of <code>files</code> under <code>/files</code>. <code>serve</code> and <code>create_app</code> also
+take the request and resource limits described in
+<a href="../untrusted-input/">Untrusted input</a>, and
+<code>allow_private_callback_addresses=True</code> for tests and closed networks whose
+consumers call back to private addresses.</p>
 
 
 

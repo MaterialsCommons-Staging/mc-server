@@ -726,8 +726,8 @@
 <p>The <code>DSP TCK validation</code> GitHub workflow runs <code>make validate</code> on pushes to
 <code>main</code>, pull requests targeting <code>main</code> or <code>develop</code>, and manual dispatch.
 It validates the Tier 2 provider with <strong>18 reviewed provider scenarios</strong> from a
-pinned Eclipse image: metadata/catalogue (the Tier 2 provider's own catalogue
-at <code>/dsp</code>), direct-agreement negotiation, consumer-driven transfers, and
+pinned Eclipse image: metadata/catalogue (the Tier 2 provider's own catalogue,
+from the connector root <code>/dsp</code>), direct-agreement negotiation, consumer-driven transfers, and
 invalid-state checks. Consumer-role and optional offer-branch tests are
 excluded during discovery, not suppressed after execution.</p>
 <p>See <a href="https://github.com/MaterialsCommons-Staging/mc-server/blob/main/tools/tck/README.md">the scenario mapping and fixture design</a> for the exact
