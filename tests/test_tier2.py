@@ -59,13 +59,13 @@ def test_vendored_protocol_inventory_matches_every_packaged_asset() -> None:
     """Pinned upstream bytes and prototype-owned assets match their inventory."""
     upstream = files("mc_server.dsp_schemas")
     provenance = json.loads(upstream.joinpath("provenance.json").read_text(encoding="utf-8"))
-    assert len(provenance["artifacts"]) == 70
+    assert len(provenance["artifacts"]) == 72
     for artifact in provenance["artifacts"]:
         root = files(artifact.get("package", "mc_server.dsp_schemas"))
         content = root.joinpath(artifact["path"]).read_bytes()
         assert hashlib.sha256(content).hexdigest() == artifact["sha256"]
     owned_contracts = []
-    for package in ("mc_server.tier1", "mc_server.tier2"):
+    for package in ("mc_server.tier0", "mc_server.tier1", "mc_server.tier2"):
         owned_contracts.append(files(package).joinpath("openapi.yaml"))
         owned_contracts.extend(files(package).joinpath("profile").iterdir())
     for contract in owned_contracts:

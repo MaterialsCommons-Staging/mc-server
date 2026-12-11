@@ -13,7 +13,7 @@ def mcdsp_contract() -> OpenAPIContract:
 
     :return: Contract parsed exclusively from package data.
     """
-    return load_dsp_contract("mc_server.tier2", "mc_server.tier1", "mc_server.tier2")
+    return load_dsp_contract("mc_server.tier2", "mc_server.tier0", "mc_server.tier1", "mc_server.tier2")
 
 
 __all__ = ["mcdsp_contract"]

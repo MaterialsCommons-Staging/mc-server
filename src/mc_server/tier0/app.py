@@ -1,15 +1,29 @@
-"""Serve the Materials Commons DCAT-AP GET Protocol Tier 0."""
+"""Serve the Materials Commons DCAT-AP GET Protocol Tier 0 from its OpenAPI contract.
 
-from collections.abc import Callable
-from dataclasses import dataclass
+The packaged ``openapi.yaml`` declares both Tier 0 operations: ``discovery``, the
+well-known document at the origin, and ``catalogue``, the catalogue at the
+endpoint the deployment chooses. Each application below serves one of them, so
+that each can be mounted where it belongs.
+"""
+
+import hashlib
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 
 from httk.core.validation.iris import is_absolute_iri, is_https_url
 from httk.serve.http import (
-    JsonDocument,
-    JsonDocumentFactory,
     ServeApp,
-    json_get_app,
-    jsonld_get_app,
+    best_quality_matching_parameters,
+    parse_accept,
+    parse_media_type,
+)
+from httk.serve.http.openapi import (
+    OpenAPIContract,
+    OpenAPIRequest,
+    OpenAPIRequestError,
+    OpenAPIResponse,
+    create_openapi_app,
 )
 
 DCAT_AP_3_0_1_PROFILE = "https://semiceu.github.io/DCAT-AP/releases/3.0.1/"
@@ -76,48 +90,111 @@ class DcatAPDiscoveryService:
 
 type DcatAPDiscoveryServiceFactory = Callable[[], DcatAPDiscoveryService]
 
-
-def _without_slash_redirects(app: ServeApp) -> ServeApp:
-    """Disable trailing-slash redirects, whose ``Location`` Starlette builds from the request's ``Host``."""
-    app.router.redirect_slashes = False
-    return app
+_CACHE_CONTROL = "public, max-age=60"
+_DISCOVERY_MEDIA_TYPE = "application/json"
+_PROFILE_LINK = f'<{MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE}>; rel="profile"'
 
 
-def create_dcat_ap_get_app(document: JsonDocument | JsonDocumentFactory) -> ServeApp:
-    """Serve a live DCAT-AP catalogue projection.
+def tier0_contract() -> OpenAPIContract:
+    """Return the Tier 0 OpenAPI contract, with its discovery and catalogue schemas.
 
-    A trailing-slash variant of the route is not redirected; it answers ``404``.
+    :return: Contract parsed exclusively from package data, cached after the first call.
+    """
+    return OpenAPIContract.from_package("mc_server.tier0", contract=("openapi.yaml",), schemas=("profile",))
+
+
+def _only(operation_id: str) -> OpenAPIContract:
+    """Return the Tier 0 contract reduced to one operation, for an application serving only that one."""
+    contract = tier0_contract()
+    return replace(contract, operations=tuple(op for op in contract.operations if op.operation_id == operation_id))
+
+
+def _no_request_errors(error: OpenAPIRequestError) -> OpenAPIResponse:
+    """Re-raise: Tier 0 operations take no parameters or body, so the adapter never reports a request error."""
+    raise error
+
+
+def _accepts(accept: str | None, media_type: str) -> bool:
+    """Report whether an ``Accept`` header admits ``media_type``; a missing or empty header admits anything."""
+    if accept is None or not accept.strip():
+        return True
+    major, minor, parameters = parse_media_type(media_type)
+    quality = best_quality_matching_parameters(parse_accept(accept), major, minor, parameters)
+    return quality is not None and quality > 0
+
+
+def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+    """Report whether an ``If-None-Match`` header matches ``etag``, weakly, or is ``*``."""
+    if if_none_match is None:
+        return False
+    return any(candidate.strip().removeprefix("W/") in {"*", etag} for candidate in if_none_match.split(","))
+
+
+def _get(
+    request: OpenAPIRequest, document: Mapping[str, object], media_type: str, headers: Mapping[str, str]
+) -> OpenAPIResponse:
+    """Answer a static-file style ``GET``: ``406``, ``304`` or the document, with its ETag.
+
+    Every header is fixed or derived from the document, never from the request.
+
+    :param request: The request, read only for ``Accept`` and ``If-None-Match``.
+    :param document: The document to serve.
+    :param media_type: Its media type.
+    :param headers: Further fixed response headers.
+    :return: The response.
+    """
+    common = {"Vary": "Accept", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", **headers}
+    if not _accepts(request.header("accept"), media_type):
+        return OpenAPIResponse(406, headers=common)
+    # The bytes Starlette's JSONResponse sends, so the ETag identifies the representation exactly.
+    content = json.dumps(document, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    etag = f'"{hashlib.sha256(content).hexdigest()}"'
+    cacheable = {**common, "ETag": etag, "Cache-Control": _CACHE_CONTROL}
+    if _etag_matches(request.header("if-none-match"), etag):
+        return OpenAPIResponse(304, headers=cacheable)
+    return OpenAPIResponse(body=document, media_type=media_type, headers=cacheable)
+
+
+def create_dcat_ap_get_app(document: Mapping[str, object] | Callable[[], Mapping[str, object]]) -> ServeApp:
+    """Serve a live DCAT-AP catalogue as the Tier 0 ``catalogue`` operation, at ``/``.
+
+    ``GET`` and ``HEAD`` answer the catalogue with an ``ETag``, the Tier 0
+    profile ``Link`` and ``Access-Control-Allow-Origin: *``; a matching
+    ``If-None-Match`` answers ``304``, and an ``Accept`` excluding the DCAT-AP
+    media type ``406``. The catalogue is checked against the contract's
+    DCAT-AP catalogue schema before it is sent. Unrouted paths, including the
+    trailing-slash variant, answer *httk-serve*'s plain ``404``.
 
     :param document: Fixed catalogue document or live zero-argument factory.
-    :return: Mountable profiled JSON-LD retrieval application.
+    :return: Mountable application, to be mounted at the catalogue endpoint.
     """
-    return _without_slash_redirects(
-        jsonld_get_app(
-            document,
-            media_type=DCAT_AP_MEDIA_TYPE,
-            profile=MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-        )
-    )
+
+    def catalogue(request: OpenAPIRequest) -> OpenAPIResponse:
+        current = document() if callable(document) else document
+        return _get(request, current, DCAT_AP_MEDIA_TYPE, {"Link": _PROFILE_LINK})
+
+    return create_openapi_app(_only("catalogue"), {"catalogue": catalogue}, request_error_handler=_no_request_errors)
 
 
 def create_discovery_app(
     service: DcatAPDiscoveryService | DcatAPDiscoveryServiceFactory,
 ) -> ServeApp:
-    """Expose one Tier 0 catalogue through origin-level discovery.
+    """Serve the Tier 0 ``discovery`` operation, ``/.well-known/mc-dcat-ap``, for one catalogue.
 
-    A trailing-slash variant of the route is not redirected; it answers ``404``.
+    The answers follow [``create_dcat_ap_get_app``][mc_server.tier0.app.create_dcat_ap_get_app],
+    with ``application/json`` and no profile ``Link``.
 
     :param service: Fixed discovery declaration or live zero-argument factory.
-    :return: Mountable well-known JSON discovery application.
+    :return: Mountable application, to be mounted at the origin root.
     """
 
-    def discovery_document() -> dict[str, object]:
+    def discovery(request: OpenAPIRequest) -> OpenAPIResponse:
         current = service() if callable(service) else service
         if not isinstance(current, DcatAPDiscoveryService):
             raise TypeError("discovery service factory must return DcatAPDiscoveryService")
-        return {"services": [current.as_entry()]}
+        return _get(request, {"services": [current.as_entry()]}, _DISCOVERY_MEDIA_TYPE, {})
 
-    return _without_slash_redirects(json_get_app(discovery_document, path="/.well-known/mc-dcat-ap"))
+    return create_openapi_app(_only("discovery"), {"discovery": discovery}, request_error_handler=_no_request_errors)
 
 
 __all__ = [
@@ -128,4 +205,5 @@ __all__ = [
     "DcatAPDiscoveryServiceFactory",
     "create_dcat_ap_get_app",
     "create_discovery_app",
+    "tier0_contract",
 ]

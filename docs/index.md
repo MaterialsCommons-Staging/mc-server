@@ -15,8 +15,9 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
 
 ## Packages
 
-- `mc_server.tier0`: the DCAT-AP `GET` catalogue application (static-capable)
-  and the `/.well-known/mc-dcat-ap` discovery document.
+- `mc_server.tier0`: the DCAT-AP `GET` catalogue (static-capable) and the
+  `/.well-known/mc-dcat-ap` discovery document, both served from the packaged
+  Tier 0 OpenAPI contract (see [The Tier 0 contract](tier0.md)).
 - `mc_server.tier1`: the catalogue endpoint: the paginated catalogue request
   and the dataset request in the DSP catalogue schema, with the DCAT-AP
   representation selected by an `Accept` profile parameter. `create_tier1_app`
@@ -119,6 +120,8 @@ no longer offered here terminates the negotiation instead (`invalid-offer`).
 
 - [Setting up a server](setup.md): running it, its configuration, and adding
   your own datasets.
+- [The Tier 0 contract](tier0.md): the OpenAPI contract and schemas Tier 0 is
+  served from.
 - [Anonymous sessions](sessions.md): how consumers authenticate negotiations
   and transfers, session expiry, and the deliberate departures from the Tier 1
   text.

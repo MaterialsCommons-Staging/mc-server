@@ -63,6 +63,7 @@ include = ["mc_server*"]
 mc_server = ["py.typed"]
 "mc_server.dsp_schemas" = ["**/*"]
 "mc_server.anonymous_session" = ["openapi.yaml", "schemas/*.json"]
+"mc_server.tier0" = ["openapi.yaml", "profile/*.json"]
 "mc_server.tier1" = ["openapi.yaml", "profile/**/*"]
 "mc_server.tier2" = ["openapi.yaml", "profile/**/*"]
 

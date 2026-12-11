@@ -11,6 +11,7 @@ copyright = 'Maintained by <a href="https://github.com/MaterialsCommons-Staging"
 nav = [
     { "Home" = "index.md" },
     { "Setting up a server" = "setup.md" },
+    { "The Tier 0 contract" = "tier0.md" },
     { "Anonymous sessions" = "sessions.md" },
     { "Negotiated-access dataset" = "data-plane.md" },
     { "Untrusted input" = "untrusted-input.md" },

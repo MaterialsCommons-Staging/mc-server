@@ -1,0 +1,64 @@
+openapi: 3.1.0
+info:
+  title: Materials Commons DCAT-AP GET Protocol Tier 0
+  version: 3.0.1
+  description: >-
+    A static-capable DCAT-AP 3.0.1 catalogue retrieved with GET or HEAD, and the
+    well-known discovery document that announces it. The discovery path is fixed
+    at the origin. The catalogue path is chosen by the deployment and announced
+    as the discovery entry's endpoint, so the catalogue operation's path "/" is
+    relative to that endpoint rather than to the origin. Every response may be
+    served as a static file: nothing in it depends on the request beyond
+    conditional and content negotiation headers.
+paths:
+  /.well-known/mc-dcat-ap:
+    get:
+      operationId: discovery
+      summary: Tier 0 well-known discovery (Section 6).
+      responses:
+        '200':
+          description: The discovery document.
+          headers:
+            ETag:
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string}
+            Access-Control-Allow-Origin:
+              schema: {const: '*'}
+            Vary:
+              schema: {const: Accept}
+          content:
+            application/json:
+              schema:
+                $ref: 'tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/discovery'
+        '304':
+          description: The If-None-Match request header matched the current ETag.
+        '406':
+          description: The Accept request header excludes application/json.
+  /:
+    get:
+      operationId: catalogue
+      summary: Tier 0 catalogue retrieval (Section 7), at the discovered endpoint.
+      responses:
+        '200':
+          description: The complete DCAT-AP catalogue.
+          headers:
+            ETag:
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string}
+            Access-Control-Allow-Origin:
+              schema: {const: '*'}
+            Link:
+              description: The Tier 0 profile, as an RFC 6906 profile link.
+              schema: {const: '<tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0>; rel="profile"'}
+            Vary:
+              schema: {const: Accept}
+          content:
+            'application/ld+json; profile="https://semiceu.github.io/DCAT-AP/releases/3.0.1/"':
+              schema:
+                $ref: 'tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue'
+        '304':
+          description: The If-None-Match request header matched the current ETag.
+        '406':
+          description: The Accept request header excludes JSON-LD.
