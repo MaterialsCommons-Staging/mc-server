@@ -716,9 +716,10 @@ ahead of the Tier 2 specification.</p>
 <p>Unrouted paths, unsupported methods and unexpected failures under <code>/dsp</code> and
 <code>/dsp/tier1</code> answer with <code>application/json</code> DSP error documents.</p>
 <h2 id="untrusted-input">Untrusted input<a class="headerlink" href="#untrusted-input" title="Permanent link">&para;</a></h2>
-<p>Every request is untrusted. The rules below hold on every mount, with the
-released <em>httk-serve</em> 2.1.5 and with later releases, because mc-server
-enforces them itself.</p>
+<p>Every request is untrusted. The rules below hold on every mount. mc-server
+enforces them in its own request boundary and DSP layer, and through
+<em>httk-serve</em>'s (2.1.6 or later) OpenAPI adapter, composition and callback
+poster.</p>
 <p><strong>Limits.</strong> <code>create_app(..., limits={...})</code> takes one optional dictionary;
 omitted keys keep their defaults, an unknown key or a value that is not a
 positive <code>int</code> is refused at construction.</p>
@@ -759,7 +760,7 @@ positive <code>int</code> is refused at construction.</p>
 <tr>
 <td><code>callback_concurrency_per_host</code></td>
 <td>4</td>
-<td>automatic callbacks being delivered at once to one callback host</td>
+<td>automatic callbacks being delivered at once to one callback host; also the default sender's concurrent deliveries to one host</td>
 </tr>
 <tr>
 <td><code>processes_per_party</code></td>
@@ -931,14 +932,13 @@ the data plane's uniform <code>401</code>. Transfer idempotency goes with evicti
 afterwards creates a new transfer with a new <code>providerPid</code> and a new start.
 Records keep the time they became terminal; when the clock fails then, the
 failure is logged and the next eviction run sets that time to its own.</p>
-<p><strong>Pending an <em>httk-serve</em> release.</strong> The default callback sender is
-<em>httk-serve</em>'s <code>PinnedHttpsJsonPoster</code>. In 2.1.5 it checks the addresses a
-callback host resolves to with the interpreter's <code>is_global</code>, which admits a
-NAT64 address embedding a private IPv4 address, and it resolves through the
-event loop's unbounded default executor. These close with the next
-<em>httk-serve</em> release; mc-server itself already applies its own table to
-literal addresses at admission, and its scheduler already enforces
-<code>callback_concurrency_per_host</code> with either release.</p>
+<p><strong>Callback delivery.</strong> The default callback sender is <em>httk-serve</em>'s
+<code>PinnedHttpsJsonPoster</code>, bounded by <code>callback_concurrency</code> overall and by
+<code>callback_concurrency_per_host</code> per host, as mc-server's scheduler is. It
+checks every address a callback host resolves to against an explicit table
+of rejected networks, including IPv4 addresses embedded in IPv6 ones, and
+resolves in its own bounded thread pool. Callback addresses are admitted with
+<em>httk-serve</em>'s <code>check_callback_url</code> before anything is stored.</p>
 <div class="admonition tip">
 <p class="admonition-title">Quick links</p>
 <ul>
