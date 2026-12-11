@@ -10,12 +10,14 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from httk.serve.http import webhook as _webhook
 from httk.serve.http.identifiers import urn_uuid, xsd_utc_timestamp
 from httk.serve.http.webhook import (
+    CallbackCapacityError,
     PinnedHttpsJsonPoster,
     WebhookSender,
     WebhookTransportError,
+    callback_host,
+    check_callback_url,
     deliver_with_retries,
     join_url_path,
 )
@@ -35,7 +37,6 @@ from mc_server.tier1.models import DatasetProfile
 from mc_server.tier1.serializers import offer_policy
 
 from ._scheduler import CallbackScheduler, DeferredDelivery, Delivery, running_delivery
-from .callback_policy import CallbackAddressRejected, callback_host, check_callback_url
 from .models import AgreementRecord, NegotiationRecord, TransferRecord
 from .serializers import (
     serialize_agreement,
@@ -62,17 +63,6 @@ _TERMINAL_STATES: Mapping[ProcessKind, frozenset[str]] = {
     "negotiation": frozenset({"FINALIZED", "TERMINATED"}),
     "transfer": frozenset({"COMPLETED", "TERMINATED"}),
 }
-
-_CAPACITY_ERROR: type[WebhookTransportError] | None = getattr(_webhook, "CallbackCapacityError", None)
-"""The callback sender's capacity error, on *httk-serve* releases that have one.
-
-Later *httk-serve* releases raise ``CallbackCapacityError``, a
-``WebhookTransportError``, when a sender found no delivery slot in time, and
-``deliver_with_retries`` passes it on at once. *httk-serve* 2.1.5 has no such
-class: there the capacity case is never told apart, and the connector's own
-scheduler, which never runs more deliveries than the default sender's
-``max_concurrency``, keeps the default sender from waiting for capacity.
-"""
 
 HTTP_ENDPOINT_TYPE = "https://w3id.org/idsa/v4.1/HTTP"
 """Official DSP endpoint type used by HTTPS-pull data addresses."""
@@ -138,20 +128,25 @@ _CALLBACK_REASON = "callbackAddress must be an admissible HTTPS URL of bounded l
 
 
 def _is_capacity_error(error: WebhookTransportError) -> bool:
-    """Report whether a delivery failure is the sender's capacity error: the callback was never attempted."""
-    return _CAPACITY_ERROR is not None and isinstance(error, _CAPACITY_ERROR)
+    """Report whether a delivery failure is the sender's capacity error: the callback was never attempted.
+
+    A sender raises ``CallbackCapacityError`` when it found no delivery slot in
+    time, and ``deliver_with_retries`` passes it on at once.
+    """
+    return isinstance(error, CallbackCapacityError)
 
 
 def _callback_host(address: str) -> str:
     """Return the host of a stored callback address as the scheduler keys its per-host limit.
 
-    That key is the lowercase IDNA host name or address literal. Every stored
+    That key is *httk-serve*'s ``callback_host``: the canonical host, which is
+    also how the default poster keys its own per-host slots. Every stored
     address passed the same parse at admission; the address itself serves as
     the key should it not.
     """
     try:
         return callback_host(address)
-    except CallbackAddressRejected:
+    except WebhookTransportError:
         return address
 
 
@@ -189,8 +184,7 @@ def _https_callback(value: object, kind: ErrorKind, *, max_length: int, allow_pr
     """Admit the HTTPS callback base URL supplied by a consumer, without resolving its host.
 
     In order: at most ``max_length`` characters; an absolute HTTPS URL; and
-    [``check_callback_url``][mc_server.tier2.connector.callback_policy.check_callback_url],
-    which also refuses, unless ``allow_private_addresses``, rejected host
+    *httk-serve*'s ``check_callback_url``, which also refuses, unless ``allow_private_addresses``, rejected host
     literals, local host names and numeric IPv4 shorthands. A host name that
     resolves to a rejected address is refused only when a callback is sent.
     Every refusal carries the same fixed reason.
@@ -200,7 +194,7 @@ def _https_callback(value: object, kind: ErrorKind, *, max_length: int, allow_pr
     try:
         callback = https_url("callbackAddress", value, reject_query=True)
         check_callback_url(callback, allow_private_addresses=allow_private_addresses)
-    except (ValueError, CallbackAddressRejected):
+    except (ValueError, WebhookTransportError):
         raise DspProtocolError(kind, 400, _CALLBACK_REASON, code="invalid-callback") from None
     return callback
 
@@ -345,9 +339,10 @@ class ConnectorService:
         return self._limits
 
     def _new_default_sender(self) -> PinnedHttpsJsonPoster:
-        """Build the connector-owned callback poster, bounded by the ``callback_concurrency`` limit."""
+        """Build the connector-owned callback poster, bounded by the ``callback_concurrency`` limits."""
         return PinnedHttpsJsonPoster(
             max_concurrency=self._limits["callback_concurrency"],
+            max_concurrency_per_host=self._limits["callback_concurrency_per_host"],
             allow_private_addresses=self._allow_private_callback_addresses,
         )
 
@@ -364,20 +359,16 @@ class ConnectorService:
     def _close_default_sender(self) -> None:
         """Close the connector-owned callback poster at shutdown and put a fresh one in its place.
 
-        Later *httk-serve* releases give the poster a ``close`` that shuts down
-        its resolver thread pool for good, so the replacement keeps the
-        connector usable after an application restarts; *httk-serve* 2.1.5's
-        poster has nothing to close. A caller-supplied sender is left alone.
+        The poster's ``close`` shuts down its resolver thread pool for good, so
+        the replacement keeps the connector usable after an application
+        restarts. A caller-supplied sender is left alone.
         """
         poster = self._default_sender
         if poster is None:
             return
-        close = getattr(poster, "close", None)
-        if close is None:
-            return
         self._default_sender = self._new_default_sender()
         self._sender = self._default_sender
-        close()
+        poster.close()
 
     def _identifier(self, message: Mapping[str, object], name: str, kind: ErrorKind) -> str:
         """Read one consumer-supplied identifier field within the ``identifier_length`` limit."""
@@ -2020,17 +2011,14 @@ class ConnectorService:
         The message offer is only compared with the advertised one: the
         returned policy is the server's own serialization, so what is stored
         and later sent carries the server's member order and value types, never
-        the consumer's copy. *httk-serve* 2.1.5's ``freeze_json`` and
-        ``thaw_json`` recurse, so an offer nested too deeply for the
-        interpreter stack is refused as ``invalid-offer`` rather than raising
-        ``RecursionError``.
+        the consumer's copy.
         """
         if not isinstance(value, Mapping):
             raise DspProtocolError(kind, 400, "offer must be a JSON object", code="invalid-offer")
         try:
             frozen = freeze_json(value)
             policy = thaw_json(frozen)
-        except (TypeError, ValueError, RecursionError):
+        except (TypeError, ValueError):
             raise DspProtocolError(kind, 400, "offer must hold only JSON values", code="invalid-offer") from None
         if not isinstance(policy, dict):
             raise DspProtocolError(kind, 400, "offer must be a JSON object", code="invalid-offer")

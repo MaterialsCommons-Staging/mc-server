@@ -214,14 +214,31 @@ BODY_TOO_LARGE = "request body exceeds the size limit"
 
 _CONTENT_TYPE_REASON = "Content-Type must be application/json"
 _MALFORMED_REASON = "the request is malformed or does not conform to the operation's contract"
+_BODY_REASONS = frozenset(
+    {
+        "request body nests deeper than the limit",
+        "request body must not contain non-finite numbers",
+        "request body must not contain unpaired surrogates",
+    }
+)
+"""The request-body boundary reasons that are passed on as the error reason.
+
+These are the fixed texts with which *httk-serve*'s OpenAPI adapter reports a
+body breaking the ``json_depth`` limit or its strict JSON rules. A detail is
+used only when it equals one of them, so nothing else of the adapter's text,
+and nothing of the request, reaches a response.
+"""
 
 
-def schema_error(operation_id: str, *, status: int = 400, json_content_type: bool = True) -> DspProtocolError:
+def schema_error(
+    operation_id: str, *, status: int = 400, json_content_type: bool = True, detail: str = ""
+) -> DspProtocolError:
     """Convert an adapter request failure into an official protocol error with a fixed reason.
 
-    The reason comes from a closed table keyed on what is known without reading
-    the adapter's failure detail, which may quote the request: ``413`` is a body
-    over the size limit; otherwise a body operation's ``Content-Type`` that is
+    The reason comes from a closed table: ``413`` is a body over the size
+    limit; a body too deeply nested, or holding a non-finite number or a lone
+    surrogate, keeps the adapter's ``detail`` naming that rule, when it is one
+    of those fixed texts; otherwise a body operation's ``Content-Type`` that is
     not ``application/json`` is named as such, and any other failure gets one
     generic reason. The error carries no process identifiers; the HTTP adapter
     fills in those of the party's own addressed process, if any.
@@ -231,11 +248,15 @@ def schema_error(operation_id: str, *, status: int = 400, json_content_type: boo
         otherwise treated as ``400``.
     :param json_content_type: Whether the request's ``Content-Type`` is
         ``application/json``, or the operation takes no body.
+    :param detail: The adapter's failure detail, used only when it is one of
+        the fixed body-boundary reasons.
     :return: ``invalid-message`` error with status ``413`` or ``400``.
     """
     kind = error_kind(operation_id)
     if status == 413:
         return DspProtocolError(kind, 413, BODY_TOO_LARGE, code="invalid-message")
+    if detail in _BODY_REASONS:
+        return DspProtocolError(kind, 400, detail, code="invalid-message")
     reason = _MALFORMED_REASON if json_content_type else _CONTENT_TYPE_REASON
     return DspProtocolError(kind, 400, reason, code="invalid-message")
 

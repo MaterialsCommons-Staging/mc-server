@@ -1,16 +1,14 @@
 """Adapt the Tier 1 catalogue to the bundled OpenAPI contract."""
 
 from collections.abc import Callable, Mapping
-from contextlib import asynccontextmanager
 from functools import partial
 
-from httk.serve.http import ServeApp
+from httk.serve.http import HttpLimits, ServeApp
 from httk.serve.http.openapi import (
     OpenAPIRequest,
     OpenAPIRequestError,
     OpenAPIResponse,
     OperationBinding,
-    OperationContext,
     create_openapi_app,
     operation,
 )
@@ -27,13 +25,11 @@ from .errors import (
     DspRoute,
     classify_route,
     error_document,
-    error_kind,
     process_error_document,
     process_not_found,
     protocol_error_document,
     schema_error,
 )
-from .messages import BODY_TOO_DEEP, check_json_body
 from .validation import tier1_contract
 
 type OwnProcess = Callable[[], tuple[str, str]]
@@ -94,24 +90,23 @@ def _is_json_media_type(content_type: str | None) -> bool:
 def request_error(error: OpenAPIRequestError, own_process: tuple[str, str] = _NO_PROCESS) -> OpenAPIResponse:
     """Convert a neutral request-validation failure to a DSP error response.
 
-    The adapter's ``detail`` is never used, since *httk-serve* 2.1.5 quotes the
-    request in it: the reason comes from the closed table of
-    [``schema_error``][mc_server.tier1.errors.schema_error]. The status is the
-    error's ``status`` (``413`` for an oversized body, from adapters that report
-    it), and ``400`` otherwise.
+    The reason comes from the closed table of
+    [``schema_error``][mc_server.tier1.errors.schema_error], which passes on
+    only the adapter's fixed body-boundary reasons. The status is ``413`` for an
+    oversized body and ``400`` otherwise.
 
     :param error: Request failure reported by the OpenAPI adapter.
     :param own_process: Stored identifiers of the party's own addressed process, or empty ones.
     :return: 400 or 413 response carrying the operation's DSP error document.
     """
-    status = getattr(error, "status", 400)
     json_content_type = error.operation.request_schema is None or _is_json_media_type(
         error.request.header("content-type")
     )
     protocol_error = schema_error(
         error.operation.operation_id,
-        status=status if status == 413 else 400,
+        status=413 if error.status == 413 else 400,
         json_content_type=json_content_type,
+        detail=error.detail,
     )
     return _protocol_error_response(protocol_error, own_process)
 
@@ -132,28 +127,6 @@ def adapt_protocol_error(
     if not isinstance(error, DspProtocolError):
         raise TypeError("DSP exception adapter received a non-DSP exception")
     return _protocol_error_response(error, own_process)
-
-
-def adapt_recursion_error(
-    error: Exception, request: OpenAPIRequest, own_process: tuple[str, str] = _NO_PROCESS
-) -> OpenAPIResponse:
-    """Answer a request whose body nests too deeply for the interpreter stack with a ``400``.
-
-    *httk-serve* 2.1.5 parses and validates request bodies without a nesting
-    bound, so a deeply nested body raises ``RecursionError`` there; register
-    this under ``RecursionError``. The answer is the operation area's
-    ``invalid-message`` error with a fixed reason.
-
-    :param error: Exception raised while serving the request.
-    :param request: Request that failed.
-    :param own_process: Stored identifiers of the party's own addressed process, or empty ones.
-    :return: 400 response carrying the operation's DSP error document.
-    :raises TypeError: If ``error`` is not a ``RecursionError``.
-    """
-    if not isinstance(error, RecursionError):
-        raise TypeError("recursion adapter received another exception")
-    kind = error_kind(request.operation.operation_id)
-    return _protocol_error_response(DspProtocolError(kind, 400, BODY_TOO_DEEP, code="invalid-message"), own_process)
 
 
 def route_error_document(
@@ -266,11 +239,9 @@ def install_route_error_handlers(app: ServeApp, own_process: OwnProcess | None =
     app.add_exception_handler(Exception, partial(_internal_error, own_process=own_process))
 
 
-@asynccontextmanager
-async def _json_boundary(max_depth: int, request: OpenAPIRequest):
-    """Check a parsed request body against the JSON boundary before the operation runs."""
-    check_json_body(request.body, error_kind(request.operation.operation_id), max_depth)
-    yield OperationContext(extras={})
+def _adapter_limits(limits: Mapping[str, int]) -> HttpLimits:
+    """Return the OpenAPI adapter's body limits taken from mc-server's resolved limits."""
+    return {"request_body_bytes": limits["request_body_bytes"], "json_depth": limits["json_depth"]}
 
 
 def create_tier1_app(
@@ -284,11 +255,13 @@ def create_tier1_app(
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     No response carries a value taken from the request: error reasons are
-    fixed server text. A catalogue request body nested deeper than the
-    ``json_depth`` limit, or holding a non-finite number or a lone surrogate,
-    answers ``400``, as does one too deep for the interpreter stack. The
-    ``request_body_bytes`` limit is enforced by the composing server's request
-    boundary (see [``RequestBoundary``][mc_server.boundary.RequestBoundary]), not here.
+    fixed server text. The OpenAPI adapter reads a catalogue request body within
+    the ``request_body_bytes`` limit (``413`` beyond it) and parses it as strict
+    JSON within the ``json_depth`` limit: a body nested deeper, or holding a
+    non-finite number or a lone surrogate, answers ``400``. The composing
+    server's request boundary (see
+    [``RequestBoundary``][mc_server.boundary.RequestBoundary]) also enforces
+    ``request_body_bytes`` for every application.
 
     :param catalogue: Catalogue service whose operations are exposed.
     :param debug: Whether Starlette debug responses are enabled for unexpected
@@ -309,8 +282,8 @@ def create_tier1_app(
         tier1_contract(),
         catalogue_operations(catalogue),
         request_error_handler=request_error,
-        exception_handlers={DspProtocolError: adapt_protocol_error, RecursionError: adapt_recursion_error},
-        request_scope=partial(_json_boundary, resolved["json_depth"]),
+        exception_handlers={DspProtocolError: adapt_protocol_error},
+        limits=_adapter_limits(resolved),
         debug=debug,
         path_converters={"id": "path"},
     )
@@ -321,7 +294,6 @@ def create_tier1_app(
 __all__ = [
     "OwnProcess",
     "adapt_protocol_error",
-    "adapt_recursion_error",
     "catalogue_operations",
     "create_tier1_app",
     "install_route_error_handlers",

@@ -1,11 +1,10 @@
 """The untrusted-input boundary: limits, body size, JSON shape, identifiers, party, callbacks and routing guards.
 
-These checks run unchanged on the released *httk-serve* 2.1.5 and on newer
-releases: the boundary is mc-server's own code.
+The boundary is mc-server's own request guard together with *httk-serve*'s
+(2.1.6 or later) OpenAPI adapter limits, composition and callback policy.
 """
 
 import asyncio
-import ipaddress
 import json
 import logging
 from collections.abc import Sequence
@@ -13,6 +12,12 @@ from types import MappingProxyType
 from typing import Any
 
 import pytest
+from httk.serve.http.webhook import (
+    WebhookTransportError,
+    callback_host,
+    check_callback_url,
+    is_public_unicast_address,
+)
 from httk.serve.jsondata import JsonValue
 from starlette.testclient import TestClient
 from starlette.types import Message, Scope
@@ -36,14 +41,6 @@ from mc_server.tier1 import Tier1Config, create_tier1_app
 from mc_server.tier1.errors import DspProtocolError
 from mc_server.tier2 import create_data_plane_app, create_dsp_app
 from mc_server.tier2.connector import service as service_module
-from mc_server.tier2.connector.callback_policy import (
-    _REJECTED_NETWORKS,
-    CallbackAddressRejected,
-    _embedded_ipv4,
-    callback_host,
-    check_callback_url,
-    is_public_unicast_address,
-)
 from mc_server.tier2.connector.service import ConnectorService
 
 BASE = "https://provider.example"
@@ -118,8 +115,7 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
     provider = app.state.prototype_provider
     assert dict(provider.limits) == {**DEFAULT_LIMITS, "callback_concurrency": 7, "identifier_length": 9}
     assert provider.connector.limits == provider.limits
-    # The default poster takes the global bound only: 2.1.5 has no per-host bound.
-    assert posters == [{"max_concurrency": 7, "allow_private_addresses": False}]
+    assert posters == [{"max_concurrency": 7, "max_concurrency_per_host": 4, "allow_private_addresses": False}]
     [boundary] = [middleware for middleware in app.user_middleware if middleware.cls is RequestBoundary]
     assert boundary.kwargs == {
         "request_body_bytes": DEFAULT_LIMITS["request_body_bytes"],
@@ -127,7 +123,7 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
         "json_error_paths": ("/dsp/session",),
     }
     create_app(BASE, allow_private_callback_addresses=True)
-    assert posters[-1] == {"max_concurrency": 32, "allow_private_addresses": True}
+    assert posters[-1] == {"max_concurrency": 32, "max_concurrency_per_host": 4, "allow_private_addresses": True}
     # A caller-supplied sender is used as given.
     posters.clear()
 
@@ -415,7 +411,7 @@ def _disconnecting(app: Any, scope: Scope) -> list[Message]:
 def test_a_client_that_disconnects_mid_body_gets_nothing_and_raises_nothing(
     path: str, authorized: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """On the released 2.1.5 the adapter raises ``ClientDisconnect``; nothing escapes or is logged above DEBUG."""
+    """A client that disconnects mid-body gets no response; nothing escapes or is logged above DEBUG."""
     app = create_app(BASE)
     headers = [_JSON, ("Transfer-Encoding", "chunked")]
     if authorized:
@@ -764,7 +760,7 @@ def test_refused_callback_addresses_create_nothing(url: str) -> None:
 def test_callback_admission_refuses_every_listed_form_directly() -> None:
     assert len(_REFUSED_CALLBACKS) >= 40
     for url in _REFUSED_CALLBACKS:
-        with pytest.raises(CallbackAddressRejected) as refusal:
+        with pytest.raises(WebhookTransportError) as refusal:
             check_callback_url(url)
         assert url not in str(refusal.value)
     for url in (
@@ -779,7 +775,7 @@ def test_callback_admission_refuses_every_listed_form_directly() -> None:
     for url in ("https://localhost:8443/", "https://127.0.0.1/x", "https://[::1]/x", "https://10.0.0.1/x"):
         check_callback_url(url, allow_private_addresses=True)
     for url in ("http://localhost/", "https://localhost/?x", "https://u@localhost/"):
-        with pytest.raises(CallbackAddressRejected):
+        with pytest.raises(WebhookTransportError):
             check_callback_url(url, allow_private_addresses=True)
 
 
@@ -794,9 +790,9 @@ def test_callback_host_keys_are_canonical() -> None:
     assert callback_host("https://[2606:4700::1111]:8443/cb") == "2606:4700::1111"
     assert callback_host("https://b\u00fccher.example/cb") == "xn--bcher-kva.example"
     for url in ("https://[fe80::1%25eth0]/cb", "https://consumer_example/cb", "http://consumer.example/"):
-        with pytest.raises(CallbackAddressRejected):
+        with pytest.raises(WebhookTransportError):
             callback_host(url)
-        with pytest.raises(CallbackAddressRejected):
+        with pytest.raises(WebhookTransportError):
             check_callback_url(url, allow_private_addresses=True)
 
 
@@ -828,60 +824,12 @@ def test_private_callback_addresses_are_admitted_only_when_allowed() -> None:
         ConnectorService(create_app(BASE).state.prototype_provider.catalog, allow_private_callback_addresses=1)  # type: ignore[arg-type]
 
 
-def test_the_rejected_network_table_is_pinned() -> None:
-    """The explicit table, independent of the interpreter's ``is_global``, on every Python version."""
-    assert [str(network) for network in _REJECTED_NETWORKS] == [
-        "0.0.0.0/8",
-        "10.0.0.0/8",
-        "100.64.0.0/10",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "172.16.0.0/12",
-        "192.0.0.0/24",
-        "192.0.2.0/24",
-        "192.88.99.0/24",
-        "192.168.0.0/16",
-        "198.18.0.0/15",
-        "198.51.100.0/24",
-        "203.0.113.0/24",
-        "224.0.0.0/4",
-        "240.0.0.0/4",
-        "::/128",
-        "::1/128",
-        "::/96",
-        "::ffff:0:0/96",
-        "::ffff:0:0:0/96",
-        "64:ff9b::/96",
-        "64:ff9b:1::/48",
-        "100::/64",
-        "2001::/32",
-        "2001:2::/48",
-        "2001:10::/28",
-        "2001:20::/28",
-        "2001:db8::/32",
-        "2002::/16",
-        "3fff::/20",
-        "5f00::/16",
-        "fc00::/7",
-        "fe80::/10",
-        "fec0::/10",
-        "ff00::/8",
-    ]
+def test_callback_address_policy_is_httk_serves() -> None:
+    """mc-server admits callbacks with *httk-serve*'s public policy; its table is pinned in *httk-serve*'s tests."""
     for address in ("8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "2a00:1450:4001::1"):
         assert is_public_unicast_address(address), address
     for address in ("127.0.0.1", "::ffff:7f00:1", "64:ff9b::a00:1", "fe80::1%eth0", "not an address", "", None):
         assert not is_public_unicast_address(address), address  # type: ignore[arg-type]
-    # Embedded IPv4 addresses are extracted from every standard embedding and re-checked.
-    assert _embedded_ipv4(ipaddress.IPv6Address("64:ff9b:1:7f00:0:100::")) == (ipaddress.IPv4Address("127.0.0.1"),)
-    assert ipaddress.IPv4Address("8.8.8.8") in _embedded_ipv4(ipaddress.IPv6Address("2002:808:808::"))
-    # Teredo carries the server (bits 32 to 63) and the client, inverted, in the last 32 bits.
-    assert _embedded_ipv4(ipaddress.IPv6Address("2001:0:4136:e378:8000:63bf:80ff:fffe")) == (
-        ipaddress.IPv4Address("65.54.227.120"),
-        ipaddress.IPv4Address("127.0.0.1"),
-    )
-
-
-# --- offers ---------------------------------------------------------------------------------------------------
 
 
 def test_the_stored_and_resent_offer_is_the_servers_own_serialization() -> None:

@@ -117,9 +117,10 @@ Unrouted paths, unsupported methods and unexpected failures under `/dsp` and
 
 ## Untrusted input
 
-Every request is untrusted. The rules below hold on every mount, with the
-released *httk-serve* 2.1.5 and with later releases, because mc-server
-enforces them itself.
+Every request is untrusted. The rules below hold on every mount. mc-server
+enforces them in its own request boundary and DSP layer, and through
+*httk-serve*'s (2.1.6 or later) OpenAPI adapter, composition and callback
+poster.
 
 **Limits.** `create_app(..., limits={...})` takes one optional dictionary;
 omitted keys keep their defaults, an unknown key or a value that is not a
@@ -132,7 +133,7 @@ positive `int` is refused at construction.
 | `identifier_length` | 1024 | a consumer-supplied `consumerPid` or `agreementId` |
 | `url_length` | 2048 | a `callbackAddress` |
 | `callback_concurrency` | 32 | automatic callbacks being delivered at once by the connector's scheduler; also the default sender's concurrent deliveries |
-| `callback_concurrency_per_host` | 4 | automatic callbacks being delivered at once to one callback host |
+| `callback_concurrency_per_host` | 4 | automatic callbacks being delivered at once to one callback host; also the default sender's concurrent deliveries to one host |
 | `processes_per_party` | 1000 | retained negotiations and transfers of one session, in any state, terminal and finalized ones included |
 | `processes` | 100000 | retained negotiations and transfers in total |
 | `pending_callbacks_per_party` | 16 | automatic callbacks of one session admitted and not yet delivered; expiry terminations of one session are bounded by the same number, counted separately |
@@ -281,14 +282,13 @@ afterwards creates a new transfer with a new `providerPid` and a new start.
 Records keep the time they became terminal; when the clock fails then, the
 failure is logged and the next eviction run sets that time to its own.
 
-**Pending an *httk-serve* release.** The default callback sender is
-*httk-serve*'s `PinnedHttpsJsonPoster`. In 2.1.5 it checks the addresses a
-callback host resolves to with the interpreter's `is_global`, which admits a
-NAT64 address embedding a private IPv4 address, and it resolves through the
-event loop's unbounded default executor. These close with the next
-*httk-serve* release; mc-server itself already applies its own table to
-literal addresses at admission, and its scheduler already enforces
-`callback_concurrency_per_host` with either release.
+**Callback delivery.** The default callback sender is *httk-serve*'s
+`PinnedHttpsJsonPoster`, bounded by `callback_concurrency` overall and by
+`callback_concurrency_per_host` per host, as mc-server's scheduler is. It
+checks every address a callback host resolves to against an explicit table
+of rejected networks, including IPv4 addresses embedded in IPv6 ones, and
+resolves in its own bounded thread pool. Callback addresses are admitted with
+*httk-serve*'s `check_callback_url` before anything is stored.
 
 !!! tip "Quick links"
 

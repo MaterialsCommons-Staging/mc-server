@@ -25,7 +25,6 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mc_server.tier1 import (
     adapt_protocol_error,
-    adapt_recursion_error,
     catalogue_operations,
     install_route_error_handlers,
     request_error,
@@ -38,7 +37,7 @@ from mc_server.tier1.errors import (
     error_kind,
     process_not_found,
 )
-from mc_server.tier1.messages import check_json_body, is_visible_ascii_identifier
+from mc_server.tier1.messages import is_visible_ascii_identifier
 
 from .connector.service import AutomaticBatch
 from .provider import MCDSPProvider
@@ -111,7 +110,6 @@ async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
     """
     extras: dict[str, object] = {}
     kind = error_kind(request.operation.operation_id)
-    check_json_body(request.body, kind, provider.limits["json_depth"])
     consumer = _CONSUMER.get()
     if kind != "catalog":
         if consumer is None:
@@ -178,11 +176,6 @@ def _adapt_protocol_error(error: Exception, request: OpenAPIRequest) -> OpenAPIR
     if response.status == 429:
         return replace(response, headers={**response.headers, "Retry-After": str(_RETRY_AFTER_SECONDS)})
     return response
-
-
-def _adapt_recursion_error(error: Exception, request: OpenAPIRequest) -> OpenAPIResponse:
-    """Answer a body too deep for the interpreter stack, carrying no process identifier but the party's own."""
-    return adapt_recursion_error(error, request, _own_process())
 
 
 class _ConsumerGate:
@@ -334,12 +327,14 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     authenticated party's own process that the path addresses; otherwise both
     are ``""``. The single exception is protocol-required: a party's own
     ``consumerPid``, which it chose, appears in the documents of its own
-    processes. A request body nested deeper than the ``json_depth`` of
-    [``limits``][mc_server.tier2.provider.MCDSPProvider.limits], or holding a
-    non-finite number or a lone surrogate, answers ``400``, as does one too
-    deep for the interpreter stack. The ``request_body_bytes`` limit is
-    enforced by the composing server's request boundary (see
-    [``RequestBoundary``][mc_server.boundary.RequestBoundary]), not here. A
+    processes. The OpenAPI adapter reads a request body within the
+    ``request_body_bytes`` of
+    [``limits``][mc_server.tier2.provider.MCDSPProvider.limits] (``413``
+    beyond it) and parses it as strict JSON within their ``json_depth``: a
+    body nested deeper, or holding a non-finite number or a lone surrogate,
+    answers ``400``. The composing server's request boundary (see
+    [``RequestBoundary``][mc_server.boundary.RequestBoundary]) also enforces
+    ``request_body_bytes`` for every application. A
     request that the connector's process or pending-callback limits refuse
     answers ``429`` with ``Retry-After: 30`` (see
     [``request_negotiation``][mc_server.tier2.connector.service.ConnectorService.request_negotiation]);
@@ -350,8 +345,8 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     expired (see
     [``sweep_expired``][mc_server.tier2.connector.service.ConnectorService.sweep_expired]).
     Several applications may serve one provider; when the last of them shuts
-    down, the connector's own default callback poster is closed, where the
-    *httk-serve* release can close it, and replaced, so that a restarted
+    down, the connector's own default callback poster is closed and
+    replaced, so that a restarted
     application still delivers callbacks. Requests that reach no operation answer with DSP JSON error
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
@@ -389,7 +384,11 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
         contract,
         _operations(provider),
         request_error_handler=_request_error,
-        exception_handlers={DspProtocolError: _adapt_protocol_error, RecursionError: _adapt_recursion_error},
+        exception_handlers={DspProtocolError: _adapt_protocol_error},
+        limits={
+            "request_body_bytes": provider.limits["request_body_bytes"],
+            "json_depth": provider.limits["json_depth"],
+        },
         request_scope=partial(_scope, provider),
         scope_names=("_automatic_batch", "consumer", "consumer_expires_at"),
         lifespan=lifespan,

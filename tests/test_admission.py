@@ -20,8 +20,13 @@ from functools import cache, partial
 from typing import Any, Self
 
 import pytest
-from httk.serve.http import webhook
-from httk.serve.http.webhook import PinnedHttpsJsonPoster, WebhookSender, WebhookTransportError, _ResolvedAddress
+from httk.serve.http.webhook import (
+    CallbackCapacityError,
+    PinnedHttpsJsonPoster,
+    WebhookSender,
+    WebhookTransportError,
+    _ResolvedAddress,
+)
 from httk.serve.jsondata import JsonValue, freeze_json
 from starlette.testclient import TestClient
 from test_tier2_sessions import (
@@ -63,43 +68,6 @@ REASONS = {
 }
 
 
-class _StandInCapacityError(WebhookTransportError):
-    """The sender's capacity error where *httk-serve* (2.1.5) has none."""
-
-
-CAPACITY_ERROR: type[WebhookTransportError] = getattr(webhook, "CallbackCapacityError", _StandInCapacityError)
-
-
-async def _deliver_with_retries(
-    sender: WebhookSender, url: str, document: dict[str, JsonValue], *, attempts: int = 2
-) -> None:
-    """``deliver_with_retries`` as later *httk-serve* releases define it: a capacity error propagates at once."""
-    failure = WebhookTransportError("callback delivery was not attempted")
-    for _attempt in range(attempts):
-        try:
-            status = await sender(url, document)
-        except CAPACITY_ERROR:
-            raise
-        except WebhookTransportError as error:
-            failure = error
-            continue
-        except Exception as error:
-            failure = WebhookTransportError(f"callback transport failed: {error.__class__.__name__}")
-            continue
-        if 200 <= status < 300:
-            return
-        failure = WebhookTransportError(f"callback returned HTTP {status}")
-    raise failure
-
-
-@pytest.fixture(autouse=True)
-def _capacity_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    """On *httk-serve* 2.1.5, give the connector the capacity error of later releases, detected structurally."""
-    if CAPACITY_ERROR is _StandInCapacityError:
-        monkeypatch.setattr(service_module, "_CAPACITY_ERROR", _StandInCapacityError)
-        monkeypatch.setattr(service_module, "deliver_with_retries", _deliver_with_retries)
-
-
 class Clock:
     """Settable connector clock."""
 
@@ -126,7 +94,7 @@ class Tarpit:
         self.calls.append((url, document))
         if self.capacity_errors:
             self.capacity_errors -= 1
-            raise CAPACITY_ERROR("no delivery slot became free in time")
+            raise CallbackCapacityError("no delivery slot became free in time")
         if url.startswith(TARPIT):
             event = asyncio.Event()
             self.waiting.append(event)
@@ -1007,50 +975,6 @@ def test_the_termination_after_a_failed_callback_is_a_separate_background_delive
 # Capacity errors of the callback sender.
 
 
-def test_without_a_capacity_error_class_a_capacity_failure_is_a_consumer_failure(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """The *httk-serve* 2.1.5 branch: with no capacity error class, nothing is told apart by its name.
-
-    The real ``deliver_with_retries`` is used. A failure named like a capacity error is the consumer's: the
-    callback fails, the provider terminates the process with ``callback-failed``, and nothing is deferred.
-    """
-    monkeypatch.setattr(service_module, "_CAPACITY_ERROR", None)
-    monkeypatch.setattr(service_module, "deliver_with_retries", webhook.deliver_with_retries)
-    deferred: list[object] = []
-
-    class SpyDeferredDelivery(DeferredDelivery):
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            deferred.append(args)
-            super().__init__(*args, **kwargs)
-
-    monkeypatch.setattr(service_module, "DeferredDelivery", SpyDeferredDelivery)
-    calls: list[str] = []
-
-    async def sender(_url: str, document: dict[str, JsonValue]) -> int:
-        calls.append(str(document["@type"]))
-        if "Termination" in str(document["@type"]):
-            return 204
-        raise CAPACITY_ERROR("no delivery slot became free in time")
-
-    async def exercise() -> None:
-        connector = _connector(sender)
-        pid = await _negotiation(connector, ALICE, automatic=True)
-        await connector.drain_automatic()
-        # Later releases' deliver_with_retries passes their capacity error on at once; 2.1.5's retries it.
-        attempts = 1 if CAPACITY_ERROR is not _StandInCapacityError else 2
-        assert calls == ["ContractAgreementMessage"] * attempts + ["ContractNegotiationTerminationMessage"]
-        record = connector._state._negotiations[pid]
-        assert (record.state, record.pending_transition, record.delivery.out_of_sync) == ("TERMINATED", None, False)
-        assert record.terminal_at == NOW
-        _assert_scheduler_idle(_scheduler(connector))
-
-    with caplog.at_level(logging.WARNING, logger=LOGGER):
-        asyncio.run(exercise())
-    assert deferred == []
-    assert not any("no capacity" in record.getMessage() for record in caplog.records)
-
-
 def test_a_capacity_error_queues_the_callback_again_behind_its_party() -> None:
     async def exercise() -> None:
         tarpit = Tarpit()
@@ -1711,7 +1635,7 @@ class RandomSender:
     async def __call__(self, _url: str, _document: dict[str, JsonValue]) -> int:
         draw = self.rng.random()
         if draw < 0.15:
-            raise CAPACITY_ERROR("no delivery slot became free in time")
+            raise CallbackCapacityError("no delivery slot became free in time")
         if draw < 0.30:
             raise WebhookTransportError("the consumer could not be reached")
         if draw < 0.45:

@@ -1,8 +1,9 @@
 """Bounded, per-party round-robin scheduling of the connector's automatic callbacks.
 
 This is mc-server's own copy of *httk-serve*'s DSP callback scheduler
-(``httk/serve/dsp/_scheduler.py`` at *httk-serve* commit c8c6f99), so that it
-holds on the released *httk-serve* 2.1.5 too. It differs from that commit only
+(``httk/serve/dsp/_scheduler.py`` at *httk-serve* commit c8c6f99): mc-server
+keeps its own DSP implementation rather than importing *httk-serve*'s, so the
+two can evolve independently. It differs from that commit only
 in its imports and docstring markup, and in one fix: ``abandon`` reports how
 many deliveries it dropped or cancelled, so that eviction stops waiting for a
 process that is only held for a response. A connector schedules every

@@ -26,22 +26,22 @@ at the session endpoint with its ``{"error"}`` object, otherwise under ``/dsp``
 with the DSP error document of the path's area, and elsewhere with fixed plain
 text. No response carries a value taken from the request;
 the single exception is a consumer's own ``consumerPid`` in the documents of its
-own processes. No application of the composition redirects a trailing-slash
-path, so no ``Location`` header is ever built from the request's ``Host``.
+own processes. A bare mount path redirects to its trailing-slash form with
+a ``Location`` built from the deployment's ``root_path`` only (*httk-serve*'s
+``compose_asgi_apps``), so no ``Location`` header is ever built from the
+request's ``Host``.
 """
 
 import hashlib
 import os
 from pathlib import Path
-from urllib.parse import quote
 
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
 from httk.serve.http.webhook import WebhookSender
 from httk.store import Backend, SqlStore
-from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -143,29 +143,6 @@ def _dcat_ap_discovery(provider: MCDSPProvider) -> DcatAPDiscoveryService:
         service_id=service.id,
         dsp_version_discovery=f"{catalogue.config.connector_root_url}/.well-known/dspace-version",
     )
-
-
-_REDIRECTED_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-"""Methods redirected from a mount path to its slash form; ``307`` keeps the method and body."""
-
-
-def _slash_redirect(path: str):
-    """Return an endpoint answering ``307`` from a mount path to its slash form.
-
-    The ``Location`` is the deployment's ``root_path`` (server configuration)
-    without trailing slashes, followed by the mount path and ``/``: no part of
-    it, and not the query, comes from the request. Stripping the slashes keeps
-    a ``root_path`` of ``/`` from producing ``//mount/``, which a browser
-    reads as a network-path reference to the host ``mount``.
-    """
-    target = path + "/"
-
-    async def redirect(request: Request) -> Response:
-        root_path = str(request.scope.get("root_path", "")).rstrip("/")
-        location = quote(f"{root_path}{target}", safe="/!$&'()*+,;=:@-._~")
-        return Response(status_code=307, headers={"Location": location})
-
-    return redirect
 
 
 def create_app(
@@ -319,8 +296,6 @@ def create_app(
         allow_private_callback_addresses=allow_private_callback_addresses,
     )
     files = create_file_map_app({"/dataset1.csv": DATASET1, "/dataset2.json": DATASET2})
-    # Starlette would build a trailing-slash redirect's Location from the request's Host.
-    files.router.redirect_slashes = False
     mounts = [
         ASGIAppMount("/files", files),
         ASGIAppMount(
@@ -335,17 +310,9 @@ def create_app(
         ),
     ]
     app = compose_asgi_apps(mounts, root=ASGIAppMount("/", create_discovery_app(lambda: _dcat_ap_discovery(provider))))
-    # A bare mount path redirects to its slash form, with a Location built from
-    # configuration only (newer httk-serve does the same; httk-serve 2.1.5 would
-    # otherwise answer 404 once Starlette's Host-derived slash redirect is off).
-    for mount in mounts:
-        app.router.routes.insert(
-            0, Route(mount.path, endpoint=_slash_redirect(mount.path), methods=_REDIRECTED_METHODS)
-        )
     # An exact-path route ahead of the mounts: Mount("/dsp") would otherwise take the
     # request, and a Mount("/dsp/session") never matches the bare path.
     app.router.routes.insert(0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions))))
-    app.router.redirect_slashes = False
     app.add_middleware(
         RequestBoundary,
         request_body_bytes=resolved_limits["request_body_bytes"],
