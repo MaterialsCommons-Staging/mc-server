@@ -164,6 +164,14 @@ format = "pymdownx.superfences.fence_code_format"
 [project.markdown_extensions.toc]
 permalink = true
 
+# Not a Zensical default: includes packaged files, such as the session
+# endpoint's OpenAPI contract and schemas, into pages verbatim, so the docs
+# show the served contract rather than a copy. Paths are relative to the
+# repository root, and a missing file fails the build.
+[project.markdown_extensions.pymdownx.snippets]
+base_path = ["."]
+check_paths = true
+
 [project.extra.version]
 provider = "mike"
 

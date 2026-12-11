@@ -51,7 +51,12 @@ INTENTIONAL_OVERRIDES = {
 }
 
 # Extensions this project adds on top of the defaults.
-PROJECT_ADDITIONS = {}
+PROJECT_ADDITIONS = {
+    "pymdownx.snippets": (
+        "includes packaged files such as the session endpoint's OpenAPI contract "
+        "and schemas into the docs verbatim, so they cannot drift from the source"
+    ),
+}
 
 
 def load_converter():

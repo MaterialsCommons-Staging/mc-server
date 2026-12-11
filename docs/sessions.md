@@ -12,7 +12,9 @@ provider issues anonymous session tokens over a public endpoint.
   `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The field names are borrowed from OAuth 2.0, but
   this is not an OAuth 2.0 token endpoint. Clients find it by convention: it is
   `<root>/session` for the version-discovery root `<root>` (here `/dsp`), outside
-  the versioned DSP paths. Other methods answer `405` with `Allow: POST`.
+  the versioned DSP paths. Other methods answer `405` with `Allow: POST`. The
+  endpoint is declared by an OpenAPI contract with JSON Schemas for its
+  responses; see [The session endpoint contract](#the-session-endpoint-contract).
 - **Discovery.** The provider's entry in `/dsp/.well-known/dspace-version`
   carries `"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
@@ -94,6 +96,31 @@ provider issues anonymous session tokens over a public endpoint.
 
   This mirrors how the Eclipse Dataspace Components connector ends a process
   whose termination message cannot be delivered.
+
+## The session endpoint contract
+
+The session endpoint is served from this OpenAPI contract, which ships with
+the `mc_server.anonymous_session` package (`session_contract()` loads it). Its
+path is relative to the DSP version-discovery root, so `/session` is served at
+`/dsp/session`. Every token response is checked against its schema before it is
+sent.
+
+```yaml title="src/mc_server/anonymous_session/openapi.yaml"
+--8<-- "src/mc_server/anonymous_session/openapi.yaml"
+```
+
+The token response:
+
+```json title="src/mc_server/anonymous_session/schemas/token-response-schema.json"
+--8<-- "src/mc_server/anonymous_session/schemas/token-response-schema.json"
+```
+
+Every error answer, whether from the endpoint or from the server's request
+boundary at its path, is one fixed code:
+
+```json title="src/mc_server/anonymous_session/schemas/error-schema.json"
+--8<-- "src/mc_server/anonymous_session/schemas/error-schema.json"
+```
 
 ## Departures and gaps
 

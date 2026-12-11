@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/token-response",
+  "title": "Anonymous-session token response",
+  "type": "object",
+  "required": ["access_token", "token_type", "expires_in"],
+  "additionalProperties": false,
+  "properties": {
+    "access_token": {
+      "description": "The opaque bearer token, in unpadded base64url.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "token_type": {"const": "Bearer"},
+    "expires_in": {
+      "description": "Seconds for which the token stays valid, at least.",
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

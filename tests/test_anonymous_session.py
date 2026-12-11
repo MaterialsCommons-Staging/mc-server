@@ -18,6 +18,7 @@ from mc_server.anonymous_session import (
     SessionChallenge,
     SessionIdentity,
     create_anonymous_session_app,
+    session_contract,
 )
 
 KEY = bytes(range(32))
@@ -277,23 +278,66 @@ def test_session_app_answers_unexpected_failures_with_a_json_internal_error() ->
     app = create_anonymous_session_app(_sessions(clock))
     clock.now = START.replace(tzinfo=None)
     with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.post("/")
+        response = client.post("/session")
         assert response.status_code == 500
         assert response.headers["content-type"] == "application/json"
         assert response.headers["cache-control"] == "no-store"
         assert response.json() == {"error": "internal_error"}
 
 
-def test_standalone_session_app_answers_any_path_and_rejects_other_issuers() -> None:
+def test_standalone_session_app_serves_its_contract_path_and_rejects_other_issuers() -> None:
+    """Standalone, the application answers ``/session`` below its ``root_path``, and nothing else."""
     with TestClient(create_anonymous_session_app(_sessions())) as client:
-        assert client.post("/").status_code == 200
-        assert client.get("/").status_code == 405
-        unrouted = client.post("/a%0Ab")
-        assert unrouted.status_code == 404
-        assert unrouted.headers["cache-control"] == "no-store"
-        assert unrouted.json() == {"error": "not_found"}
+        assert client.post("/session").status_code == 200
+        wrong_method = client.get("/session")
+        assert wrong_method.status_code == 405
+        assert wrong_method.headers["allow"] == "POST"
+        assert wrong_method.json() == {"error": "method_not_allowed"}
+        for path in ("/", "/session/"):
+            unrouted = client.post(path)
+            assert unrouted.status_code == 404, path
+            assert unrouted.headers["cache-control"] == "no-store"
+            assert unrouted.json() == {"error": "not_found"}
+        # httk-serve's guard answers a control character before routing; composed, the boundary answers first.
+        assert client.post("/a%0Ab").status_code == 404
+    with TestClient(create_anonymous_session_app(_sessions()), root_path="/dsp") as client:
+        assert client.post("/dsp/session").status_code == 200
     with pytest.raises(TypeError):
         create_anonymous_session_app(object())  # type: ignore[arg-type]
+
+
+def test_the_contract_declares_the_endpoint_and_its_schemas() -> None:
+    contract = session_contract()
+    document = contract.document()
+    assert list(document["paths"]) == ["/session"]
+    assert list(document["paths"]["/session"]) == ["post"]
+    operation = document["paths"]["/session"]["post"]
+    assert "requestBody" not in operation
+    assert set(operation["responses"]) == {"200", "400", "413", "500"}
+    with TestClient(create_anonymous_session_app(_sessions())) as client:
+        issued = client.post("/session").json()
+        refused = client.get("/session").json()
+    token_schema = "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/token-response"
+    error_schema = "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error"
+    contract.validate(token_schema, issued)
+    contract.validate(error_schema, refused)
+    # Every error code the boundary or the application can answer is in the schema.
+    for code in ("invalid_request", "not_found", "method_not_allowed", "content_too_large", "internal_error"):
+        contract.validate(error_schema, {"error": code})
+
+
+def test_a_token_response_breaking_its_schema_is_never_sent() -> None:
+    """The adapter checks each response against the contract: a malformed token becomes a bare internal error."""
+
+    class Broken(AnonymousSessions):
+        def issue(self) -> str:
+            return "not base64url!"
+
+    with TestClient(create_anonymous_session_app(Broken(key=KEY)), raise_server_exceptions=False) as client:
+        response = client.post("/session")
+    assert response.status_code == 500
+    assert response.json() == {"error": "internal_error"}
+    assert "not base64url" not in response.text
 
 
 def _loaded_after_import(package: str) -> set[str]:

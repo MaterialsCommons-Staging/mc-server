@@ -133,8 +133,11 @@ def _route_path(scope: Scope) -> str:
 class _SessionEndpoint:
     """Serve the session application at exactly ``/dsp/session`` below the mount point.
 
-    The placing route also matches the path followed by a newline, which a
-    regular expression ``$`` admits; that and any other path answer ``404``.
+    The session application serves ``/session`` relative to its ``root_path``,
+    so it receives the DSP connector root ``/dsp`` added to the ``root_path``,
+    as a mount at ``/dsp`` would give it. The placing route also matches the
+    path followed by a newline, which a regular expression ``$`` admits; that
+    and any other path answer ``404``.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -142,7 +145,8 @@ class _SessionEndpoint:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if _route_path(scope) == _SESSION_PATH:
-            await self.app(scope, receive, send)
+            root_path = str(scope.get("root_path", "")) + _DSP_MOUNT
+            await self.app({**scope, "root_path": root_path}, receive, send)
             return
         await JSONResponse({"error": "not_found"}, status_code=404, headers=_NO_STORE)(scope, receive, send)
 

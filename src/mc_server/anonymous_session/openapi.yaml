@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: Materials Commons prototype anonymous-session endpoint
+  version: "1"
+  description: >-
+    Issues bearer tokens of the anonymous-session protocol
+    tag:materialscommons.eu,2026:dsp/prototype-anonymous-session, version 1,
+    which a DSP version-discovery entry advertises in its auth member. The
+    path is relative to that DSP version-discovery root: a client finds the
+    endpoint at <root>/session, outside the versioned DSP paths. The token
+    is sent as "Authorization: Bearer <access_token>" on the DSP negotiation
+    and transfer requests of the provider. The field names are those of an
+    OAuth 2.0 token response, but this is not an OAuth 2.0 token endpoint.
+    Any method but POST answers 405 with "Allow: POST", and an unknown path
+    404, both with the error object. Every response carries
+    "Cache-Control: no-store".
+paths:
+  /session:
+    post:
+      operationId: issue_session
+      summary: Issue an anonymous-session bearer token.
+      description: >-
+        Needs no authorization. The request body, if any, is ignored. Each
+        call starts a new anonymous session; the token is its only
+        credential, valid for at least expires_in seconds, and can be
+        neither renewed nor revoked.
+      responses:
+        '200':
+          description: A new anonymous-session bearer token.
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            application/json:
+              schema:
+                $ref: tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/token-response
+        '400':
+          description: A malformed request, such as a Content-Length that is not a decimal byte count.
+          content:
+            application/json:
+              schema:
+                $ref: tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error
+        '413':
+          description: The request body exceeds the server's size limit.
+          content:
+            application/json:
+              schema:
+                $ref: tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error
+        '500':
+          description: An unexpected server failure, without detail.
+          content:
+            application/json:
+              schema:
+                $ref: tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error

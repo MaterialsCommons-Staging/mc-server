@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error",
+  "title": "Anonymous-session endpoint error",
+  "description": "A fixed error code; the response carries nothing taken from the request.",
+  "type": "object",
+  "required": ["error"],
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "enum": ["invalid_request", "not_found", "method_not_allowed", "content_too_large", "internal_error"]
+    }
+  }
+}
