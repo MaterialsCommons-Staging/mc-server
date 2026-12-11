@@ -1,10 +1,10 @@
-# *mc-dsp-server*
+# *mc-server*
 
 !!! warning "Prototype"
 
     This is prototype software and not yet fit for production use.
 
-*mc-dsp-server* is a prototype server, in Python, for the Materials Commons
+*mc-server* is a prototype server, in Python, for the Materials Commons
 tiers: the publication levels of the Materials Commons data space. Tier 0 is a
 static DCAT-AP catalogue with well-known discovery, Tier 1 is a catalogue
 endpoint (the DSP catalogue schema and catalogue interaction, with pagination

@@ -42,7 +42,7 @@ docs-clean:
 	rm -rf site
 
 dist-clean:
-	rm -rf build $(DIST_DIR) src/mc_dsp_server.egg-info
+	rm -rf build $(DIST_DIR) src/mc_server.egg-info
 
 clean: docs-clean dist-clean
 	find . -name "*.pyc" -print0 | xargs -0 rm -f

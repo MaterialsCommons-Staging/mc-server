@@ -23,7 +23,7 @@ The documentation site is built with [zensical](https://github.com/zensical/zens
 configured as in [`mc-dsp-tiers`](https://github.com/MaterialsCommons-Staging/mc-dsp-tiers),
 with the API reference generated from the docstrings by
 [mkdocstrings](https://mkdocstrings.github.io/python/). The source Markdown lives
-in [`docs/`](https://github.com/rartino/mc-dsp-server/tree/main/docs). The docs build runs through [uv](https://docs.astral.sh/uv/)
+in [`docs/`](https://github.com/MaterialsCommons-Staging/mc-server/tree/main/docs). The docs build runs through [uv](https://docs.astral.sh/uv/)
 at the versions pinned in the `Makefile`, independently of the package's own
 environment. Docstrings use Sphinx field lists (`:param:`, `:return:`,
 `:raises:`) and refer to other objects by full path, as

@@ -8,7 +8,7 @@ at `/dsp`), direct-agreement negotiation, consumer-driven transfers, and
 invalid-state checks. Consumer-role and optional offer-branch tests are
 excluded during discovery, not suppressed after execution.
 
-See [the scenario mapping and fixture design](https://github.com/rartino/mc-dsp-server/blob/main/tools/tck/README.md) for the exact
+See [the scenario mapping and fixture design](https://github.com/MaterialsCommons-Staging/mc-server/blob/main/tools/tck/README.md) for the exact
 scope and coverage limitations. A pass is not a claim of full DSP certification
 or exhaustive Materials Commons Tier 2 conformance.
 

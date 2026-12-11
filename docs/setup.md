@@ -2,12 +2,12 @@
 
 ## Install
 
-*mc-dsp-server* needs Python 3.12 or later. Preferably work in a Python
+*mc-server* needs Python 3.12 or later. Preferably work in a Python
 virtual environment, then do:
 
 ```bash
-git clone https://github.com/rartino/mc-dsp-server
-cd mc-dsp-server
+git clone https://github.com/MaterialsCommons-Staging/mc-server
+cd mc-server
 python -m pip install -e .
 ```
 
@@ -17,10 +17,10 @@ as described below.
 ## Running
 
 ```bash
-MC_SERVER_BASE_URL=https://data.example.org mc-dsp-server
+MC_SERVER_BASE_URL=https://data.example.org mc-server
 ```
 
-`mc-dsp-server` serves the composed application with uvicorn. It reads three
+`mc-server` serves the composed application with uvicorn. It reads three
 environment variables:
 
 | Variable | Default | Meaning |

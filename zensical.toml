@@ -1,11 +1,11 @@
 [project]
-site_name = "mc-dsp-server"
-repo_url = "https://github.com/rartino/mc-dsp-server"
-site_url = "https://rartino.github.io/mc-dsp-server/"
+site_name = "mc-server"
+repo_url = "https://github.com/MaterialsCommons-Staging/mc-server"
+site_url = "https://materialscommons-staging.github.io/mc-server/"
 site_description = "Prototype server for the Materials Commons tiers of the Dataspace Protocol (DSP), DCAT-3 and DCAT-AP"
 site_author = "Materials Commons Contributors"
 edit_uri = "edit/main/docs/"
-repo_name = "rartino/mc-dsp-server"
+repo_name = "MaterialsCommons-Staging/mc-server"
 copyright = 'Maintained by <a href="https://github.com/MaterialsCommons-Staging">Materials Commons</a>.'
 
 nav = [
@@ -73,7 +73,7 @@ toggle.name = "Switch to system preference"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
-link = "https://github.com/rartino/mc-dsp-server"
+link = "https://github.com/MaterialsCommons-Staging/mc-server"
 
 # ===========================================================================
 # BEGIN Zensical defaults - restated, not project choices

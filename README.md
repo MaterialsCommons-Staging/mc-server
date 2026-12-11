@@ -1,4 +1,4 @@
-# mc-dsp-server
+# mc-server
 
 > [!WARNING]
 > This is prototype software and not yet fit for production use.
@@ -8,12 +8,12 @@ Protocol (DSP), DCAT-3 and DCAT-AP.
 
 ## Install
 
-*mc-dsp-server* needs Python 3.12 or later. Preferably work in a Python
+*mc-server* needs Python 3.12 or later. Preferably work in a Python
 virtual environment, then do:
 
 ```bash
-git clone https://github.com/rartino/mc-dsp-server
-cd mc-dsp-server
+git clone https://github.com/MaterialsCommons-Staging/mc-server
+cd mc-server
 python -m pip install -e .
 ```
 
@@ -36,7 +36,7 @@ Consumers authenticate negotiations and transfers with anonymous session
 tokens (`mc_server.anonymous_session`), which they obtain from the server
 itself.
 
-`mc-dsp-server` composes one deployment of all three tiers:
+`mc-server` composes one deployment of all three tiers:
 
 | Path | Serves |
 | --- | --- |
@@ -57,7 +57,7 @@ Run the server behind an HTTPS-terminating proxy, giving it the public HTTPS
 origin the proxy serves:
 
 ```bash
-MC_SERVER_BASE_URL=https://data.example.org MC_DSP_HOST=127.0.0.1 MC_DSP_PORT=8000 mc-dsp-server
+MC_SERVER_BASE_URL=https://data.example.org MC_DSP_HOST=127.0.0.1 MC_DSP_PORT=8000 mc-server
 ```
 
 All negotiation, transfer and session state is held in memory, so a restart
@@ -90,7 +90,7 @@ build.
 
 ## License
 
-*mc-dsp-server* is released under the MIT License; see [LICENSE](LICENSE).
+*mc-server* is released under the MIT License; see [LICENSE](LICENSE).
 The example datasets are published under CC BY 4.0, and the vendored schemas
 in [`src/mc_server/dsp_schemas/`](src/mc_server/dsp_schemas/README.md) keep
 their own licences.
