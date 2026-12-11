@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/setup/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/setup/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/sessions/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/sessions/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/data-plane/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/data-plane/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/untrusted-input/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/untrusted-input/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/tck/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/tck/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/development/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/development/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/reference/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/mc_server/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/reference/mc_server/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/tier0/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/reference/tier0/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/tier1/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/reference/tier1/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/tier2/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/reference/tier2/</loc>
       </url>
       <url>
-        <loc>https://rartino.github.io/mc-dsp-server/dev/reference/anonymous_session/</loc>
+        <loc>https://materialscommons-staging.github.io/mc-server/dev/reference/anonymous_session/</loc>
       </url>
 </urlset>
