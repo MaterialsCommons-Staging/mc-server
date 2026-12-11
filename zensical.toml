@@ -10,6 +10,12 @@ copyright = 'Maintained by <a href="https://github.com/MaterialsCommons-Staging"
 
 nav = [
     { "Home" = "index.md" },
+    { "Setting up a server" = "setup.md" },
+    { "Anonymous sessions" = "sessions.md" },
+    { "Negotiated-access dataset" = "data-plane.md" },
+    { "Untrusted input" = "untrusted-input.md" },
+    { "Eclipse DSP TCK" = "tck.md" },
+    { "Development" = "development.md" },
     { "API reference" = [
         "reference/index.md",
         { "mc_server" = "reference/mc_server.md" },
