@@ -935,9 +935,9 @@ is the required DSP feature set. The specifications live in the
 repository; this server follows the branch <code>docs/tier-model-after-2026-11-06</code>.</p>
 <h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>mc_server.publications</code>: the records a store holds: datasets, services, and
-  the catalogues served (<code>publish_dataset</code>, <code>publish_service</code>,
-  <code>publish_catalogue</code>). A dataset with no access service is public. A
+<li><code>mc_server.publications</code>: the records a store holds
+  (<code>MCDSPPublicationRecord</code>): datasets, services, and the catalogues served.
+  A dataset with no access service is public. A
   catalogue names the service it is served through, whose <code>conforms_to</code>
   (the IRIs of <code>mc_server.profiles</code>) says which tier's catalogue it is and
   whose endpoint URL says where it is served.</li>
