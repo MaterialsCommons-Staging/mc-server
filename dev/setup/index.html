@@ -935,21 +935,17 @@ virtual environment, then do:</p>
 <h2 id="two-parts-the-server-and-the-prototype">Two parts: the server and the prototype<a class="headerlink" href="#two-parts-the-server-and-the-prototype" title="Permanent link">&para;</a></h2>
 <p>The code is split in two:</p>
 <ul>
-<li>The <code>mc_server</code> package is generic. <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;serve&lt;/span&gt;" href="../reference/mc_server/#mc_server.server.serve"><code>serve</code></a> (and
-  <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_app&lt;/span&gt;" href="../reference/mc_server/#mc_server.server.create_app"><code>create_app</code></a>, which composes the application
-  without running it) serves what a <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Deployment&lt;/span&gt;
-
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt;" href="../reference/mc_server/#mc_server.server.Deployment"><code>Deployment</code></a>
-  describes: the dataset and service publications of any httk store
-  configured with the DSP publication family, at the tiers you select. It
-  holds no data of its own.</li>
+<li>The <code>mc_server</code> package is generic. Each tier is a package of its own, whose
+  functions build that tier's applications over the dataset and service
+  publications of any httk store configured with the DSP publication family.
+  It holds no data of its own, and decides nothing about which tiers are
+  served or where.</li>
 <li><a href="https://github.com/MaterialsCommons-Staging/mc-server/blob/main/startup_prototype.py"><code>startup_prototype.py</code></a>,
   at the top of the repository, is the prototype deployment. It builds an
   in-memory store with the four example datasets in <code>datasets/</code> and the
-  services they refer to, and hands it to <code>serve</code>.</li>
+  services they refer to, builds the applications of every tier with
+  separate calls into <code>mc_server</code>, mounts each at a path it chooses, and runs
+  the result with uvicorn.</li>
 </ul>
 <h2 id="running-the-prototype">Running the prototype<a class="headerlink" href="#running-the-prototype" title="Permanent link">&para;</a></h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">MC_SERVER_BASE_URL</span><span class="o">=</span>https://data.example.org<span class="w"> </span>python<span class="w"> </span>startup_prototype.py
@@ -987,8 +983,8 @@ and session state is held in memory, so a restart loses it.</p>
 <h2 id="adding-your-own-datasets-to-the-prototype">Adding your own datasets to the prototype<a class="headerlink" href="#adding-your-own-datasets-to-the-prototype" title="Permanent link">&para;</a></h2>
 <p><code>startup_prototype.py</code> sets the prototype up in three steps:
 <code>prototype_store</code> publishes the datasets and services in an in-memory store,
-<code>prototype_deployment</code> describes what to serve (the store, the catalogues,
-the tiers and the files), and <code>main</code> hands that description to <code>serve</code>. The
+<code>prototype_app</code> builds and mounts the applications of each tier, and <code>main</code>
+runs the result. The
 four example datasets show each kind of publication:</p>
 <ul>
 <li><code>dataset1</code> and <code>dataset2</code>: public files with a download URL under <code>/files</code>.
@@ -1023,62 +1019,68 @@ JSON files get their format and media type automatically; for any other
 format, build the <code>DatasetDistribution</code> yourself with <code>format_iri</code> and
 <code>media_type_iri</code>, as <code>dataset3</code> does. <code>LICENSE</code> is CC BY 4.0; pass another
 licence IRI if yours differs.
-3. Add the file to the <code>files</code> map in <code>prototype_deployment</code>, so that
+3. Add the file to the <code>public_files</code> map in <code>prototype_app</code>, so that
    <code>/files/mydataset.csv</code> serves it. Only files listed there are served.
-4. Update the <code>catalog_description</code> texts of the two catalogue descriptions in
-   <code>prototype_deployment</code>, which describe the catalogues' content.</p>
+4. Update the <code>catalog_description</code> texts of the two catalogue configurations
+   in <code>prototype_app</code>, which describe the catalogues' content.</p>
 </li>
 </ol>
 <p>To publish a dataset obtained only through this provider's connector, publish
 it with <code>access_service_id=f"{base_url}/services/dsp"</code> and an access URL under
-<code>/data</code>, and map that path to the dataset and its file in the
-<code>data_plane_files</code> of the Tier 2 description, as for <code>dataset4</code>.</p>
+<code>/data</code>, and map that path to the dataset and its file in <code>data_plane_files</code>
+in <code>prototype_app</code>, as for <code>dataset4</code>.</p>
 <p>The tests and the TCK fixture expect the four examples, so keep them when you
 run <code>make test</code> or <code>make validate</code>.</p>
 <h2 id="serving-another-store">Serving another store<a class="headerlink" href="#serving-another-store" title="Permanent link">&para;</a></h2>
 <p>To serve other data, write a startup file of your own: create a publication
-store, publish every dataset and service in it, describe the server as a
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Deployment&lt;/span&gt;
-
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt;" href="../reference/mc_server/#mc_server.server.Deployment"><code>Deployment</code></a>, and hand it to <code>serve</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">DatasetDistribution</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server</span><span class="w"> </span><span class="kn">import</span> <span class="n">CatalogueDescription</span><span class="p">,</span> <span class="n">Deployment</span><span class="p">,</span> <span class="n">serve</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.publications</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_publication_store</span><span class="p">,</span> <span class="n">publish_dataset</span>
+store, publish every dataset and service in it, build the applications of the
+tiers you want, mount each at a path of your choice, and run the result. A
+tier you build no applications for is not served. This one serves Tier 1
+alone:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">uvicorn</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span><span class="p">,</span> <span class="n">DatasetDistribution</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.serve</span><span class="w"> </span><span class="kn">import</span> <span class="n">ASGIAppMount</span><span class="p">,</span> <span class="n">compose_asgi_apps</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.serve.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_file_map_app</span>
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">base_url</span> <span class="o">=</span> <span class="s2">"https://data.example.org"</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="n">store</span> <span class="o">=</span> <span class="n">create_publication_store</span><span class="p">()</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="n">mydataset</span> <span class="o">=</span> <span class="n">Dataset</span><span class="p">(</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="nb">id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/datasets/mydataset"</span><span class="p">,</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="n">title</span><span class="o">=</span><span class="s2">"My dataset"</span><span class="p">,</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="n">description</span><span class="o">=</span><span class="s2">"What the dataset holds."</span><span class="p">,</span>
-</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="n">publisher_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/participants/me"</span><span class="p">,</span>
-</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="n">publisher_name</span><span class="o">=</span><span class="s2">"My organisation"</span><span class="p">,</span>
-</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="n">distributions</span><span class="o">=</span><span class="p">(</span><span class="n">DatasetDistribution</span><span class="p">(</span><span class="n">access_url</span><span class="o">=</span><span class="s2">"/files/mydataset.csv"</span><span class="p">),),</span>
-</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="p">)</span>
-</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="n">publish_dataset</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">mydataset</span><span class="p">,</span> <span class="n">license</span><span class="o">=</span><span class="s2">"http://creativecommons.org/licenses/by/4.0/"</span><span class="p">)</span>
-</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>
-</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="n">catalogue</span> <span class="o">=</span> <span class="n">CatalogueDescription</span><span class="p">(</span>
-</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>    <span class="n">catalog_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/catalogues/main"</span><span class="p">,</span>
-</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>    <span class="n">catalog_title</span><span class="o">=</span><span class="s2">"My catalogue"</span><span class="p">,</span>
-</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>    <span class="n">catalog_description</span><span class="o">=</span><span class="s2">"What the catalogue holds."</span><span class="p">,</span>
-</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>    <span class="n">service_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/services/dsp"</span><span class="p">,</span>
-</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>    <span class="n">service_title</span><span class="o">=</span><span class="s2">"My DSP catalogue service"</span><span class="p">,</span>
-</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a><span class="p">)</span>
-</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a>
-</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="n">deployment</span> <span class="o">=</span> <span class="n">Deployment</span><span class="p">(</span>
-</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a>    <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span>
-</span><span id="__span-3-29"><a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a>    <span class="n">public_base_url</span><span class="o">=</span><span class="n">base_url</span><span class="p">,</span>
-</span><span id="__span-3-30"><a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a>    <span class="n">participant_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/participants/me"</span><span class="p">,</span>
-</span><span id="__span-3-31"><a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a>    <span class="n">tiers</span><span class="o">=</span><span class="p">{</span><span class="mi">1</span><span class="p">},</span>
-</span><span id="__span-3-32"><a id="__codelineno-3-32" name="__codelineno-3-32" href="#__codelineno-3-32"></a>    <span class="n">tier1</span><span class="o">=</span><span class="n">catalogue</span><span class="p">,</span>
-</span><span id="__span-3-33"><a id="__codelineno-3-33" name="__codelineno-3-33" href="#__codelineno-3-33"></a>    <span class="n">files</span><span class="o">=</span><span class="p">{</span><span class="s2">"/mydataset.csv"</span><span class="p">:</span> <span class="s2">"data/mydataset.csv"</span><span class="p">},</span>
-</span><span id="__span-3-34"><a id="__codelineno-3-34" name="__codelineno-3-34" href="#__codelineno-3-34"></a><span class="p">)</span>
-</span><span id="__span-3-35"><a id="__codelineno-3-35" name="__codelineno-3-35" href="#__codelineno-3-35"></a><span class="n">serve</span><span class="p">(</span><span class="n">deployment</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">8000</span><span class="p">)</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.origin</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_origin_app</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.publications</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_publication_store</span><span class="p">,</span> <span class="n">publish_dataset</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.tier1</span><span class="w"> </span><span class="kn">import</span> <span class="n">CatalogService</span><span class="p">,</span> <span class="n">Tier1Config</span><span class="p">,</span> <span class="n">create_tier1_app</span><span class="p">,</span> <span class="n">create_tier1_discovery_app</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">base_url</span> <span class="o">=</span> <span class="s2">"https://data.example.org"</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="n">store</span> <span class="o">=</span> <span class="n">create_publication_store</span><span class="p">()</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">mydataset</span> <span class="o">=</span> <span class="n">Dataset</span><span class="p">(</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="nb">id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/datasets/mydataset"</span><span class="p">,</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="n">title</span><span class="o">=</span><span class="s2">"My dataset"</span><span class="p">,</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>    <span class="n">description</span><span class="o">=</span><span class="s2">"What the dataset holds."</span><span class="p">,</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>    <span class="n">publisher_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/participants/me"</span><span class="p">,</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>    <span class="n">publisher_name</span><span class="o">=</span><span class="s2">"My organisation"</span><span class="p">,</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="n">distributions</span><span class="o">=</span><span class="p">(</span><span class="n">DatasetDistribution</span><span class="p">(</span><span class="n">access_url</span><span class="o">=</span><span class="s2">"/files/mydataset.csv"</span><span class="p">),),</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="p">)</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="n">publish_dataset</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">mydataset</span><span class="p">,</span> <span class="n">license</span><span class="o">=</span><span class="s2">"http://creativecommons.org/licenses/by/4.0/"</span><span class="p">)</span>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="n">catalogue</span> <span class="o">=</span> <span class="n">CatalogService</span><span class="p">(</span>
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>    <span class="n">Tier1Config</span><span class="p">(</span>
+</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a>        <span class="n">public_base_url</span><span class="o">=</span><span class="n">base_url</span><span class="p">,</span>
+</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a>        <span class="n">participant_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/participants/me"</span><span class="p">,</span>
+</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a>        <span class="n">catalog_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/catalogues/main"</span><span class="p">,</span>
+</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a>        <span class="n">catalog_title</span><span class="o">=</span><span class="s2">"My catalogue"</span><span class="p">,</span>
+</span><span id="__span-3-29"><a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a>        <span class="n">catalog_description</span><span class="o">=</span><span class="s2">"What the catalogue holds."</span><span class="p">,</span>
+</span><span id="__span-3-30"><a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a>        <span class="n">service_id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/services/catalogue"</span><span class="p">,</span>
+</span><span id="__span-3-31"><a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a>        <span class="n">service_title</span><span class="o">=</span><span class="s2">"My catalogue service"</span><span class="p">,</span>
+</span><span id="__span-3-32"><a id="__codelineno-3-32" name="__codelineno-3-32" href="#__codelineno-3-32"></a>        <span class="n">dsp_mount</span><span class="o">=</span><span class="s2">"/mc-tier1"</span><span class="p">,</span>
+</span><span id="__span-3-33"><a id="__codelineno-3-33" name="__codelineno-3-33" href="#__codelineno-3-33"></a>        <span class="n">dcat_ap_content_negotiation</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-3-34"><a id="__codelineno-3-34" name="__codelineno-3-34" href="#__codelineno-3-34"></a>    <span class="p">),</span>
+</span><span id="__span-3-35"><a id="__codelineno-3-35" name="__codelineno-3-35" href="#__codelineno-3-35"></a>    <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span>
+</span><span id="__span-3-36"><a id="__codelineno-3-36" name="__codelineno-3-36" href="#__codelineno-3-36"></a><span class="p">)</span>
+</span><span id="__span-3-37"><a id="__codelineno-3-37" name="__codelineno-3-37" href="#__codelineno-3-37"></a>
+</span><span id="__span-3-38"><a id="__codelineno-3-38" name="__codelineno-3-38" href="#__codelineno-3-38"></a><span class="n">mounts</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-3-39"><a id="__codelineno-3-39" name="__codelineno-3-39" href="#__codelineno-3-39"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/mc-tier1"</span><span class="p">,</span> <span class="n">create_tier1_app</span><span class="p">(</span><span class="n">catalogue</span><span class="p">)),</span>
+</span><span id="__span-3-40"><a id="__codelineno-3-40" name="__codelineno-3-40" href="#__codelineno-3-40"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/files"</span><span class="p">,</span> <span class="n">create_file_map_app</span><span class="p">({</span><span class="s2">"/mydataset.csv"</span><span class="p">:</span> <span class="s2">"data/mydataset.csv"</span><span class="p">})),</span>
+</span><span id="__span-3-41"><a id="__codelineno-3-41" name="__codelineno-3-41" href="#__codelineno-3-41"></a><span class="p">]</span>
+</span><span id="__span-3-42"><a id="__codelineno-3-42" name="__codelineno-3-42" href="#__codelineno-3-42"></a><span class="n">origin</span> <span class="o">=</span> <span class="n">create_origin_app</span><span class="p">([</span><span class="n">create_tier1_discovery_app</span><span class="p">(</span><span class="n">catalogue</span><span class="p">)])</span>
+</span><span id="__span-3-43"><a id="__codelineno-3-43" name="__codelineno-3-43" href="#__codelineno-3-43"></a><span class="n">app</span> <span class="o">=</span> <span class="n">compose_asgi_apps</span><span class="p">(</span><span class="n">mounts</span><span class="p">,</span> <span class="n">root</span><span class="o">=</span><span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">origin</span><span class="p">))</span>
+</span><span id="__span-3-44"><a id="__codelineno-3-44" name="__codelineno-3-44" href="#__codelineno-3-44"></a><span class="n">uvicorn</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">8000</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Any httk store configured with
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-attribute&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-attribute-name&quot;&gt;MCDSP_PUBLICATION_DECLARATION&lt;/span&gt;
@@ -1087,78 +1089,84 @@ store, publish every dataset and service in it, describe the server as a
   &lt;span class=&quot;doc doc-labels&quot;&gt;
       &lt;small class=&quot;doc doc-label doc-label-module-attribute&quot;&gt;&lt;code&gt;module-attribute&lt;/code&gt;&lt;/small&gt;
   &lt;/span&gt;" href="../reference/mc_server/#mc_server.publications.MCDSP_PUBLICATION_DECLARATION"><code>MCDSP_PUBLICATION_DECLARATION</code></a>
-can be served, such as a persistent one. <code>create_app(deployment)</code> composes the
-same application without running it, for tests or another ASGI server.</p>
-<p><code>tiers</code> selects what is served; every tier builds on Tier 1:</p>
+can be served, such as a persistent one. <code>app</code> is an ordinary ASGI
+application, for tests or another ASGI server.</p>
+<p>Each tier's applications:</p>
 <table>
 <thead>
 <tr>
-<th><code>tiers</code></th>
-<th>Serves</th>
+<th>Tier</th>
+<th>Build</th>
+<th>Mount</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>{1}</code></td>
-<td>The Tier 1 catalogue, its endpoints at <code>/mc-tier1/2025-1</code> and its discovery at <code>/.well-known/mc-tier1</code></td>
+<td>1</td>
+<td>A <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CatalogService&lt;/span&gt;" href="../reference/tier1/#mc_server.tier1.catalogue.CatalogService"><code>CatalogService</code></a> of the Tier 1-conforming datasets; <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_app&lt;/span&gt;" href="../reference/tier1/#mc_server.tier1.api.create_tier1_app"><code>create_tier1_app</code></a></td>
+<td>At its configuration's <code>dsp_mount</code>, such as <code>/mc-tier1</code></td>
 </tr>
 <tr>
-<td><code>{0, 1}</code></td>
-<td>As <code>{1}</code>, plus the Tier 0 DCAT-AP catalogue and its well-known discovery at the origin root</td>
+<td></td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="../reference/tier1/#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a></td>
+<td><code>/.well-known/mc-tier1</code>, in the origin application</td>
 </tr>
 <tr>
-<td><code>{1, 2}</code></td>
-<td>The Tier 2 provider at <code>/dsp/2025-1</code>, with its catalogue of every dataset, contract negotiation, transfer and, given <code>data_plane_files</code>, the data plane under <code>/data</code>; and the Tier 1 catalogue of the Tier 1-conforming datasets at <code>/mc-tier1/2025-1</code></td>
+<td>0</td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_dcat_ap_get_app&lt;/span&gt;" href="../reference/tier0/#mc_server.tier0.app.create_dcat_ap_get_app"><code>create_dcat_ap_get_app</code></a> of the Tier 1 catalogue's <code>dcat_catalogue</code></td>
+<td>At the path of the endpoint URL of the store's DCAT-AP companion service</td>
 </tr>
 <tr>
-<td><code>{0, 1, 2}</code></td>
-<td>All of the above, as the prototype serves</td>
+<td></td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_discovery_app&lt;/span&gt;" href="../reference/tier0/#mc_server.tier0.app.create_discovery_app"><code>create_discovery_app</code></a> of the Tier 1 catalogue's <code>dcat_ap_discovery</code></td>
+<td><code>/.well-known/mc-dcat-ap</code>, in the origin application</td>
+</tr>
+<tr>
+<td>2</td>
+<td>An <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;MCDSPProvider&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.provider.MCDSPProvider"><code>MCDSPProvider</code></a>, whose catalogue lists every dataset; <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_dsp_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_dsp_app"><code>create_dsp_app</code></a></td>
+<td>At its configuration's <code>dsp_mount</code>, such as <code>/dsp</code></td>
+</tr>
+<tr>
+<td></td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_dsp_discovery_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_dsp_discovery_app"><code>create_dsp_discovery_app</code></a></td>
+<td><code>/.well-known/dspace-version</code>, in the origin application</td>
+</tr>
+<tr>
+<td></td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_data_plane_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.data_plane.create_data_plane_app"><code>create_data_plane_app</code></a>, if a dataset is obtained only through the provider</td>
+<td>The path its distributions' access URLs name, such as <code>/data</code></td>
 </tr>
 </tbody>
 </table>
-<p>With Tier 2, <code>tier2</code> is a <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Tier2Description&lt;/span&gt;
-
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt;" href="../reference/mc_server/#mc_server.server.Tier2Description"><code>Tier2Description</code></a>:
-the provider's own catalogue (<code>tier1</code> describes the separate Tier 1
-catalogue), its data plane files, and a required <code>authenticator</code>, which turns
-each negotiation or transfer request's <code>Authorization</code> header into a consumer
-party (see <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ConsumerAuthenticator&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.authentication.ConsumerAuthenticator"><code>ConsumerAuthenticator</code></a>).
-The server serves no way to obtain credentials itself. Whatever issues them
-goes in <code>endpoints</code>, a list of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Endpoint&lt;/span&gt;
-
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt;" href="../reference/mc_server/#mc_server.server.Endpoint"><code>Endpoint</code></a>s, each
-an ASGI application at one exact origin-relative path, optionally with its own
-error format for the request boundary. <code>startup_prototype.py</code> connects the
-two with anonymous sessions:</p>
+<p>A configuration's <code>dsp_mount</code> must be the path its application is mounted at,
+since the catalogue builds its published URLs from it. Tier 0 needs exactly
+one DCAT-AP companion service record in the store (a <code>Service</code> conforming to
+both the Materials Commons Tier 0 profile and DCAT-AP 3.0.1, as the
+prototype's), and its catalogue must be mounted at the path of that service's
+endpoint URL. Without Tier 0, publish no such service, since the catalogues
+would otherwise advertise a service that is not served. Tier 1 makes no DSP
+conformance claim, and Tier 1 Section 6 forbids <code>auth</code> on its discovery entry,
+so with Tier 2 as well the Tier 1 catalogue stays a separate
+<code>CatalogService</code>, with its own service and catalogue identifiers and its own
+mount, outside the provider's.</p>
+<p>The provider takes a required <code>authenticator</code>, which turns each negotiation or
+transfer request's <code>Authorization</code> header into a consumer party (see
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ConsumerAuthenticator&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.authentication.ConsumerAuthenticator"><code>ConsumerAuthenticator</code></a>).
+The provider serves no way to obtain credentials itself; whatever issues them
+is served beside it. <code>startup_prototype.py</code> uses anonymous sessions, and gives
+the provider the sessions' clock for agreement timestamps and session expiry:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sessions</span> <span class="o">=</span> <span class="n">AnonymousSessions</span><span class="p">()</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">session_app</span> <span class="o">=</span> <span class="n">create_anonymous_session_app</span><span class="p">(</span><span class="n">sessions</span><span class="p">)</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">tier2</span> <span class="o">=</span> <span class="n">Tier2Description</span><span class="p">(</span><span class="n">catalogue</span><span class="o">=</span><span class="n">tier2_catalogue</span><span class="p">,</span> <span class="n">authenticator</span><span class="o">=</span><span class="n">sessions</span><span class="p">)</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">endpoints</span> <span class="o">=</span> <span class="p">[</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">Endpoint</span><span class="p">(</span><span class="n">SESSION_DISCOVERY_PATH</span><span class="p">,</span> <span class="n">session_app</span><span class="p">,</span> <span class="n">error_response</span><span class="o">=</span><span class="n">session_error_response</span><span class="p">),</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">Endpoint</span><span class="p">(</span><span class="n">SESSION_ENDPOINT_PATH</span><span class="p">,</span> <span class="n">session_app</span><span class="p">,</span> <span class="n">error_response</span><span class="o">=</span><span class="n">session_error_response</span><span class="p">),</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">]</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">provider</span> <span class="o">=</span> <span class="n">MCDSPProvider</span><span class="p">(</span><span class="n">tier2_config</span><span class="p">,</span> <span class="n">authenticator</span><span class="o">=</span><span class="n">sessions</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span> <span class="n">utc_clock</span><span class="o">=</span><span class="n">sessions</span><span class="o">.</span><span class="n">clock</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">origin</span> <span class="o">=</span> <span class="n">create_origin_app</span><span class="p">([</span><span class="o">...</span><span class="p">,</span> <span class="n">create_anonymous_session_app</span><span class="p">(</span><span class="n">sessions</span><span class="p">)])</span>
 </span></code></pre></div>
-<p><code>create_app</code> and <code>serve</code> take <code>utc_clock</code>, the provider's clock for agreement
-timestamps and authentication expiry; give it the authenticator's clock when
-that is not the system clock. Tier 0 needs exactly one DCAT-AP companion service
-record in the store (a <code>Service</code> conforming to both the Materials Commons Tier
-0 profile and DCAT-AP 3.0.1, as the prototype's): the Tier 0 catalogue is
-served at the path of its endpoint URL, which must lie on the public origin.
-Without Tier 0, the store must declare no such service, since the catalogues
-would otherwise advertise a service that is not served.</p>
-<p>Every deployment also answers Tier 1 discovery at <code>/.well-known/mc-tier1</code>,
-with Tier 2 DSP version discovery at <code>/.well-known/dspace-version</code>, and
-serves the files of <code>files</code> under <code>/files</code>. <code>serve</code> and <code>create_app</code> also
-take the request and resource limits described in
-<a href="../untrusted-input/">Untrusted input</a>, and
-<code>allow_private_callback_addresses=True</code> for tests and closed networks whose
-consumers call back to private addresses.</p>
+<p><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_origin_app&lt;/span&gt;" href="../reference/mc_server/#mc_server.origin.create_origin_app"><code>create_origin_app</code></a> combines the
+applications that answer fixed paths of the origin, such as well-known
+documents, which cannot be mounts of their own: <em>httk-serve</em>'s
+<code>compose_asgi_apps</code> answers a bare mount path with a redirect to its
+trailing-slash form. The factories, and <code>MCDSPProvider</code>, take the request and
+resource limits described in <a href="../untrusted-input/">Untrusted input</a>;
+<code>MCDSPProvider</code> also takes <code>allow_private_callback_addresses=True</code> for tests
+and closed networks whose consumers call back to private addresses.</p>
 
 
 

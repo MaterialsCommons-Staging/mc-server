@@ -932,37 +932,44 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
   Tier 0 OpenAPI contract (see <a href="tier0/">The Tier 0 contract</a>).</li>
 <li><code>mc_server.tier1</code>: the catalogue endpoint: the paginated catalogue request
   and the dataset request in the DSP catalogue schema, with the DCAT-AP
-  representation selected by an <code>Accept</code> profile parameter. <code>create_tier1_app</code>
-  serves it standalone; Tier 1 makes no DSP conformance claim and has no
-  negotiation, transfer or DSP version-discovery routes.</li>
+  representation selected by an <code>Accept</code> profile parameter
+  (<code>CatalogService</code>, <code>create_tier1_app</code>), and its discovery document
+  (<code>create_tier1_discovery_app</code>). Tier 1 makes no DSP conformance claim and
+  has no negotiation, transfer or DSP version-discovery routes.</li>
 <li><code>mc_server.tier2</code>: the DSP provider: a catalogue plus contract negotiation
-  and the transfer process (<code>MCDSPProvider</code>, <code>create_dsp_app</code>). Every
+  and the transfer process (<code>MCDSPProvider</code>, <code>create_dsp_app</code>), its DSP
+  version discovery at the origin (<code>create_dsp_discovery_app</code>) and its data
+  plane (<code>create_data_plane_app</code>). Every
   negotiation, agreement and transfer is bound to the consumer party that an
   authenticator (<code>mc_server.tier2.authentication.ConsumerAuthenticator</code>, a
   structural interface) identifies
   from the request's <code>Authorization</code> header, so the provider's own access
-  service claims DSP conformance (Tier 1 Section 8.6). The catalogue is always
-  split (Tier 1 Section 6): the provider's catalogue also holds datasets beyond
-  Tier 1 (here, one without a direct download, obtained through another DSP
-  connector), and the Tier 1-conforming subset is served as a separate Tier 1
-  catalogue listed under a second version entry with its own path; that Tier 1
-  catalogue makes no DSP claim. Both catalogues offer DCAT-AP by <code>Accept</code>
+  service claims DSP conformance (Tier 1 Section 8.6). The provider's
+  catalogue also holds datasets beyond Tier 1 (here, one without a direct
+  download, obtained through another DSP connector) and makes no Tier 1
+  claim: a deployment that also serves Tier 1 builds the Tier 1-conforming
+  subset as a separate Tier 1 catalogue (Tier 1 Section 6), which makes no DSP
+  claim and has its own discovery. Both catalogues offer DCAT-AP by <code>Accept</code>
   profile; in the provider's catalogue a distribution beyond Tier 1 has no
   <code>dcat:downloadURL</code>, and the Tier 0 companion of the Tier 1 catalogue is not
   listed.</li>
 <li><code>mc_server.anonymous_session</code>: stateless anonymous-session bearer tokens and
   the endpoints that announce and issue them (<code>AnonymousSessions</code>,
-  <code>create_anonymous_session_app</code>). It knows nothing about DSP, and the
-  composed server knows nothing about it: <code>startup_prototype.py</code> gives the
-  issuer to the Tier 2 provider as its authenticator and serves its endpoints
-  alongside.</li>
+  <code>create_anonymous_session_app</code>). It knows nothing about DSP, and no tier
+  knows about it: <code>startup_prototype.py</code> gives the issuer to the Tier 2
+  provider as its authenticator and serves its endpoints alongside.</li>
+<li><code>mc_server.origin</code>: <code>create_origin_app</code>, which combines the applications
+  answering fixed paths of the origin, such as the tiers' well-known
+  discovery documents, into the root of a composition.</li>
 </ul>
 <p>Dependencies run one way: <code>tier2</code> → <code>tier1</code> → <code>tier0</code>. <code>tier1</code> never imports
 <code>tier2</code>, and <code>tier2</code> serves the <code>tier1</code> catalogue code itself rather than a copy.
-<code>tier2</code> and <code>anonymous_session</code> never import each other, and <code>mc_server.server</code>
-imports no <code>anonymous_session</code>.</p>
-<p><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_app&lt;/span&gt;" href="reference/mc_server/#mc_server.server.create_app"><code>mc_server.create_app</code></a> composes the tiers you
-select over the publications of an httk store (see
+<code>tier2</code> and <code>anonymous_session</code> never import each other, and no other package
+imports <code>anonymous_session</code>.</p>
+<p>Each tier's package builds that tier's applications over the publications of
+an httk store; a startup file chooses which tiers to serve by which
+applications it builds, mounts each at a path of its choice, and composes
+them with <em>httk-serve</em>'s <code>compose_asgi_apps</code> (see
 <a href="setup/">Setting up a server</a>). The prototype deployment,
 <code>startup_prototype.py</code>, serves all three tiers over a store of four example
 datasets: the two public data files under
