@@ -774,17 +774,17 @@
 
 <h1 id="negotiated-access-dataset">Negotiated-access dataset<a class="headerlink" href="#negotiated-access-dataset" title="Permanent link">&para;</a></h1>
 <p><code>dataset4</code> is held by this provider but has no <code>dcat:downloadURL</code>: the Tier 2
-catalogue lists it with <code>dcat:accessURL</code> <code>&lt;base&gt;/data/dataset4.csv</code> and this
+catalogue lists it with <code>dcat:accessURL</code> <code>&lt;base&gt;/dsp/data/dataset4.csv</code> and this
 provider's DSP service as its <code>accessService</code>, and the Tier 1 and Tier 0
 catalogues do not list it. Its bytes are served only to a started transfer:</p>
 <ol>
 <li>Negotiate an agreement for it, and request a transfer under that agreement,
    with a session token as for any dataset.</li>
 <li>The provider's <code>TransferStartMessage</code> carries the data address
-   <code>{"endpoint": "&lt;base&gt;/data/dataset4.csv", "endpointProperties":
+   <code>{"endpoint": "&lt;base&gt;/dsp/data/dataset4.csv", "endpointProperties":
    [{"name": "authorization", "value": "&lt;credential&gt;"}, {"name": "authType",
    "value": "bearer"}]}</code> (DSP 2025-1).</li>
-<li>Pull it: <code>curl -H "Authorization: Bearer &lt;credential&gt;" &lt;base&gt;/data/dataset4.csv</code>.
+<li>Pull it: <code>curl -H "Authorization: Bearer &lt;credential&gt;" &lt;base&gt;/dsp/data/dataset4.csv</code>.
    A client that, like the Eclipse Dataspace Components data plane, sends the
    bare credential must prefix it with <code>Bearer</code>.</li>
 </ol>
@@ -809,7 +809,10 @@ for the same reason. A consumer resume after a suspension restores the
 credential the consumer already holds, since DSP sends no new data address
 then. A provider that wants to refuse further pulls must therefore terminate:
 a consumer can undo a provider suspension.</p>
-<p>Failures answer as an RFC 6750 protected resource, with realm
+<p>The data plane is part of the provider's application
+(<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier2_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_tier2_app"><code>create_tier2_app</code></a>), at <code>/data</code> below
+its mount, but it is not a DSP endpoint. Failures answer as an RFC 6750
+protected resource, with realm
 <code>tag:materialscommons.eu,2026:dsp/prototype-data-plane</code>:</p>
 <table>
 <thead>
@@ -832,7 +835,7 @@ a consumer can undo a provider suspension.</p>
 <td><code>401</code>, <code>error="invalid_token"</code>, always the same answer</td>
 </tr>
 <tr>
-<td>Any method but <code>GET</code> and <code>HEAD</code>, on any path below <code>/data/</code></td>
+<td>Any method but <code>GET</code> and <code>HEAD</code>, on any path below <code>/dsp/data/</code></td>
 <td><code>405</code>, <code>Allow: GET, HEAD</code></td>
 </tr>
 <tr>

@@ -1813,7 +1813,7 @@
 catalogue schema, with an optional DCAT-AP representation selected through
 <code>Accept</code>. It has no negotiation or transfer, and makes no DSP conformance
 claim, so it serves no DSP version discovery: <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="./#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a>
-publishes its version document at <code>/.well-known/mc-tier1</code>. Both read the
+publishes its version document at <code>/.well-known/mc-tier1-version</code>. Both read the
 store's Tier 1 catalogue through <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-module&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-module-name&quot;&gt;mc_server.catalogue&lt;/span&gt;" href="../catalogue/#mc_server.catalogue"><code>mc_server.catalogue</code></a>.
 Tier 2 reuses this request handling for its own catalogue, so Tier 1 never
 depends on <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-module&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-module-name&quot;&gt;mc_server.tier2&lt;/span&gt;" href="../tier2/#mc_server.tier2"><code>mc_server.tier2</code></a>.</p>
@@ -1848,7 +1848,7 @@ depends on <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc
   </span>
 
 <a href="#mc_server.tier1.TIER1_DISCOVERY_PATH" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">TIER1_DISCOVERY_PATH</span> <span class="o">=</span> <span class="s1">'/.well-known/mc-tier1'</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">TIER1_DISCOVERY_PATH</span> <span class="o">=</span> <span class="s1">'/.well-known/mc-tier1-version'</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -2341,7 +2341,7 @@ that service's endpoint URL without its version, such as <code>/mc-tier1</code> 
 packaged two-operation Tier 1 contract; there are no negotiation or
 transfer routes, and no version discovery: Tier 1 makes no DSP conformance
 claim, so <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="./#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a>
-publishes the catalogue's version document at <code>/.well-known/mc-tier1</code>
+publishes the catalogue's version document at <code>/.well-known/mc-tier1-version</code>
 instead. Requests that reach no operation answer with DSP JSON error
 documents (see <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;install_route_error_handlers&lt;/span&gt;" href="./#mc_server.tier1.api.install_route_error_handlers"><code>install_route_error_handlers</code></a>).</p>
 <p>No response carries a value taken from the request: error reasons are
@@ -2589,7 +2589,7 @@ keep their <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc
 </span><span id="mc_server.tier1.create_tier1_app--source--__span-0-270"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-270" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-270"></a><span class="sd">    packaged two-operation Tier 1 contract; there are no negotiation or</span>
 </span><span id="mc_server.tier1.create_tier1_app--source--__span-0-271"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-271" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-271"></a><span class="sd">    transfer routes, and no version discovery: Tier 1 makes no DSP conformance</span>
 </span><span id="mc_server.tier1.create_tier1_app--source--__span-0-272"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-272" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-272"></a><span class="sd">    claim, so [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]</span>
-</span><span id="mc_server.tier1.create_tier1_app--source--__span-0-273"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-273" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-273"></a><span class="sd">    publishes the catalogue's version document at ``/.well-known/mc-tier1``</span>
+</span><span id="mc_server.tier1.create_tier1_app--source--__span-0-273"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-273" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-273"></a><span class="sd">    publishes the catalogue's version document at ``/.well-known/mc-tier1-version``</span>
 </span><span id="mc_server.tier1.create_tier1_app--source--__span-0-274"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-274" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-274"></a><span class="sd">    instead. Requests that reach no operation answer with DSP JSON error</span>
 </span><span id="mc_server.tier1.create_tier1_app--source--__span-0-275"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-275" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-275"></a><span class="sd">    documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).</span>
 </span><span id="mc_server.tier1.create_tier1_app--source--__span-0-276"><a id="mc_server.tier1.create_tier1_app--source--__codelineno-0-276" name="mc_server.tier1.create_tier1_app--source--__codelineno-0-276"></a>
@@ -2653,7 +2653,7 @@ keep their <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc
 
     <div class="doc doc-contents ">
 
-        <p>Create the application answering Tier 1 version discovery of a store at <code>/.well-known/mc-tier1</code>.</p>
+        <p>Create the application answering Tier 1 version discovery of a store at <code>/.well-known/mc-tier1-version</code>.</p>
 <p>The document lists the store's Tier 1 catalogue (see
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_app&lt;/span&gt;" href="./#mc_server.tier1.api.create_tier1_app"><code>create_tier1_app</code></a>), its
 <code>path</code> relative to the origin: the path of its access service's endpoint
@@ -2775,7 +2775,7 @@ the origin root, for example with
 <span class="normal"><a href="#mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-371">371</a></span>
 <span class="normal"><a href="#mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-372">372</a></span>
 <span class="normal"><a href="#mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-373">373</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="mc_server.tier1.create_tier1_discovery_app--source--__span-0-352"><a id="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-352" name="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-352"></a><span class="k">def</span><span class="w"> </span><span class="nf">create_tier1_discovery_app</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">EntryStore</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ServeApp</span><span class="p">:</span>
-</span><span id="mc_server.tier1.create_tier1_discovery_app--source--__span-0-353"><a id="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-353" name="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-353"></a><span class="w">    </span><span class="sd">"""Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1``.</span>
+</span><span id="mc_server.tier1.create_tier1_discovery_app--source--__span-0-353"><a id="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-353" name="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-353"></a><span class="w">    </span><span class="sd">"""Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1-version``.</span>
 </span><span id="mc_server.tier1.create_tier1_discovery_app--source--__span-0-354"><a id="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-354" name="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-354"></a>
 </span><span id="mc_server.tier1.create_tier1_discovery_app--source--__span-0-355"><a id="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-355" name="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-355"></a><span class="sd">    The document lists the store's Tier 1 catalogue (see</span>
 </span><span id="mc_server.tier1.create_tier1_discovery_app--source--__span-0-356"><a id="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-356" name="mc_server.tier1.create_tier1_discovery_app--source--__codelineno-0-356"></a><span class="sd">    [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]), its</span>
@@ -3603,7 +3603,7 @@ taken from the request is carried.</p>
   </span>
 
 <a href="#mc_server.tier1.api.TIER1_DISCOVERY_PATH" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">TIER1_DISCOVERY_PATH</span> <span class="o">=</span> <span class="s1">'/.well-known/mc-tier1'</span>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">TIER1_DISCOVERY_PATH</span> <span class="o">=</span> <span class="s1">'/.well-known/mc-tier1-version'</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
@@ -4592,7 +4592,7 @@ that service's endpoint URL without its version, such as <code>/mc-tier1</code> 
 packaged two-operation Tier 1 contract; there are no negotiation or
 transfer routes, and no version discovery: Tier 1 makes no DSP conformance
 claim, so <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="./#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a>
-publishes the catalogue's version document at <code>/.well-known/mc-tier1</code>
+publishes the catalogue's version document at <code>/.well-known/mc-tier1-version</code>
 instead. Requests that reach no operation answer with DSP JSON error
 documents (see <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;install_route_error_handlers&lt;/span&gt;" href="./#mc_server.tier1.api.install_route_error_handlers"><code>install_route_error_handlers</code></a>).</p>
 <p>No response carries a value taken from the request: error reasons are
@@ -4840,7 +4840,7 @@ keep their <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc
 </span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-270"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-270" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-270"></a><span class="sd">    packaged two-operation Tier 1 contract; there are no negotiation or</span>
 </span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-271"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-271" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-271"></a><span class="sd">    transfer routes, and no version discovery: Tier 1 makes no DSP conformance</span>
 </span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-272"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-272" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-272"></a><span class="sd">    claim, so [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]</span>
-</span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-273"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-273" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-273"></a><span class="sd">    publishes the catalogue's version document at ``/.well-known/mc-tier1``</span>
+</span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-273"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-273" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-273"></a><span class="sd">    publishes the catalogue's version document at ``/.well-known/mc-tier1-version``</span>
 </span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-274"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-274" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-274"></a><span class="sd">    instead. Requests that reach no operation answer with DSP JSON error</span>
 </span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-275"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-275" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-275"></a><span class="sd">    documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).</span>
 </span><span id="mc_server.tier1.api.create_tier1_app--source--__span-0-276"><a id="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-276" name="mc_server.tier1.api.create_tier1_app--source--__codelineno-0-276"></a>
@@ -5164,7 +5164,7 @@ keep their <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc
 
     <div class="doc doc-contents ">
 
-        <p>Create the application answering Tier 1 version discovery of a store at <code>/.well-known/mc-tier1</code>.</p>
+        <p>Create the application answering Tier 1 version discovery of a store at <code>/.well-known/mc-tier1-version</code>.</p>
 <p>The document lists the store's Tier 1 catalogue (see
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_app&lt;/span&gt;" href="./#mc_server.tier1.api.create_tier1_app"><code>create_tier1_app</code></a>), its
 <code>path</code> relative to the origin: the path of its access service's endpoint
@@ -5286,7 +5286,7 @@ the origin root, for example with
 <span class="normal"><a href="#mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-371">371</a></span>
 <span class="normal"><a href="#mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-372">372</a></span>
 <span class="normal"><a href="#mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-373">373</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="mc_server.tier1.api.create_tier1_discovery_app--source--__span-0-352"><a id="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-352" name="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-352"></a><span class="k">def</span><span class="w"> </span><span class="nf">create_tier1_discovery_app</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">EntryStore</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ServeApp</span><span class="p">:</span>
-</span><span id="mc_server.tier1.api.create_tier1_discovery_app--source--__span-0-353"><a id="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-353" name="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-353"></a><span class="w">    </span><span class="sd">"""Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1``.</span>
+</span><span id="mc_server.tier1.api.create_tier1_discovery_app--source--__span-0-353"><a id="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-353" name="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-353"></a><span class="w">    </span><span class="sd">"""Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1-version``.</span>
 </span><span id="mc_server.tier1.api.create_tier1_discovery_app--source--__span-0-354"><a id="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-354" name="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-354"></a>
 </span><span id="mc_server.tier1.api.create_tier1_discovery_app--source--__span-0-355"><a id="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-355" name="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-355"></a><span class="sd">    The document lists the store's Tier 1 catalogue (see</span>
 </span><span id="mc_server.tier1.api.create_tier1_discovery_app--source--__span-0-356"><a id="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-356" name="mc_server.tier1.api.create_tier1_discovery_app--source--__codelineno-0-356"></a><span class="sd">    [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]), its</span>

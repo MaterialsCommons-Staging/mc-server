@@ -1098,7 +1098,7 @@ serves answers <code>404</code> without reading one. A body nesting
 deeper than <code>json_depth</code>, or holding a non-finite number or a lone surrogate,
 answers <code>400</code>. No application redirects a trailing slash, so no response
 builds a <code>Location</code> from the request's <code>Host</code>. The one redirect is a bare
-mount path (<code>/dsp</code>, <code>/mc-tier1</code>, <code>/files</code>, <code>/data</code>, <code>/mc-dcat-ap/prototype</code>):
+mount path (<code>/dsp</code>, <code>/mc-tier1</code>, <code>/files</code>, <code>/dsp/data</code>, <code>/mc-dcat-ap/prototype</code>):
 it answers <code>307</code> to the same path with <code>/</code>, a relative target made of the
 deployment's <code>root_path</code> and the configured mount path only, without the
 request's query. In the session application these

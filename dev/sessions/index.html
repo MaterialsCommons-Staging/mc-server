@@ -877,7 +877,7 @@ provider issues anonymous session tokens over a public endpoint.</p>
   carries <code>"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
   "1"}</code>, as does the same entry at the origin root. The Tier 1 catalogue's
-  entry, in <code>/.well-known/mc-tier1</code>, carries no <code>auth</code>. A client that
+  entry, in <code>/.well-known/mc-tier1-version</code>, carries no <code>auth</code>. A client that
   implements the protocol then reads <code>/.well-known/mc-anonymous-session-version</code>
   at the origin, <code>{"protocolVersions": [{"version": "1", "path":
   "/mc-anonymous-session"}]}</code>, and selects the entry of the version named in
@@ -1138,7 +1138,7 @@ boundary at its path, is one fixed code:</p>
   than to a TTL are prototype choices made ahead of the Tier 2 specification,
   which only expects "data-plane credentials in <code>endpointProperties</code>". Tier 1
   Section 12.3, which forbids credentials there, does not apply: the dataset is
-  beyond Tier 1 and absent from the Tier 1 catalogue. The <code>/data</code> endpoint is
+  beyond Tier 1 and absent from the Tier 1 catalogue. The <code>/dsp/data</code> endpoint is
   neither a DSP endpoint nor a Tier 1 distribution, so it answers as an RFC
   6750 protected resource.</li>
 </ul>

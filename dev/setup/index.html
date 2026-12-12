@@ -1002,7 +1002,7 @@ show each kind of publication:</p>
   with a service record for that connector. It appears only in the Tier 2
   catalogue.</li>
 <li><code>dataset4</code>: a dataset served only to a started transfer by this provider's
-  data plane under <code>/data</code> (see <a href="../data-plane/">Negotiated-access dataset</a>). It
+  data plane under <code>/dsp/data</code> (see <a href="../data-plane/">Negotiated-access dataset</a>). It
   appears only in the Tier 2 catalogue.</li>
 </ul>
 <p>To publish a file of your own for download:</p>
@@ -1035,8 +1035,8 @@ licence IRI if yours differs.
 </ol>
 <p>To publish a dataset obtained only through this provider's connector, publish
 it with <code>access_service_id=f"{base_url}/services/dsp"</code> and an access URL under
-<code>/data</code>, and map that path to the dataset and its file in <code>data_plane_files</code>
-in <code>prototype_app</code>, as for <code>dataset4</code>.</p>
+<code>/dsp/data</code>, and map that path, relative to <code>/dsp/data</code>, to the dataset and its
+file in <code>data_plane_files</code> in <code>prototype_app</code>, as for <code>dataset4</code>.</p>
 <p>The tests and the TCK fixture expect the four examples, so keep them when you
 run <code>make test</code> or <code>make validate</code>.</p>
 <h2 id="serving-another-store">Serving another store<a class="headerlink" href="#serving-another-store" title="Permanent link">&para;</a></h2>
@@ -1135,7 +1135,7 @@ finds exactly one of each:</p>
 <td></td>
 <td></td>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="../reference/tier1/#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a></td>
-<td><code>/.well-known/mc-tier1</code>, in the origin application</td>
+<td><code>/.well-known/mc-tier1-version</code>, in the origin application</td>
 </tr>
 <tr>
 <td>0</td>
@@ -1147,12 +1147,12 @@ finds exactly one of each:</p>
 <td></td>
 <td></td>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier0_discovery_app&lt;/span&gt;" href="../reference/tier0/#mc_server.tier0.app.create_tier0_discovery_app"><code>create_tier0_discovery_app</code></a></td>
-<td><code>/.well-known/mc-dcat-ap</code>, in the origin application</td>
+<td><code>/.well-known/mc-dcat-ap-version</code>, in the origin application</td>
 </tr>
 <tr>
 <td>2</td>
 <td>The catalogue whose access service claims DSP, of every dataset</td>
-<td>A <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Tier2Provider&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.provider.Tier2Provider"><code>Tier2Provider</code></a>; <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier2_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_tier2_app"><code>create_tier2_app</code></a></td>
+<td>A <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Tier2Provider&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.provider.Tier2Provider"><code>Tier2Provider</code></a>; <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier2_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_tier2_app"><code>create_tier2_app</code></a>, which also serves the provider's data plane at <code>/data</code>, for datasets obtained only through the provider</td>
 <td>The path of the service's endpoint URL without <code>/2025-1</code>, such as <code>/dsp</code></td>
 </tr>
 <tr>
@@ -1160,12 +1160,6 @@ finds exactly one of each:</p>
 <td></td>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier2_discovery_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_tier2_discovery_app"><code>create_tier2_discovery_app</code></a></td>
 <td><code>/.well-known/dspace-version</code>, in the origin application</td>
-</tr>
-<tr>
-<td></td>
-<td></td>
-<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier2_data_plane_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.data_plane.create_tier2_data_plane_app"><code>create_tier2_data_plane_app</code></a>, if a dataset is obtained only through the provider</td>
-<td>The path its distributions' access URLs name, such as <code>/data</code></td>
 </tr>
 </tbody>
 </table>
