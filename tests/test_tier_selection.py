@@ -21,7 +21,6 @@ from startup_prototype import DATASET1
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.catalogue import CatalogService, CatalogueConfig
 from mc_server.dsp.errors import DSP_CONTEXT
-from mc_server.origin import create_origin_app
 from mc_server.profiles import (
     DCAT_AP_3_0_1_PROFILE,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
@@ -32,6 +31,7 @@ from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPu
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
 from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_discovery_app
+from mc_server.well_known import create_well_known_app, well_known_route
 
 BASE = "https://provider.example"
 PARTICIPANT = f"{BASE}/participants/p"
@@ -76,8 +76,8 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
         [
             ASGIAppMount("/mc-tier1", create_tier1_app(store)),
             ASGIAppMount("/files", create_file_map_app({"/d1.csv": DATASET1})),
+            ASGIAppMount("/.well-known", create_well_known_app([create_tier1_discovery_app(store)])),
         ],
-        root=ASGIAppMount("/", create_origin_app([create_tier1_discovery_app(store)])),
     )
     with TestClient(app, base_url=BASE) as client:
         version = client.get("/.well-known/mc-tier1-version").json()
@@ -90,7 +90,7 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
         ):
             assert client.get(path).status_code == 404, path
         assert client.get("/files/d1.csv").content == DATASET1.read_bytes()
-        assert client.post("/mc-anonymous-session").status_code == 404
+        assert client.post("/mc-anonymous-session/").status_code == 404
         assert client.get("/.well-known/mc-dcat-ap-version").status_code == 404
         unrouted = client.get("/mc-tier1/2025-1/negotiations/x")
         wrong_method = client.post("/.well-known/mc-tier1-version")
@@ -111,8 +111,10 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
 def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_companion_service() -> None:
     store = _store(COMPANION)
     app = compose_asgi_apps(
-        [ASGIAppMount("/dcat-ap", create_tier0_app(store))],
-        root=ASGIAppMount("/", create_origin_app([create_tier0_discovery_app(store)])),
+        [
+            ASGIAppMount("/dcat-ap", create_tier0_app(store)),
+            ASGIAppMount("/.well-known", create_well_known_app([create_tier0_discovery_app(store)])),
+        ],
     )
     with TestClient(app, base_url=BASE, follow_redirects=False) as client:
         dcat = client.get("/dcat-ap/")
@@ -190,14 +192,16 @@ def test_tier2_alone_serves_the_provider_with_whatever_authenticator_it_is_given
     sessions = AnonymousSessions()
     provider = Tier2Provider(_store(), authenticator=sessions)
     app = compose_asgi_apps(
-        [ASGIAppMount("/dsp", create_tier2_app(provider))],
-        root=ASGIAppMount("/", create_origin_app([create_tier2_discovery_app(provider)])),
+        [
+            ASGIAppMount("/dsp", create_tier2_app(provider)),
+            ASGIAppMount("/.well-known", create_well_known_app([create_tier2_discovery_app(provider)])),
+        ],
     )
     with TestClient(app, base_url=BASE) as client:
         [entry] = client.get("/.well-known/dspace-version").json()["protocolVersions"]
         assert client.post("/dsp/2025-1/catalog/request", json=REQUEST).status_code == 200
         # Nothing issues credentials unless the startup serves it, and Tier 1 only if built.
-        assert client.post("/mc-anonymous-session").status_code == 404
+        assert client.post("/mc-anonymous-session/").status_code == 404
         assert client.get("/.well-known/mc-tier1-version").status_code == 404
         # The provider serves its data plane below its own mount.
         assert client.get("/dsp/data/anything").status_code == 401
@@ -222,20 +226,20 @@ def _fixed(*paths: str, methods: list[str] | None = None) -> ServeApp:
     return Starlette(routes=[Route(path, _echo_method, methods=methods or ["GET", "POST", "DELETE"]) for path in paths])
 
 
-def test_an_origin_application_passes_its_paths_unchanged_and_nothing_else() -> None:
-    origin = create_origin_app([_fixed("/a", "/b"), _fixed("/.well-known/c", methods=["GET"])])
-    with TestClient(origin, follow_redirects=False, base_url=BASE) as client:
+def test_a_well_known_application_passes_its_paths_unchanged_and_nothing_else() -> None:
+    well_known = create_well_known_app([_fixed("/a", "/b"), _fixed("/c", methods=["GET"])])
+    with TestClient(well_known, follow_redirects=False, base_url=BASE) as client:
         assert client.delete("/a").text == "/a DELETE"
         assert client.post("/b").text == "/b POST"
-        assert client.get("/.well-known/c").text == "/.well-known/c GET"
+        assert client.get("/c").text == "/c GET"
         # The child answers a method it does not offer itself.
-        assert client.post("/.well-known/c").status_code == 405
-        for path in ("/a/", "/c", "/", "/.well-known/"):
+        assert client.post("/c").status_code == 405
+        for path in ("/a/", "/d", "/", "/.well-known/a"):
             response = client.get(path, headers={"Host": "evil.example"})
             assert (response.status_code, "location" in response.headers) == (404, False), path
 
 
-def test_an_origin_application_runs_its_children_lifespans() -> None:
+def test_a_well_known_application_runs_its_children_lifespans() -> None:
     events: list[str] = []
 
     def child(name: str) -> ServeApp:
@@ -247,7 +251,7 @@ def test_an_origin_application_runs_its_children_lifespans() -> None:
 
         return Starlette(routes=[Route(f"/{name}", _echo_method)], lifespan=lifespan)
 
-    with TestClient(create_origin_app([child("a"), child("b")])) as client:
+    with TestClient(create_well_known_app([child("a"), child("b")])) as client:
         assert client.get("/b").status_code == 200
     assert events == ["start a", "start b", "stop b", "stop a"]
 
@@ -262,14 +266,14 @@ def test_an_origin_application_runs_its_children_lifespans() -> None:
         ([_fixed("/a"), _fixed("/b", "/a")], ValueError, "same path"),
     ],
 )
-def test_an_origin_application_refuses_what_it_cannot_serve_exactly(
+def test_a_well_known_application_refuses_what_it_cannot_serve_exactly(
     apps: list[Any], error: type[Exception], message: str
 ) -> None:
     with pytest.raises(error, match=message):
-        create_origin_app(apps)
+        create_well_known_app(apps)
 
 
-def test_the_composition_refuses_control_characters_before_the_origin_application() -> None:
+def test_the_composition_refuses_control_characters_before_the_well_known_application() -> None:
     reached: list[str] = []
 
     async def record(request: Request) -> Response:
@@ -277,11 +281,18 @@ def test_the_composition_refuses_control_characters_before_the_origin_applicatio
         return PlainTextResponse("reached")
 
     child = Starlette(routes=[Route("/a", record)])
-    app = compose_asgi_apps([], root=ASGIAppMount("/", create_origin_app([child])))
+    app = compose_asgi_apps([ASGIAppMount("/.well-known", create_well_known_app([child]))])
     with TestClient(app) as client:
-        assert client.get("/a%0A").status_code == 404
-        assert client.get("/a").text == "reached"
-    assert reached == ["/a"]
+        assert client.get("/.well-known/a%0A").status_code == 404
+        assert client.get("/.well-known/a").text == "reached"
+    assert reached == ["/.well-known/a"]
+
+
+def test_well_known_routes_are_one_segment_below_well_known() -> None:
+    assert well_known_route("/.well-known/mc-tier1-version") == "/mc-tier1-version"
+    for path in ("/mc-tier1-version", "/.well-known/", "/.well-known/a/b", "/.well-knownx/a", "/x/.well-known/a"):
+        with pytest.raises(ValueError, match="one segment"):
+            well_known_route(path)
 
 
 def _records(conforms_to: tuple[str, ...] = TIER1, **service: Any) -> tuple[MCDSPPublicationRecord, ...]:
@@ -340,6 +351,6 @@ def test_tier0_discovery_declares_only_a_companion_the_catalogue_lists_for_every
             dataset=MCDSPDatasetPublication(second, license="http://creativecommons.org/licenses/by/4.0/")
         )
     )
-    discovery = create_origin_app([create_tier0_discovery_app(store)])
+    discovery = create_well_known_app([create_tier0_discovery_app(store)])
     with TestClient(discovery, raise_server_exceptions=False) as client:
-        assert client.get("/.well-known/mc-dcat-ap-version").status_code == 500
+        assert client.get("/mc-dcat-ap-version").status_code == 500

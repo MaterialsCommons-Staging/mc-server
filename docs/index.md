@@ -55,12 +55,12 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   listed.
 - `mc_server.anonymous_session`: stateless anonymous-session bearer tokens and
   the endpoints that announce and issue them (`AnonymousSessions`,
-  `create_anonymous_session_app`). It knows nothing about DSP, and no tier
+  `create_anonymous_session_app`, `create_anonymous_session_discovery_app`). It knows nothing about DSP, and no tier
   knows about it: `startup_prototype.py` gives the issuer to the Tier 2
   provider as its authenticator and serves its endpoints alongside.
-- `mc_server.origin`: `create_origin_app`, which combines the applications
-  answering fixed paths of the origin, such as the tiers' well-known
-  discovery documents, into the root of a composition.
+- `mc_server.well_known`: `create_well_known_app`, which combines the
+  applications answering well-known documents, such as the tiers' discovery
+  documents, under one `/.well-known` mount.
 
 Every tier builds on `catalogue`, `publications` and `profiles`, and no tier
 imports another, except that `tier2` reuses `tier1`'s catalogue request
@@ -95,7 +95,7 @@ with its own `serviceId`:
   `{"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS",
   "serviceId": ...}`, its path relative to the origin and with no `auth`.
 
-The anonymous-session token endpoint is at `/mc-anonymous-session`, announced
+The anonymous-session token endpoint is at `/mc-anonymous-session/`, announced
 by `/.well-known/mc-anonymous-session-version`, and the complete Tier 1
 catalogue under the DCAT-AP context is at `/mc-dcat-ap/prototype/` as the
 Tier 0 companion, announced by Tier 0 discovery at `/.well-known/mc-dcat-ap-version`.

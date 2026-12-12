@@ -31,6 +31,7 @@ from mc_server.dsp.errors import (
     schema_error,
 )
 from mc_server.limits import Limits, resolve_limits
+from mc_server.well_known import well_known_route
 
 from .validation import tier1_contract
 
@@ -357,9 +358,9 @@ def create_tier1_discovery_app(store: EntryStore) -> ServeApp:
     ``path`` relative to the origin: the path of its access service's endpoint
     URL. Tier 1 makes
     no DSP conformance claim, so this is never a DSP
-    ``/.well-known/dspace-version``. ``GET`` and ``HEAD`` only; serve it at
-    the origin root, for example with
-    [``create_origin_app``][mc_server.origin.create_origin_app].
+    ``/.well-known/dspace-version``. ``GET`` and ``HEAD`` only. The
+    application serves ``/mc-tier1-version``: mount it at ``/.well-known``
+    with [``create_well_known_app``][mc_server.well_known.create_well_known_app].
 
     :param store: Caller-owned store configured with the publication family.
     :return: Application serving the discovery document.
@@ -369,7 +370,7 @@ def create_tier1_discovery_app(store: EntryStore) -> ServeApp:
     catalogue = CatalogService(store)
     return json_get_app(
         lambda: origin_version_document(catalogue.version_document(), catalogue.config.dsp_mount),
-        path=TIER1_DISCOVERY_PATH,
+        path=well_known_route(TIER1_DISCOVERY_PATH),
     )
 
 

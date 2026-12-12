@@ -36,7 +36,7 @@ def test_protocol_implementations_have_separate_public_packages() -> None:
     assert create_dcat_ap_get_app.__module__ == "mc_server.tier0.app"
     assert create_discovery_app.__module__ == "mc_server.tier0.app"
     package_files = {item.name for item in files("mc_server").iterdir() if item.is_file()}
-    assert {"__init__.py", "py.typed", "origin.py"}.issubset(package_files)
+    assert {"__init__.py", "py.typed", "well_known.py"}.issubset(package_files)
     assert "server.py" not in package_files
     assert "tier1.py" not in package_files
     assert not any(name.startswith("_dsp_") for name in package_files)
@@ -188,7 +188,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         assert set(entry) == {"version", "profile", "endpoint", "catalogueId", "serviceId"}
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
-        token = client.post("/mc-anonymous-session").json()["access_token"]
+        token = client.post("/mc-anonymous-session/").json()["access_token"]
         invalid_transfer = client.post(
             "/dsp/2025-1/transfers/request",
             json={
@@ -369,7 +369,7 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
 def test_offer_of_a_dataset_held_at_another_connector_is_refused() -> None:
     dataset = "https://provider.example/datasets/dataset3"
     with TestClient(create_prototype_app("https://provider.example")) as client:
-        token = client.post("/mc-anonymous-session").json()["access_token"]
+        token = client.post("/mc-anonymous-session/").json()["access_token"]
         response = client.post(
             "/dsp/2025-1/negotiations/request",
             json={

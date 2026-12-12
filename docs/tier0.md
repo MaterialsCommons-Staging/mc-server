@@ -4,8 +4,9 @@ Tier 0, the Materials Commons DCAT-AP GET Protocol, is served from this
 OpenAPI contract, which ships with the `mc_server.tier0` package
 (`tier0_contract()` loads it). It declares both Tier 0 operations:
 
-- `discovery`, the well-known document `/.well-known/mc-dcat-ap-version`, at the
-  origin root; and
+- `discovery`, the well-known document `/.well-known/mc-dcat-ap-version`. Its
+  path, `/mc-dcat-ap-version`, is relative to `/.well-known`, where its
+  application is mounted; and
 - `catalogue`, the DCAT-AP catalogue. Its path `/` is relative to the
   catalogue endpoint that the discovery document announces, since Tier 0
   prescribes no catalogue path. The prototype serves it at

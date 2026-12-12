@@ -154,7 +154,7 @@ class App:
 
     def party(self) -> tuple[str, dict[str, str]]:
         """Open a session; return its party and its authorization header."""
-        response = self.client.post("/mc-anonymous-session")
+        response = self.client.post("/mc-anonymous-session/")
         assert response.status_code == 200, response.text
         token = response.json()["access_token"]
         identity = self.sessions.authenticate(f"Bearer {token}")

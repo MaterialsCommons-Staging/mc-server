@@ -70,7 +70,7 @@
     {"path":"profile/http-pull-profile-schema.json","source":"local owned profile asset","origin":"local","package":"mc_server.tier2","sha256":"cd7313cd1efa5e853153c8908b30f76e8d05a92e94e2376af48b239df36455f0","license":"MIT (local project asset)"},
     {"path":"profile/example-http-pull-configuration.json","source":"local owned fixture","origin":"local","package":"mc_server.tier2","sha256":"f4926325e7aadc55bf8f3a84830e18cfce437f370d9657470b03707f8ad60802","license":"MIT (local project asset)"},
     {"path":"profile/discovery-schema.json","source":"local owned profile asset","origin":"local","package":"mc_server.tier0","sha256":"c87bca14b8840424f50dfc000a181ffa3bf8b09fd25feeb203e2ec96fd389a9d","license":"MIT (local project asset)"},
-    {"path":"openapi.yaml","source":"local owned OpenAPI contract","origin":"local","package":"mc_server.tier0","sha256":"9757d33b957df644ddd5d2679a3011cf66fbba5c82d449da1d1180851dd81809","license":"MIT (local project asset)"},
+    {"path":"openapi.yaml","source":"local owned OpenAPI contract","origin":"local","package":"mc_server.tier0","sha256":"7e4932bad114b52eedd4e0e283c2f83d2cf67459b3fe3c08d9093743b135ddb2","license":"MIT (local project asset)"},
     {"path":"openapi.yaml","source":"local owned OpenAPI contract","origin":"local","package":"mc_server.tier1","sha256":"b1bf23aedf3157b045d1fd7567f0e401cb07288cf45990279f4eb5127f4f18e8","license":"MIT (local project asset)"},
     {"path":"openapi.yaml","source":"local owned OpenAPI contract","origin":"local","package":"mc_server.tier2","sha256":"5c64c1e99ba307e3ce99dca07c773e7d68de356a6afbbd31c87b6f205f2c0ded","license":"MIT (local project asset)"}
   ],

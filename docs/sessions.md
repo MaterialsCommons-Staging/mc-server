@@ -13,9 +13,9 @@ provider issues anonymous session tokens over a public endpoint.
   entry, in `/.well-known/mc-tier1-version`, carries no `auth`. A client that
   implements the protocol then reads `/.well-known/mc-anonymous-session-version`
   at the origin, `{"protocolVersions": [{"version": "1", "path":
-  "/mc-anonymous-session"}]}`, and selects the entry of the version named in
+  "/mc-anonymous-session/"}]}`, and selects the entry of the version named in
   `auth`; its `path` is relative to the origin.
-- **Obtaining a token.** `POST /mc-anonymous-session`, with no authorization
+- **Obtaining a token.** `POST /mc-anonymous-session/`, with no authorization
   and any (or no) body, returns `200` with `application/json`
   `{"access_token": "...", "token_type": "Bearer", "expires_in": 86400}`,
   `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The field

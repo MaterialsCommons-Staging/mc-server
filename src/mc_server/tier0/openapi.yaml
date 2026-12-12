@@ -4,14 +4,15 @@ info:
   version: 3.0.1
   description: >-
     A static-capable DCAT-AP 3.0.1 catalogue retrieved with GET or HEAD, and the
-    well-known discovery document that announces it. The discovery path is fixed
-    at the origin. The catalogue path is chosen by the deployment and announced
-    as the discovery entry's endpoint, so the catalogue operation's path "/" is
-    relative to that endpoint rather than to the origin. Every response may be
+    well-known discovery document that announces it. The discovery document is
+    fixed at the origin path /.well-known/mc-dcat-ap-version, so its operation's
+    path is relative to /.well-known. The catalogue path is chosen by the
+    deployment and announced as the discovery entry's endpoint, so the catalogue
+    operation's path "/" is relative to that endpoint. Every response may be
     served as a static file: nothing in it depends on the request beyond
     conditional and content negotiation headers.
 paths:
-  /.well-known/mc-dcat-ap-version:
+  /mc-dcat-ap-version:
     get:
       operationId: discovery
       summary: Tier 0 well-known discovery (Section 6).

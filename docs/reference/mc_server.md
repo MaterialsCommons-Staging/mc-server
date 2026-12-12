@@ -4,7 +4,7 @@
     options:
       show_submodules: false
 
-::: mc_server.origin
+::: mc_server.well_known
 
 ::: mc_server.limits
 

@@ -186,7 +186,7 @@ def test_tier0_and_file_responses_never_echo_the_request(harness: Harness) -> No
     _expect(c, m, 200, "GET", files, headers={"Range": "bytes=0-3", "If-Range": f'W/"{m("ifrangeweak")}"'})
     # A path no application serves is refused unread; a body-reading application's boundary refuses the length.
     _expect(c, m, 404, "POST", f"/{m('length')}", content=b"", headers={"Content-Length": f"1{m('clen')}"})
-    _expect(c, m, 400, "POST", "/mc-anonymous-session", content=b"", headers={"Content-Length": f"1{m('clen2')}"})
+    _expect(c, m, 400, "POST", "/mc-anonymous-session/", content=b"", headers={"Content-Length": f"1{m('clen2')}"})
 
 
 @pytest.mark.parametrize("root", ["/dsp", "/mc-tier1"])
@@ -283,11 +283,11 @@ def test_catalogue_and_session_responses_never_echo_the_request(harness: Harness
         m,
         200,
         "POST",
-        f"/mc-anonymous-session?{m('qname')}={m('qvalue')}",
+        f"/mc-anonymous-session/?{m('qname')}={m('qvalue')}",
         json={m("sessionkey"): m("sessionvalue")},
         headers={"Authorization": f"Bearer {m('authorization')}", "Host": f"{m('host')}.example"},
     )
-    _expect(c, m, 405, "GET", f"/mc-anonymous-session?{m('qname')}={m('qvalue')}")
+    _expect(c, m, 405, "GET", f"/mc-anonymous-session/?{m('qname')}={m('qvalue')}")
     _expect(c, m, 404, "POST", f"/mc-anonymous-session/{m('sessionpath')}")
     _expect(c, m, 404, "POST", f"/mc-anonymous-session%0A{m('sessionnl')}")
 
@@ -592,8 +592,8 @@ def test_ambient_request_headers_are_never_echoed_by_any_application(harness: Ha
         (405, "GET", "/mc-tier1/2025-1/catalog/request", {}),
         (200, "GET", f"/dsp/2025-1/catalog/datasets/{DATASET}", {}),
         (404, "GET", "/dsp/2025-1/nothing", {}),
-        (200, "POST", "/mc-anonymous-session", {}),
-        (405, "GET", "/mc-anonymous-session", {}),
+        (200, "POST", "/mc-anonymous-session/", {}),
+        (405, "GET", "/mc-anonymous-session/", {}),
         (401, "GET", "/dsp/2025-1/negotiations/x", {}),
         (404, "GET", "/dsp/2025-1/negotiations/x", {"headers": _bearer(token)}),
         (401, "GET", DATA_PATH, {}),

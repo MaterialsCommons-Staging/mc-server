@@ -112,7 +112,7 @@ class Harness:
         self.client.__exit__(*exc_info)
 
     def token(self) -> str:
-        response = self.client.post("/mc-anonymous-session")
+        response = self.client.post("/mc-anonymous-session/")
         assert response.status_code == 200
         return response.json()["access_token"]
 
@@ -1495,7 +1495,7 @@ def test_session_and_control_character_paths_are_route_relative_under_a_root_pat
         await harness.app(scope, receive, send)
 
     with TestClient(mounted, follow_redirects=False) as client:
-        issued = client.post("/mc-anonymous-session")
+        issued = client.post("/mc-anonymous-session/")
         assert issued.status_code == 200, issued.text
         token = issued.json()["access_token"]
         assert harness.sessions.authenticate(f"Bearer {token}") is not None

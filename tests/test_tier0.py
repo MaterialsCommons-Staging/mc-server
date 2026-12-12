@@ -33,7 +33,8 @@ def test_tier0_imports_no_dsp_tier_and_is_served_from_its_contract() -> None:
     assert {
         (operation.method, operation.path, operation.operation_id) for operation in tier0_contract().operations
     } == {
-        ("get", "/.well-known/mc-dcat-ap-version", "discovery"),
+        # The discovery path is relative to the /.well-known mount.
+        ("get", "/mc-dcat-ap-version", "discovery"),
         ("get", "/", "catalogue"),
     }
 
@@ -70,11 +71,11 @@ def test_a_catalogue_breaking_the_dcat_ap_schema_is_never_sent() -> None:
 
 def test_the_discovery_document_answers_like_a_static_file() -> None:
     with TestClient(create_discovery_app(SERVICE)) as client:
-        response = client.get("/.well-known/mc-dcat-ap-version")
-        head = client.head("/.well-known/mc-dcat-ap-version")
-        cached = client.get("/.well-known/mc-dcat-ap-version", headers={"If-None-Match": response.headers["etag"]})
-        unacceptable = client.get("/.well-known/mc-dcat-ap-version", headers={"Accept": "text/html"})
-        assert client.get("/.well-known/mc-dcat-ap-version/").status_code == 404
+        response = client.get("/mc-dcat-ap-version")
+        head = client.head("/mc-dcat-ap-version")
+        cached = client.get("/mc-dcat-ap-version", headers={"If-None-Match": response.headers["etag"]})
+        unacceptable = client.get("/mc-dcat-ap-version", headers={"Accept": "text/html"})
+        assert client.get("/mc-dcat-ap-version/").status_code == 404
     assert response.json() == {
         "services": [
             {

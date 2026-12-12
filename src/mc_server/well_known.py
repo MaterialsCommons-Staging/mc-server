@@ -1,10 +1,12 @@
-"""Serve applications that answer fixed paths of the origin, such as well-known documents.
+"""Serve the well-known documents (RFC 8615) of several applications under one ``/.well-known`` mount.
 
-*httk-serve*'s ``compose_asgi_apps`` places each application at a mount path,
-answering the bare mount path with a redirect to its trailing-slash form, so
-a document at one exact path, such as ``/.well-known/dspace-version``, cannot
-be a mount of its own. [``create_origin_app``][mc_server.origin.create_origin_app]
-combines such applications into one, for the composition's root mount.
+*httk-serve*'s ``compose_asgi_apps`` places each application at a mount path
+of its own, answering the bare mount path with a redirect to its
+trailing-slash form, so a document at one exact path, such as
+``/.well-known/dspace-version``, cannot be a mount of its own.
+[``create_well_known_app``][mc_server.well_known.create_well_known_app]
+combines the applications serving such documents into one, mounted at
+``/.well-known``.
 """
 
 from collections.abc import AsyncIterator, Iterable
@@ -31,20 +33,21 @@ class _Unchanged:
         await self.app(scope, receive, send)
 
 
-def create_origin_app(apps: Iterable[ServeApp]) -> ServeApp:
-    """Combine applications that each answer fixed paths into one, for the root of a composition.
+def create_well_known_app(apps: Iterable[ServeApp]) -> ServeApp:
+    """Combine applications that each answer fixed paths into one, to mount at ``/.well-known``.
 
-    Each application serves the paths of its own routes, which must all be
-    fixed paths, without parameters or mounts, such as
+    Each application serves the paths of its own routes, relative to
+    ``/.well-known``, which must all be fixed paths, without parameters or
+    mounts, such as
     [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]
-    at ``/.well-known/mc-tier1-version``. A request for one of them reaches that
+    at ``/mc-tier1-version``. A request for one of them reaches that
     application unchanged, with any method; any other path answers the plain
     ``404``, and a trailing-slash variant is not redirected. Each application's
     lifespan runs while the combined application's does, in the order given.
 
-    Place the result at the root of a composition, as
-    ``ASGIAppMount("/", create_origin_app(...))``: the composition answers a
-    decoded path holding a control character itself before it reaches the root.
+    Mount the result as ``ASGIAppMount("/.well-known", create_well_known_app(...))``:
+    the composition answers a decoded path holding a control character itself
+    before it reaches the combined application.
 
     :param apps: The applications, each serving paths no other one serves.
     :return: The combined application.
@@ -61,13 +64,13 @@ def create_origin_app(apps: Iterable[ServeApp]) -> ServeApp:
         paths: list[str] = []
         for route in app.routes:
             if not isinstance(route, Route) or route.param_convertors:
-                raise ValueError("an origin application may only serve fixed paths")
+                raise ValueError("a well-known application may only serve fixed paths")
             if route.path not in paths:
                 paths.append(route.path)
         if not paths:
-            raise ValueError("an origin application must serve at least one path")
+            raise ValueError("a well-known application must serve at least one path")
         if served.intersection(paths):
-            raise ValueError("two origin applications serve the same path")
+            raise ValueError("two well-known applications serve the same path")
         served.update(paths)
         children.append(app)
         routes.extend(Route(path, endpoint=_Unchanged(app)) for path in paths)
@@ -79,10 +82,23 @@ def create_origin_app(apps: Iterable[ServeApp]) -> ServeApp:
                 await stack.enter_async_context(child.router.lifespan_context(child))
             yield
 
-    origin = Starlette(routes=routes, lifespan=lifespan)
+    well_known = Starlette(routes=routes, lifespan=lifespan)
     # Starlette builds a slash redirect's Location from the request's Host.
-    origin.router.redirect_slashes = False
-    return origin
+    well_known.router.redirect_slashes = False
+    return well_known
 
 
-__all__ = ["create_origin_app"]
+def well_known_route(path: str) -> str:
+    """Return the route, below ``/.well-known``, of a well-known document's origin path.
+
+    :param path: Origin path of the document, such as ``/.well-known/mc-tier1-version``.
+    :return: The path below ``/.well-known``, such as ``/mc-tier1-version``.
+    :raises ValueError: If ``path`` is not one segment below ``/.well-known``.
+    """
+    name = path.removeprefix("/.well-known/")
+    if name == path or not name or "/" in name:
+        raise ValueError("a well-known path must be one segment below /.well-known")
+    return "/" + name
+
+
+__all__ = ["create_well_known_app", "well_known_route"]

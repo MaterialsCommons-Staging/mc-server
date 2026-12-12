@@ -230,7 +230,9 @@ def create_tier0_discovery_app(store: EntryStore) -> ServeApp:
     the catalogue does not list that companion as serving every dataset.
 
     :param store: Caller-owned store configured with the publication family.
-    :return: Application to compose at the origin root.
+    :return: Application serving ``/mc-dcat-ap-version``, to mount at
+        ``/.well-known`` with
+        [``create_well_known_app``][mc_server.well_known.create_well_known_app].
     :raises TypeError: If ``store`` is not an entry store.
     :raises ValueError: If the store holds no single Tier 1 catalogue or no
         single Tier 0 companion.
@@ -248,7 +250,7 @@ def create_discovery_app(
     with ``application/json`` and no profile ``Link``.
 
     :param service: Fixed discovery declaration or live zero-argument factory.
-    :return: Mountable application, to be mounted at the origin root.
+    :return: Application serving ``/mc-dcat-ap-version``, to mount at ``/.well-known``.
     """
 
     def discovery(request: OpenAPIRequest) -> OpenAPIResponse:

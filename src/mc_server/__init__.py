@@ -13,8 +13,9 @@ contract negotiation and transfer, bound to authenticated consumers, its
 discovery and its data plane).
 [``mc_server.anonymous_session``][mc_server.anonymous_session] issues the
 anonymous-session tokens with which the prototype authenticates those
-consumers, and [``mc_server.origin``][mc_server.origin] combines the
-applications that answer fixed paths of the origin.
+consumers, and [``mc_server.well_known``][mc_server.well_known] combines
+the applications that answer well-known documents under one ``/.well-known``
+mount.
 
 A startup file chooses which applications to build, mounts each where the
 store says it is served, and composes them with *httk-serve*'s

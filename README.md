@@ -53,11 +53,11 @@ The prototype serves all three tiers:
 
 | Path | Serves |
 | --- | --- |
-| `/` | Tier 0 discovery (`/.well-known/mc-dcat-ap-version`), Tier 1 discovery (`/.well-known/mc-tier1-version`), DSP version discovery (`/.well-known/dspace-version`) listing the Tier 2 DSP service, and anonymous-session discovery (`/.well-known/mc-anonymous-session-version`) |
+| `/.well-known` | Tier 0 discovery (`/.well-known/mc-dcat-ap-version`), Tier 1 discovery (`/.well-known/mc-tier1-version`), DSP version discovery (`/.well-known/dspace-version`) listing the Tier 2 DSP service, and anonymous-session discovery (`/.well-known/mc-anonymous-session-version`) |
 | `/mc-dcat-ap/prototype/` | The Tier 0 DCAT-AP catalogue |
 | `/mc-tier1` | The Tier 1 catalogue service, of the publicly downloadable datasets, at `/mc-tier1/2025-1` |
 | `/dsp` | The DSP connector root: version discovery (`/dsp/.well-known/dspace-version`), the Tier 2 DSP service at `/dsp/2025-1`, whose catalogue holds every dataset, with contract negotiation and transfer, and the provider's data plane at `/dsp/data`, for datasets obtained only by transfer |
-| `/mc-anonymous-session` | The anonymous-session token endpoint |
+| `/mc-anonymous-session` | The anonymous-session token endpoint, `/mc-anonymous-session/` |
 | `/files` | The public data files |
 
 DSP fixes only the paths relative to a root of the deployment's choosing: the

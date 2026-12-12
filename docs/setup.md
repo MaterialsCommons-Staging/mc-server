@@ -115,7 +115,6 @@ from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
 from httk.store import Backend, SqlStore
 
-from mc_server.origin import create_origin_app
 from mc_server.profiles import MATERIALS_COMMONS_DSP_TIER1_PROFILE
 from mc_server.publications import (
     MCDSP_PUBLICATION_DECLARATION,
@@ -124,6 +123,7 @@ from mc_server.publications import (
     MCDSPPublicationRecord,
 )
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
+from mc_server.well_known import create_well_known_app
 
 base_url = "https://data.example.org"
 participant_id = f"{base_url}/participants/me"
@@ -160,9 +160,9 @@ store.save(MCDSPPublicationRecord(catalogue=catalogue))
 mounts = [
     ASGIAppMount("/mc-tier1", create_tier1_app(store)),
     ASGIAppMount("/files", create_file_map_app({"/mydataset.csv": "data/mydataset.csv"})),
+    ASGIAppMount("/.well-known", create_well_known_app([create_tier1_discovery_app(store)])),
 ]
-origin = create_origin_app([create_tier1_discovery_app(store)])
-app = compose_asgi_apps(mounts, root=ASGIAppMount("/", origin))
+app = compose_asgi_apps(mounts)
 uvicorn.run(app, port=8000)
 ```
 
@@ -180,11 +180,11 @@ finds exactly one of each:
 | Tier | Reads from the store | Build | Mount |
 | --- | --- | --- | --- |
 | 1 | The catalogue whose access service claims the Tier 1 profile, of the datasets with no access service | [`create_tier1_app`][mc_server.tier1.api.create_tier1_app] | The path of the service's endpoint URL without `/2025-1`, such as `/mc-tier1` |
-| | | [`create_tier1_discovery_app`][mc_server.tier1.api.create_tier1_discovery_app] | `/.well-known/mc-tier1-version`, in the origin application |
+| | | [`create_tier1_discovery_app`][mc_server.tier1.api.create_tier1_discovery_app] | `/.well-known/mc-tier1-version`, in the `/.well-known` application |
 | 0 | The same Tier 1 catalogue, and the DCAT-AP companion service, which claims the Tier 0 profile and DCAT-AP 3.0.1 | [`create_tier0_app`][mc_server.tier0.app.create_tier0_app] | The path of the companion's endpoint URL |
-| | | [`create_tier0_discovery_app`][mc_server.tier0.app.create_tier0_discovery_app] | `/.well-known/mc-dcat-ap-version`, in the origin application |
+| | | [`create_tier0_discovery_app`][mc_server.tier0.app.create_tier0_discovery_app] | `/.well-known/mc-dcat-ap-version`, in the `/.well-known` application |
 | 2 | The catalogue whose access service claims DSP, of every dataset | A [`Tier2Provider`][mc_server.tier2.provider.Tier2Provider]; [`create_tier2_app`][mc_server.tier2.api.create_tier2_app], which also serves the provider's data plane at `/data`, for datasets obtained only through the provider | The path of the service's endpoint URL without `/2025-1`, such as `/dsp` |
-| | | [`create_tier2_discovery_app`][mc_server.tier2.api.create_tier2_discovery_app] | `/.well-known/dspace-version`, in the origin application |
+| | | [`create_tier2_discovery_app`][mc_server.tier2.api.create_tier2_discovery_app] | `/.well-known/dspace-version`, in the `/.well-known` application |
 
 The store holds
 [`MCDSPPublicationRecord`][mc_server.publications.MCDSPPublicationRecord]s,
@@ -215,14 +215,23 @@ the provider the sessions' clock for agreement timestamps and session expiry:
 ```python
 sessions = AnonymousSessions()
 provider = Tier2Provider(store, authenticator=sessions, utc_clock=sessions.clock)
-origin = create_origin_app([..., create_anonymous_session_app(sessions)])
+mounts = [
+    ...,
+    ASGIAppMount("/mc-anonymous-session", create_anonymous_session_app(sessions)),
+    ASGIAppMount(
+        "/.well-known",
+        create_well_known_app([..., create_anonymous_session_discovery_app("/mc-anonymous-session/")]),
+    ),
+]
 ```
 
-[`create_origin_app`][mc_server.origin.create_origin_app] combines the
-applications that answer fixed paths of the origin, such as well-known
-documents, which cannot be mounts of their own: *httk-serve*'s
-`compose_asgi_apps` answers a bare mount path with a redirect to its
-trailing-slash form. `create_tier1_app` and `Tier2Provider` also take the
+The token endpoint is the root of its mount, `/mc-anonymous-session/`, and
+its discovery document announces that path.
+[`create_well_known_app`][mc_server.well_known.create_well_known_app] combines
+the applications that answer well-known documents under one `/.well-known`
+mount, since each document is one exact path, which cannot be a mount of its
+own: *httk-serve*'s `compose_asgi_apps` answers a bare mount path with a
+redirect to its trailing-slash form. `create_tier1_app` and `Tier2Provider` also take the
 catalogue's `page_size`, and with the session application the request and
 resource limits described in [Untrusted input](untrusted-input.md);
 `Tier2Provider` also takes `allow_private_callback_addresses=True` for tests

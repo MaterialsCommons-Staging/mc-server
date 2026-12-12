@@ -40,11 +40,11 @@ from mc_server.anonymous_session import (
     AnonymousSessions,
     SessionIdentity,
     create_anonymous_session_app,
+    create_anonymous_session_discovery_app,
 )
 from mc_server.boundary import RequestBoundary
 from mc_server.dsp.errors import DspProtocolError
 from mc_server.limits import DEFAULT_LIMITS, resolve_limits
-from mc_server.origin import create_origin_app
 from mc_server.publications import MCDSP_PUBLICATION_DECLARATION
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import boundary_error_response as tier1_boundary_error_response
@@ -53,6 +53,7 @@ from mc_server.tier2 import create_tier2_app, create_tier2_discovery_app
 from mc_server.tier2.api import _dsp_app
 from mc_server.tier2.connector import service as service_module
 from mc_server.tier2.connector.service import ConnectorService
+from mc_server.well_known import create_well_known_app
 
 BASE = "https://provider.example"
 CATALOGUE = "/dsp/2025-1/catalog/request"
@@ -287,14 +288,14 @@ def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() 
         (over, 413, "content_too_large"),
         ([_JSON, ("Content-Length", "1x")], 400, "invalid_request"),
     ):
-        answer = _response(_drive(app, _scope("POST", "/mc-anonymous-session", headers), readable=False))
+        answer = _response(_drive(app, _scope("POST", "/mc-anonymous-session/", headers), readable=False))
         assert answer[0] == status
         assert answer[1]["content-type"] == "application/json"
         assert answer[1]["cache-control"] == "no-store"
         assert json.loads(answer[2]) == {"error": error}
     # A streamed body is counted only as it is read; the session endpoint ignores its body.
     streamed = _drive(
-        app, _scope("POST", "/mc-anonymous-session", [("Transfer-Encoding", "chunked")]), [b"x" * 60, b"x" * 60]
+        app, _scope("POST", "/mc-anonymous-session/", [("Transfer-Encoding", "chunked")]), [b"x" * 60, b"x" * 60]
     )
     assert _response(streamed)[0] == 200
     # At the limit the request goes through.
@@ -938,7 +939,8 @@ _EVERY_APP_SLASH_PATHS = [
     "/dsp/2025-1/negotiations/request/",
     "/.well-known/mc-tier1-version/",
     "/mc-tier1/2025-1/catalog/request/",
-    "/mc-anonymous-session/",
+    "/mc-anonymous-session//",
+    "/.well-known/mc-anonymous-session-version/",
     "/dsp/",
     "/mc-tier1/",
     "/files/",
@@ -979,8 +981,12 @@ def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
         "discovery": (discovery, ["/.well-known/mc-dcat-ap-version/"]),
         "tier1-discovery": (tier1_discovery, ["/.well-known/mc-tier1-version/"]),
         "dsp-discovery": (dsp_discovery, ["/.well-known/dspace-version/"]),
-        "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/", "/mc-anonymous-session/"]),
-        "origin": (create_origin_app([discovery, tier1_discovery]), ["/.well-known/mc-tier1-version/", "/x/"]),
+        "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/", "//"]),
+        "session-discovery": (
+            create_anonymous_session_discovery_app("/mc-anonymous-session/"),
+            ["/mc-anonymous-session-version/", "/x/"],
+        ),
+        "well-known": (create_well_known_app([discovery, tier1_discovery]), ["/mc-tier1-version/", "/x/"]),
     }
 
 

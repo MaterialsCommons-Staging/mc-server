@@ -44,6 +44,7 @@ from mc_server.tier1 import (
     request_error,
     route_error_document,
 )
+from mc_server.well_known import well_known_route
 
 from .connector.service import AutomaticBatch
 from .data_plane import DATA_PLANE_PATH, data_plane_app
@@ -457,8 +458,9 @@ def create_tier2_discovery_app(provider: Tier2Provider) -> ServeApp:
     prefixed with the path where the caller
     mounts the provider's [``create_tier2_app``][mc_server.tier2.api.create_tier2_app],
     which also answers version discovery below that root. RFC 8615 places
-    well-known URIs at the origin root. ``GET`` and ``HEAD`` only; serve it
-    there, for example with [``create_origin_app``][mc_server.origin.create_origin_app].
+    well-known URIs at the origin root. ``GET`` and ``HEAD`` only. The
+    application serves ``/dspace-version``: mount it at ``/.well-known`` with
+    [``create_well_known_app``][mc_server.well_known.create_well_known_app].
 
     :param provider: The Tier 2 provider.
     :return: Application serving the discovery document, read live.
@@ -468,7 +470,7 @@ def create_tier2_discovery_app(provider: Tier2Provider) -> ServeApp:
         raise TypeError("provider must be a Tier2Provider")
     return json_get_app(
         lambda: origin_version_document(provider.version_document(), provider.config.dsp_mount),
-        path=DSP_DISCOVERY_PATH,
+        path=well_known_route(DSP_DISCOVERY_PATH),
     )
 
 
