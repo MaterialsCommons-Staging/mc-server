@@ -939,12 +939,13 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
   (<code>MCDSPPublicationRecord</code>): datasets, services, and the catalogues served.
   A dataset with no access service is public. A
   catalogue names the service it is served through, whose <code>conforms_to</code>
-  (the IRIs of <code>mc_server.profiles</code>) says which tier's catalogue it is and
+  (IRIs of <code>mc_server.publications</code>, or DSP's of <code>mc_server.dsp</code>) says which tier's catalogue it is and
   whose endpoint URL says where it is served.</li>
 <li><code>mc_server.catalogue</code>: a catalogue of a store, read live
   (<code>CatalogService</code>), as a DSP catalogue or in DCAT-AP form; every tier serves
-  its catalogue through it. <code>mc_server.dsp</code> holds the DSP error documents and
-  message checks the DSP tiers share.</li>
+  its catalogue through it. <code>mc_server.dsp</code> holds DSP's version and
+  specification IRI, and the DSP error documents and message checks the DSP
+  tiers share.</li>
 <li><code>mc_server.tier0</code>: the DCAT-AP <code>GET</code> catalogue, the store's Tier 1 catalogue
   in DCAT-AP form (<code>create_tier0_app</code>), and the <code>/.well-known/mc-dcat-ap-version</code>
   discovery document (<code>create_tier0_discovery_app</code>), both served from the
@@ -982,7 +983,7 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
   applications answering well-known documents, such as the tiers' discovery
   documents, under one <code>/.well-known</code> mount.</li>
 </ul>
-<p>Every tier builds on <code>catalogue</code>, <code>publications</code> and <code>profiles</code>, and no tier
+<p>Every tier builds on <code>catalogue</code> and <code>publications</code>, and no tier
 imports another, except that <code>tier2</code> reuses <code>tier1</code>'s catalogue request
 handling rather than a copy. <code>tier2</code> and <code>anonymous_session</code> never import each
 other, and no other package imports <code>anonymous_session</code>.</p>
