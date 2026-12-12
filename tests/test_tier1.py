@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from httk.core import Dataset, DatasetDistribution, DatasetRecord, Service
-from httk.store import SqlStore
+from httk.store import Backend, SqlStore
 from prototype_app import TIER1, TIER1_NEGOTIATING, TIER2, catalogue_records, create_prototype_app
 from starlette.testclient import TestClient
 
@@ -22,7 +22,7 @@ from mc_server.profiles import (
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
 )
-from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord, create_publication_store
+from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier1 import create_tier1_app
 from mc_server.tier1.validation import tier1_contract
 from mc_server.tier2 import Tier2Provider, create_tier2_app
@@ -83,7 +83,7 @@ def _store(*, dcat_ap_content_negotiation: bool = False, companion: bool = True)
             (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
         )
         publications.append(MCDSPPublicationRecord(service=service))
-    store = create_publication_store()
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
     for record in (*publications, *_records(TIER1_NEGOTIATING if dcat_ap_content_negotiation else TIER1)):
         store.save(record)
     return store

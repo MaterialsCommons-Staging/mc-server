@@ -89,8 +89,8 @@ loses it.
 
 The prototype publishes four example datasets. You can add your own, or
 replace the examples, by editing [`startup_prototype.py`](startup_prototype.py):
-put the file in `datasets/`, describe it as a `Dataset` and publish it with
-`publish_dataset` in `prototype_store`, and add it to the `public_files` map in
+put the file in `datasets/`, describe it as a `Dataset` and save it to the
+store in `prototype_store` as the examples are, and add it to the `public_files` map in
 `prototype_app`, which is served under `/files`. To serve another store, or
 other tiers, write a startup file of your own that publishes a catalogue for
 each tier you want, hands the store to `mc_server`'s per-tier functions and

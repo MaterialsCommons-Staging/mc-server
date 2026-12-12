@@ -79,7 +79,7 @@ To publish a file of your own for download:
         publisher_name=PUBLISHER_NAME,
         distributions=(file_distribution("/files/mydataset.csv", MYDATASET),),
     )
-    publish_dataset(store, mydataset, license=LICENSE)
+    store.save(MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(mydataset, license=LICENSE)))
     ```
 
     `file_distribution` records the file's size and SHA-256 digest. CSV and
@@ -113,16 +113,22 @@ import uvicorn
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
+from httk.store import Backend, SqlStore
 
 from mc_server.origin import create_origin_app
 from mc_server.profiles import MATERIALS_COMMONS_DSP_TIER1_PROFILE
-from mc_server.publications import create_publication_store, publish_catalogue, publish_dataset, publish_service
+from mc_server.publications import (
+    MCDSP_PUBLICATION_DECLARATION,
+    MCDSPCataloguePublication,
+    MCDSPDatasetPublication,
+    MCDSPPublicationRecord,
+)
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
 
 base_url = "https://data.example.org"
 participant_id = f"{base_url}/participants/me"
 
-store = create_publication_store()
+store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
 mydataset = Dataset(
     id=f"{base_url}/datasets/mydataset",
     title="My dataset",
@@ -131,7 +137,8 @@ mydataset = Dataset(
     publisher_name="My organisation",
     distributions=(DatasetDistribution(access_url="/files/mydataset.csv"),),
 )
-publish_dataset(store, mydataset, license="http://creativecommons.org/licenses/by/4.0/")
+license = "http://creativecommons.org/licenses/by/4.0/"
+store.save(MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(mydataset, license=license)))
 
 # The Tier 1 catalogue, served through a service whose endpoint is <mount>/2025-1.
 service = Service(
@@ -140,15 +147,15 @@ service = Service(
     endpoint_url=f"{base_url}/mc-tier1/2025-1",
     conforms_to=(MATERIALS_COMMONS_DSP_TIER1_PROFILE,),
 )
-publish_service(store, service)
-publish_catalogue(
-    store,
+store.save(MCDSPPublicationRecord(service=service))
+catalogue = MCDSPCataloguePublication(
     id=f"{base_url}/catalogues/main",
     title="My catalogue",
     description="What the catalogue holds.",
     participant_id=participant_id,
     access_service_id=service.id,
 )
+store.save(MCDSPPublicationRecord(catalogue=catalogue))
 
 mounts = [
     ASGIAppMount("/mc-tier1", create_tier1_app(store)),
@@ -159,7 +166,8 @@ app = compose_asgi_apps(mounts, root=ASGIAppMount("/", origin))
 uvicorn.run(app, port=8000)
 ```
 
-Any httk store configured with
+The example store is an in-memory SQLite database. Any httk store configured
+with
 [`MCDSP_PUBLICATION_DECLARATION`][mc_server.publications.MCDSP_PUBLICATION_DECLARATION]
 can be served, such as a persistent one. `app` is an ordinary ASGI
 application, for tests or another ASGI server.
@@ -179,10 +187,11 @@ finds exactly one of each:
 | | | [`create_tier2_discovery_app`][mc_server.tier2.api.create_tier2_discovery_app] | `/.well-known/dspace-version`, in the origin application |
 | | | [`create_tier2_data_plane_app`][mc_server.tier2.data_plane.create_tier2_data_plane_app], if a dataset is obtained only through the provider | The path its distributions' access URLs name, such as `/data` |
 
-A catalogue is published with
-[`publish_catalogue`][mc_server.publications.publish_catalogue], naming the
-service it is served through. That service is published with
-[`publish_service`][mc_server.publications.publish_service]: its endpoint URL
+The store holds
+[`MCDSPPublicationRecord`][mc_server.publications.MCDSPPublicationRecord]s,
+each a dataset, a service or a catalogue. A catalogue
+([`MCDSPCataloguePublication`][mc_server.publications.MCDSPCataloguePublication])
+names the service it is served through. That service's endpoint URL
 is where the catalogue answers, `<origin><mount>/2025-1`, and its `conforms_to`
 says which catalogue it is. Each application must be mounted at the path the
 store gives for it, since the catalogue builds its published URLs from it. A

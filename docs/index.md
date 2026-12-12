@@ -15,9 +15,9 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
 
 ## Packages
 
-- `mc_server.publications`: the records a store holds: datasets, services, and
-  the catalogues served (`publish_dataset`, `publish_service`,
-  `publish_catalogue`). A dataset with no access service is public. A
+- `mc_server.publications`: the records a store holds
+  (`MCDSPPublicationRecord`): datasets, services, and the catalogues served.
+  A dataset with no access service is public. A
   catalogue names the service it is served through, whose `conforms_to`
   (the IRIs of `mc_server.profiles`) says which tier's catalogue it is and
   whose endpoint URL says where it is served.

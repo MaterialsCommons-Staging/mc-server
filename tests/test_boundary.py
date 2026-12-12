@@ -20,6 +20,7 @@ from httk.serve.http.webhook import (
     is_public_unicast_address,
 )
 from httk.serve.jsondata import JsonValue
+from httk.store import Backend, SqlStore
 from prototype_app import TIER1, catalogue_records, create_prototype_app
 from starlette.responses import PlainTextResponse, Response
 from starlette.testclient import TestClient
@@ -44,7 +45,7 @@ from mc_server.boundary import RequestBoundary
 from mc_server.dsp.errors import DspProtocolError
 from mc_server.limits import DEFAULT_LIMITS, resolve_limits
 from mc_server.origin import create_origin_app
-from mc_server.publications import create_publication_store
+from mc_server.publications import MCDSP_PUBLICATION_DECLARATION
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import boundary_error_response as tier1_boundary_error_response
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
@@ -163,7 +164,7 @@ def test_operator_settings_that_reach_headers_are_visible_ascii() -> None:
         create_prototype_app("https://provid\u00e9r.example")
     assert replace(config, public_base_url="https://xn--provider-9za.example")
     # The settings come from the store: an access service whose endpoint gives such a mount is refused.
-    store = create_publication_store()
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
     for record in catalogue_records(BASE, "c", "/dsp\u00e9", TIER1):
         store.save(record)
     with pytest.raises(ValueError, match="dsp_mount"):

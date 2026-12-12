@@ -33,7 +33,7 @@ import uvicorn
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import ServeApp, WebhookSender, create_file_map_app
-from httk.store import EntryStore
+from httk.store import Backend, EntryStore, SqlStore
 
 from mc_server.anonymous_session import AnonymousSessions, create_anonymous_session_app
 from mc_server.limits import Limits
@@ -49,10 +49,10 @@ from mc_server.profiles import (
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     IANA_MEDIA_TYPE_CSV,
-    create_publication_store,
-    publish_catalogue,
-    publish_dataset,
-    publish_service,
+    MCDSP_PUBLICATION_DECLARATION,
+    MCDSPCataloguePublication,
+    MCDSPDatasetPublication,
+    MCDSPPublicationRecord,
 )
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
@@ -103,7 +103,7 @@ def prototype_store(base_url: str) -> EntryStore:
     :return: The populated store.
     """
     participant_id = f"{base_url}/participants/example"
-    store = create_publication_store()
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
 
     # dataset1: a public CSV file, which anyone can download from /files. Having
     # no access service, it is in the Tier 1 catalogue.
@@ -115,7 +115,7 @@ def prototype_store(base_url: str) -> EntryStore:
         publisher_name=PUBLISHER_NAME,
         distributions=(file_distribution(f"{FILES_PATH}/dataset1.csv", DATASET1),),
     )
-    publish_dataset(store, dataset1, license=LICENSE)
+    store.save(MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(dataset1, license=LICENSE)))
 
     # dataset2: a public JSON file, which anyone can download from /files.
     dataset2 = Dataset(
@@ -126,7 +126,7 @@ def prototype_store(base_url: str) -> EntryStore:
         publisher_name=PUBLISHER_NAME,
         distributions=(file_distribution(f"{FILES_PATH}/dataset2.json", DATASET2),),
     )
-    publish_dataset(store, dataset2, license=LICENSE)
+    store.save(MCDSPPublicationRecord(dataset=MCDSPDatasetPublication(dataset2, license=LICENSE)))
 
     # dataset3: held at a partner's DSP connector; it is obtained there, by
     # contract negotiation and transfer, so it has no file here.
@@ -147,7 +147,11 @@ def prototype_store(base_url: str) -> EntryStore:
             ),
         ),
     )
-    publish_dataset(store, dataset3, license=LICENSE, access_service_id=PARTNER_SERVICE)
+    store.save(
+        MCDSPPublicationRecord(
+            dataset=MCDSPDatasetPublication(dataset3, license=LICENSE, access_service_id=PARTNER_SERVICE)
+        )
+    )
 
     # dataset4: obtained only through this provider's own DSP connector. After
     # a transfer starts, this provider's data plane serves the file from /data.
@@ -162,7 +166,11 @@ def prototype_store(base_url: str) -> EntryStore:
         publisher_name=PUBLISHER_NAME,
         distributions=(file_distribution(f"{DATA_PLANE_PATH}/dataset4.csv", DATASET4),),
     )
-    publish_dataset(store, dataset4, license=LICENSE, access_service_id=f"{base_url}/services/dsp")
+    store.save(
+        MCDSPPublicationRecord(
+            dataset=MCDSPDatasetPublication(dataset4, license=LICENSE, access_service_id=f"{base_url}/services/dsp")
+        )
+    )
 
     # The Tier 1 catalogue: the datasets anyone can download (dataset1 and
     # dataset2), served by Tier 1 DSP catalogue requests at TIER1_PATH, its
@@ -177,16 +185,19 @@ def prototype_store(base_url: str) -> EntryStore:
             DCAT_AP_3_0_1_PROFILE,
         ),
     )
-    publish_service(store, tier1_service)
-    publish_catalogue(
-        store,
-        id=f"{base_url}/catalogues/prototype-tier1",
-        title="Materials Commons prototype Tier 1 catalogue",
-        description=(
-            "Two public files, catalogued by a Tier 1 catalogue endpoint and published as a Tier 0 DCAT-AP catalogue."
-        ),
-        participant_id=participant_id,
-        access_service_id=tier1_service.id,
+    store.save(MCDSPPublicationRecord(service=tier1_service))
+    store.save(
+        MCDSPPublicationRecord(
+            catalogue=MCDSPCataloguePublication(
+                id=f"{base_url}/catalogues/prototype-tier1",
+                title="Materials Commons prototype Tier 1 catalogue",
+                description=(
+                    "Two public files, catalogued by a Tier 1 catalogue endpoint and published as a Tier 0 DCAT-AP catalogue."
+                ),
+                participant_id=participant_id,
+                access_service_id=tier1_service.id,
+            )
+        )
     )
 
     # The Tier 2 catalogue: every dataset in the store, served by the DSP
@@ -198,17 +209,20 @@ def prototype_store(base_url: str) -> EntryStore:
         endpoint_url=f"{base_url}{TIER2_PATH}/{DSP_VERSION}",
         conforms_to=(DSP_SPECIFICATION_IRI, MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE),
     )
-    publish_service(store, tier2_service)
-    publish_catalogue(
-        store,
-        id=f"{base_url}/catalogues/prototype",
-        title="Materials Commons prototype catalogue",
-        description=(
-            "Two public files, one dataset obtained only through this provider's DSP connector and"
-            " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
-        ),
-        participant_id=participant_id,
-        access_service_id=tier2_service.id,
+    store.save(MCDSPPublicationRecord(service=tier2_service))
+    store.save(
+        MCDSPPublicationRecord(
+            catalogue=MCDSPCataloguePublication(
+                id=f"{base_url}/catalogues/prototype",
+                title="Materials Commons prototype catalogue",
+                description=(
+                    "Two public files, one dataset obtained only through this provider's DSP connector and"
+                    " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
+                ),
+                participant_id=participant_id,
+                access_service_id=tier2_service.id,
+            )
+        )
     )
 
     # Tier 0: the Tier 1 catalogue as DCAT-AP, served at TIER0_PATH.
@@ -218,7 +232,7 @@ def prototype_store(base_url: str) -> EntryStore:
         endpoint_url=f"{base_url}{TIER0_PATH}/",
         conforms_to=(MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
     )
-    publish_service(store, tier0_catalogue)
+    store.save(MCDSPPublicationRecord(service=tier0_catalogue))
 
     # The partner's DSP connector, which serves dataset3.
     partner_connector = Service(
@@ -228,7 +242,7 @@ def prototype_store(base_url: str) -> EntryStore:
         conforms_to=(DSP_SPECIFICATION_IRI,),
         serves_dataset_ids=(f"{base_url}/datasets/dataset3",),
     )
-    publish_service(store, partner_connector)
+    store.save(MCDSPPublicationRecord(service=partner_connector))
 
     return store
 
