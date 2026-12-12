@@ -951,13 +951,16 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
   <code>dcat:downloadURL</code>, and the Tier 0 companion of the Tier 1 catalogue is not
   listed.</li>
 <li><code>mc_server.anonymous_session</code>: stateless anonymous-session bearer tokens and
-  the endpoint that issues them (<code>AnonymousSessions</code>,
-  <code>create_anonymous_session_app</code>). It knows nothing about DSP; the composed
-  server hands it to the provider as its authenticator.</li>
+  the endpoints that announce and issue them (<code>AnonymousSessions</code>,
+  <code>create_anonymous_session_app</code>). It knows nothing about DSP, and the
+  composed server knows nothing about it: <code>startup_prototype.py</code> gives the
+  issuer to the Tier 2 provider as its authenticator and serves its endpoints
+  alongside.</li>
 </ul>
 <p>Dependencies run one way: <code>tier2</code> → <code>tier1</code> → <code>tier0</code>. <code>tier1</code> never imports
 <code>tier2</code>, and <code>tier2</code> serves the <code>tier1</code> catalogue code itself rather than a copy.
-<code>tier2</code> and <code>anonymous_session</code> never import each other.</p>
+<code>tier2</code> and <code>anonymous_session</code> never import each other, and <code>mc_server.server</code>
+imports no <code>anonymous_session</code>.</p>
 <p><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_app&lt;/span&gt;" href="reference/mc_server/#mc_server.server.create_app"><code>mc_server.create_app</code></a> composes the tiers you
 select over the publications of an httk store (see
 <a href="setup/">Setting up a server</a>). The prototype deployment,
@@ -984,16 +987,16 @@ with its own <code>serviceId</code>:</p>
   <code>{"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS",
   "serviceId": ...}</code>, its path relative to the origin and with no <code>auth</code>.</li>
 </ul>
-<p>The anonymous-session endpoint is at <code>/dsp/session</code>, and the complete Tier 1
+<p>The anonymous-session token endpoint is at <code>/mc-anonymous-session</code>, announced
+by <code>/.well-known/mc-anonymous-session-version</code>, and the complete Tier 1
 catalogue under the DCAT-AP context is at <code>/mc-dcat-ap/prototype/</code> as the
 Tier 0 companion, announced by Tier 0 discovery at <code>/.well-known/mc-dcat-ap</code>.</p>
 <p>DSP fixes only paths relative to a root that the deployment chooses: the version
 discovery <code>&lt;root&gt;/.well-known/dspace-version</code>, and each service's endpoints
 below <code>&lt;root&gt;</code> plus its version <code>path</code>. The Tier 1 specification likewise
 prescribes no path. <code>/dsp</code> is this server's DSP connector, which a future Tier
-3 would extend in place rather than add beside it. The session endpoint
-<code>&lt;root&gt;/session</code> lies outside these paths and is a convention of this
-prototype.</p>
+3 would extend in place rather than add beside it. The anonymous-session
+protocol is this prototype's own, outside DSP, and its paths are its own.</p>
 <h3 id="departures-from-the-tier-specifications">Departures from the tier specifications<a class="headerlink" href="#departures-from-the-tier-specifications" title="Permanent link">&para;</a></h3>
 <p>Placing Tier 1 discovery only at <code>/.well-known/mc-tier1</code> departs from the
 specification branch this server follows, pending a change to it:</p>

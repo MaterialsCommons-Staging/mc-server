@@ -1031,8 +1031,8 @@ licence IRI if yours differs.
 </ol>
 <p>To publish a dataset obtained only through this provider's connector, publish
 it with <code>access_service_id=f"{base_url}/services/dsp"</code> and an access URL under
-<code>/data</code>, and map that path to the dataset and its file in <code>data_plane_files</code>,
-as for <code>dataset4</code>.</p>
+<code>/data</code>, and map that path to the dataset and its file in the
+<code>data_plane_files</code> of the Tier 2 description, as for <code>dataset4</code>.</p>
 <p>The tests and the TCK fixture expect the four examples, so keep them when you
 run <code>make test</code> or <code>make validate</code>.</p>
 <h2 id="serving-another-store">Serving another store<a class="headerlink" href="#serving-another-store" title="Permanent link">&para;</a></h2>
@@ -1108,7 +1108,7 @@ same application without running it, for tests or another ASGI server.</p>
 </tr>
 <tr>
 <td><code>{1, 2}</code></td>
-<td>The Tier 2 provider at <code>/dsp/2025-1</code>, with its catalogue of every dataset, contract negotiation, transfer, the anonymous-session endpoint <code>/dsp/session</code> and, given <code>data_plane_files</code>, the data plane under <code>/data</code>; and the Tier 1 catalogue of the Tier 1-conforming datasets at <code>/mc-tier1/2025-1</code></td>
+<td>The Tier 2 provider at <code>/dsp/2025-1</code>, with its catalogue of every dataset, contract negotiation, transfer and, given <code>data_plane_files</code>, the data plane under <code>/data</code>; and the Tier 1 catalogue of the Tier 1-conforming datasets at <code>/mc-tier1/2025-1</code></td>
 </tr>
 <tr>
 <td><code>{0, 1, 2}</code></td>
@@ -1116,8 +1116,37 @@ same application without running it, for tests or another ASGI server.</p>
 </tr>
 </tbody>
 </table>
-<p>With Tier 2, <code>tier2</code> describes the provider's own catalogue, and <code>tier1</code> the
-separate Tier 1 catalogue. Tier 0 needs exactly one DCAT-AP companion service
+<p>With Tier 2, <code>tier2</code> is a <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Tier2Description&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="../reference/mc_server/#mc_server.server.Tier2Description"><code>Tier2Description</code></a>:
+the provider's own catalogue (<code>tier1</code> describes the separate Tier 1
+catalogue), its data plane files, and a required <code>authenticator</code>, which turns
+each negotiation or transfer request's <code>Authorization</code> header into a consumer
+party (see <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ConsumerAuthenticator&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.authentication.ConsumerAuthenticator"><code>ConsumerAuthenticator</code></a>).
+The server serves no way to obtain credentials itself. Whatever issues them
+goes in <code>endpoints</code>, a list of <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;Endpoint&lt;/span&gt;
+
+
+  &lt;span class=&quot;doc doc-labels&quot;&gt;
+      &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
+  &lt;/span&gt;" href="../reference/mc_server/#mc_server.server.Endpoint"><code>Endpoint</code></a>s, each
+an ASGI application at one exact origin-relative path, optionally with its own
+error format for the request boundary. <code>startup_prototype.py</code> connects the
+two with anonymous sessions:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sessions</span> <span class="o">=</span> <span class="n">AnonymousSessions</span><span class="p">()</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">session_app</span> <span class="o">=</span> <span class="n">create_anonymous_session_app</span><span class="p">(</span><span class="n">sessions</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">tier2</span> <span class="o">=</span> <span class="n">Tier2Description</span><span class="p">(</span><span class="n">catalogue</span><span class="o">=</span><span class="n">tier2_catalogue</span><span class="p">,</span> <span class="n">authenticator</span><span class="o">=</span><span class="n">sessions</span><span class="p">)</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">endpoints</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">Endpoint</span><span class="p">(</span><span class="n">SESSION_DISCOVERY_PATH</span><span class="p">,</span> <span class="n">session_app</span><span class="p">,</span> <span class="n">error_response</span><span class="o">=</span><span class="n">session_error_response</span><span class="p">),</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">Endpoint</span><span class="p">(</span><span class="n">SESSION_ENDPOINT_PATH</span><span class="p">,</span> <span class="n">session_app</span><span class="p">,</span> <span class="n">error_response</span><span class="o">=</span><span class="n">session_error_response</span><span class="p">),</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="p">]</span>
+</span></code></pre></div>
+<p><code>create_app</code> and <code>serve</code> take <code>utc_clock</code>, the provider's clock for agreement
+timestamps and authentication expiry; give it the authenticator's clock when
+that is not the system clock. Tier 0 needs exactly one DCAT-AP companion service
 record in the store (a <code>Service</code> conforming to both the Materials Commons Tier
 0 profile and DCAT-AP 3.0.1, as the prototype's): the Tier 0 catalogue is
 served at the path of its endpoint URL, which must lie on the public origin.
