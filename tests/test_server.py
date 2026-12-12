@@ -58,7 +58,7 @@ def _usable_dcat_shapes(*filenames: str) -> Graph:
 
 _SHACL = Namespace("http://www.w3.org/ns/shacl#")
 _DCAT = Namespace("http://www.w3.org/ns/dcat#")
-_SCHEMA_PREFIX = "tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue"
+_SCHEMA_PREFIX = "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/dcat-ap-catalogue"
 _PROFILES = (
     ("dcat-ap-SHACL.ttl",),
     ("dcat-ap-SHACL.ttl", "dcat-ap-ranges.ttl"),
@@ -185,8 +185,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         companion = next(service for service in dcat.json()["service"] if service["@id"] == entry["serviceId"])
         assert entry["endpoint"] == companion["endpointURL"] == "https://provider.example/mc-dcat-ap/prototype/"
         assert entry["catalogueId"] == dcat.json()["@id"]
-        # Tier 0 requires dspVersionDiscovery to name a DSP /.well-known/dspace-version, which Tier 1 does not serve.
-        assert "dspVersionDiscovery" not in entry
+        assert set(entry) == {"version", "profile", "endpoint", "catalogueId", "serviceId"}
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
         token = client.post("/mc-anonymous-session").json()["access_token"]

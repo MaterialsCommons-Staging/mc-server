@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue",
+  "$id": "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/dcat-ap-catalogue",
   "title": "DCAT-AP minimal context-substituted Tier 1 catalogue, every distribution with a download URL",
-  "$ref": "tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue-base",
+  "$ref": "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/dcat-ap-catalogue-base",
   "properties": {
     "dataset": {"items": {"properties": {"distribution": {"items": {"required": ["dcat:downloadURL"]}}}}}
   }

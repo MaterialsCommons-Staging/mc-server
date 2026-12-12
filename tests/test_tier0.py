@@ -97,15 +97,9 @@ def test_the_discovery_document_answers_like_a_static_file() -> None:
     assert unacceptable.status_code == 406
 
 
-def test_a_discovery_entry_with_dsp_version_discovery_validates() -> None:
-    entry = DcatAPDiscoveryService(
-        endpoint="https://provider.example/catalogue/",
-        catalogue_id="https://provider.example/catalogues/public",
-        service_id="urn:uuid:catalogue-service",
-        dsp_version_discovery="https://provider.example/dsp/.well-known/dspace-version",
-    ).as_entry()
+def test_a_discovery_entry_validates() -> None:
     tier0_contract().validate(
-        "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/discovery", {"services": [entry]}
+        "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/discovery", {"services": [SERVICE.as_entry()]}
     )
 
 
@@ -115,7 +109,6 @@ def test_a_discovery_entry_with_dsp_version_discovery_validates() -> None:
         ("endpoint", "http://provider.example/catalogue"),
         ("catalogue_id", "relative"),
         ("service_id", "bad%escape"),
-        ("dsp_version_discovery", "https://provider.example/dsp/versions"),
     ],
 )
 def test_dcat_discovery_declaration_rejects_invalid_identifiers(field: str, value: str) -> None:
@@ -123,7 +116,6 @@ def test_dcat_discovery_declaration_rejects_invalid_identifiers(field: str, valu
         "endpoint": "https://provider.example/catalogue/",
         "catalogue_id": "https://provider.example/catalogues/public",
         "service_id": "urn:uuid:catalogue-service",
-        "dsp_version_discovery": ("https://provider.example/dsp/.well-known/dspace-version"),
     }
     values[field] = value
     with pytest.raises(ValueError, match=field):

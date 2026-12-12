@@ -124,7 +124,7 @@ def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_compani
     assert dcat.json()["@id"] == f"{BASE}/catalogues/c1"
     [service] = discovery["services"]
     assert service["endpoint"] == f"{BASE}/dcat-ap/"
-    assert "dspVersionDiscovery" not in service
+    assert set(service) == {"version", "profile", "endpoint", "catalogueId", "serviceId"}
     assert bare.status_code == 307
     assert bare.headers["location"] == "/dcat-ap/"
 

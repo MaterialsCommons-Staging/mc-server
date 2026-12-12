@@ -17,8 +17,7 @@
           "profile": {"const": "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0"},
           "endpoint": {"type": "string", "pattern": "^https://[^/?#@]+(/[^?#]*)?$"},
           "catalogueId": {"type": "string", "minLength": 1},
-          "serviceId": {"type": "string", "minLength": 1},
-          "dspVersionDiscovery": {"type": "string", "pattern": "^https://[^?#]*/\\.well-known/dspace-version$"}
+          "serviceId": {"type": "string", "minLength": 1}
         }
       }
     }

@@ -57,7 +57,7 @@ paths:
           content:
             'application/ld+json; profile="https://semiceu.github.io/DCAT-AP/releases/3.0.1/"':
               schema:
-                $ref: 'tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue'
+                $ref: 'tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/dcat-ap-catalogue'
         '304':
           description: The If-None-Match request header matched the current ETag.
         '406':

@@ -31,5 +31,5 @@ The discovery document:
 The catalogue schema, `dcat-ap-catalogue-schema.json`, extends
 `dcat-ap-catalogue-base-schema.json`. Both live in `src/mc_server/tier0/profile/`,
 and the Tier 1 and Tier 2 contracts use them for their DCAT-AP
-representations too. They keep their original `$id`s, under
-`tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/`.
+representations too. Their `$id`s are under
+`tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/`.

@@ -51,39 +51,29 @@ class DcatAPDiscoveryService:
     :param endpoint: Absolute HTTPS catalogue retrieval URL.
     :param catalogue_id: Absolute IRI of the retrieved ``dcat:Catalog``.
     :param service_id: Absolute IRI of its catalogue ``dcat:DataService``.
-    :param dsp_version_discovery: Optional companion DSP version-discovery URL.
     """
 
     endpoint: str
     catalogue_id: str
     service_id: str
-    dsp_version_discovery: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "endpoint", _https_url("endpoint", self.endpoint))
         object.__setattr__(self, "catalogue_id", _absolute_iri("catalogue_id", self.catalogue_id))
         object.__setattr__(self, "service_id", _absolute_iri("service_id", self.service_id))
-        if self.dsp_version_discovery is not None:
-            value = _https_url("dsp_version_discovery", self.dsp_version_discovery)
-            if not value.endswith("/.well-known/dspace-version"):
-                raise ValueError("dsp_version_discovery must end in /.well-known/dspace-version")
-            object.__setattr__(self, "dsp_version_discovery", value)
 
     def as_entry(self) -> dict[str, str]:
         """Return this declaration's discovery service entry.
 
         :return: JSON-compatible Tier 0 discovery service entry.
         """
-        value = {
+        return {
             "version": "3.0.1",
             "profile": MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
             "endpoint": self.endpoint,
             "catalogueId": self.catalogue_id,
             "serviceId": self.service_id,
         }
-        if self.dsp_version_discovery is not None:
-            value["dspVersionDiscovery"] = self.dsp_version_discovery
-        return value
 
 
 type DcatAPDiscoveryServiceFactory = Callable[[], DcatAPDiscoveryService]
@@ -237,11 +227,7 @@ def create_tier0_discovery_app(store: EntryStore) -> ServeApp:
     The document declares the catalogue of
     [``create_tier0_app``][mc_server.tier0.app.create_tier0_app] at its
     companion's endpoint URL. It is read live, and is an internal error while
-    the catalogue does not list that companion as serving every dataset. It
-    carries no ``dspVersionDiscovery``:
-    Tier 0 requires that URL to be a DSP ``/.well-known/dspace-version``, and
-    a Tier 1 catalogue, which makes no DSP conformance claim, is discovered at
-    ``/.well-known/mc-tier1`` instead.
+    the catalogue does not list that companion as serving every dataset.
 
     :param store: Caller-owned store configured with the publication family.
     :return: Application to compose at the origin root.

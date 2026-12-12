@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue-base",
+  "$id": "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/dcat-ap-catalogue-base",
   "title": "DCAT-AP minimal context-substituted catalogue, with an optional download URL",
   "type": "object",
   "required": ["@context", "@id", "@type"],

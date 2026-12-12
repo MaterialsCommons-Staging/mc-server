@@ -118,8 +118,10 @@ specification branch this server follows, pending a change to it:
   conformance claim.
 - Tier 0 says the discovery entry SHOULD carry `dspVersionDiscovery`, which
   MUST end in `/.well-known/dspace-version` and identify the Tier 1
-  companion. No such URL exists here, so the entry omits it. The Tier 0
-  catalogue still lists the Tier 1 service with its `endpointURL`.
+  companion. No such URL exists here, so this server does not implement the
+  member: Tier 0 concerns itself only with `/.well-known/mc-dcat-ap`, and a
+  client finds the Tier 1 endpoint through `/.well-known/mc-tier1` or through
+  the Tier 1 service and its `endpointURL`, which the Tier 0 catalogue lists.
 
 ## Errors and catalogue changes
 

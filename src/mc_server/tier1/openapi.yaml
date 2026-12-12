@@ -38,7 +38,7 @@ paths:
                 $ref: https://w3id.org/dspace/2025/1/catalog/catalog-schema.json
             'application/ld+json; profile="https://semiceu.github.io/DCAT-AP/releases/3.0.1/"':
               schema:
-                $ref: 'tag:materialscommons.eu,2026:dsp/prototype-tier-1/schema/dcat-ap-catalogue'
+                $ref: 'tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/dcat-ap-catalogue'
         '400':
           description: Invalid or unsupported catalogue request.
           content:
