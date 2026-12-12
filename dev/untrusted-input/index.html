@@ -353,6 +353,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -780,6 +784,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -996,7 +1004,7 @@ enforces them in the request boundary of each application that reads request
 bodies and in its DSP layer, and through <em>httk-serve</em>'s (2.1.6 or later)
 OpenAPI adapter, composition and callback poster.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
-<p><code>MCDSPProvider</code>, <code>create_tier1_app</code> and <code>create_anonymous_session_app</code> each
+<p><code>Tier2Provider</code>, <code>create_tier1_app</code> and <code>create_anonymous_session_app</code> each
 take <code>limits={...}</code>, one optional dictionary (<code>startup_prototype.py</code> passes
 its <code>prototype_app(limits=...)</code> to all three); omitted keys keep their
 defaults, an unknown key or a value that is not a positive <code>int</code> is refused at
@@ -1126,7 +1134,7 @@ refused, as is a literal address in an explicit table of rejected networks
 multicast and reserved ranges, and the IPv6 forms embedding IPv4: mapped,
 compatible, NAT64, 6to4 and Teredo, whose embedded addresses are re-checked).
 A refused address answers <code>400</code> <code>invalid-callback</code> with a fixed reason and
-creates nothing. <code>MCDSPProvider(..., allow_private_callback_addresses=True)</code>
+creates nothing. <code>Tier2Provider(..., allow_private_callback_addresses=True)</code>
 admits private and loopback targets for test harnesses only; the TCK harness
 uses it. The offer a negotiation stores and sends back is the server's own
 offer, not the consumer's copy.</p>

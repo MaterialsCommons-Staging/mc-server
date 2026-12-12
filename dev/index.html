@@ -351,6 +351,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -740,6 +744,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -927,19 +935,31 @@ is the required DSP feature set. The specifications live in the
 repository; this server follows the branch <code>docs/tier-model-after-2026-11-06</code>.</p>
 <h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>mc_server.tier0</code>: the DCAT-AP <code>GET</code> catalogue (static-capable) and the
-  <code>/.well-known/mc-dcat-ap</code> discovery document, both served from the packaged
-  Tier 0 OpenAPI contract (see <a href="tier0/">The Tier 0 contract</a>).</li>
+<li><code>mc_server.publications</code>: the records a store holds: datasets, services, and
+  the catalogues served (<code>publish_dataset</code>, <code>publish_service</code>,
+  <code>publish_catalogue</code>). A dataset with no access service is public. A
+  catalogue names the service it is served through, whose <code>conforms_to</code>
+  (the IRIs of <code>mc_server.profiles</code>) says which tier's catalogue it is and
+  whose endpoint URL says where it is served.</li>
+<li><code>mc_server.catalogue</code>: a catalogue of a store, read live
+  (<code>CatalogService</code>), as a DSP catalogue or in DCAT-AP form; every tier serves
+  its catalogue through it. <code>mc_server.dsp</code> holds the DSP error documents and
+  message checks the DSP tiers share.</li>
+<li><code>mc_server.tier0</code>: the DCAT-AP <code>GET</code> catalogue, the store's Tier 1 catalogue
+  in DCAT-AP form (<code>create_tier0_app</code>), and the <code>/.well-known/mc-dcat-ap</code>
+  discovery document (<code>create_tier0_discovery_app</code>), both served from the
+  packaged Tier 0 OpenAPI contract (see <a href="tier0/">The Tier 0 contract</a>); its
+  document-level building blocks also serve a static catalogue.</li>
 <li><code>mc_server.tier1</code>: the catalogue endpoint: the paginated catalogue request
   and the dataset request in the DSP catalogue schema, with the DCAT-AP
   representation selected by an <code>Accept</code> profile parameter
-  (<code>CatalogService</code>, <code>create_tier1_app</code>), and its discovery document
+  (<code>create_tier1_app</code>), and its discovery document
   (<code>create_tier1_discovery_app</code>). Tier 1 makes no DSP conformance claim and
   has no negotiation, transfer or DSP version-discovery routes.</li>
 <li><code>mc_server.tier2</code>: the DSP provider: a catalogue plus contract negotiation
-  and the transfer process (<code>MCDSPProvider</code>, <code>create_dsp_app</code>), its DSP
-  version discovery at the origin (<code>create_dsp_discovery_app</code>) and its data
-  plane (<code>create_data_plane_app</code>). Every
+  and the transfer process (<code>Tier2Provider</code>, <code>create_tier2_app</code>), its DSP
+  version discovery at the origin (<code>create_tier2_discovery_app</code>) and its data
+  plane (<code>create_tier2_data_plane_app</code>). Every
   negotiation, agreement and transfer is bound to the consumer party that an
   authenticator (<code>mc_server.tier2.authentication.ConsumerAuthenticator</code>, a
   structural interface) identifies
@@ -947,8 +967,8 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
   service claims DSP conformance (Tier 1 Section 8.6). The provider's
   catalogue also holds datasets beyond Tier 1 (here, one without a direct
   download, obtained through another DSP connector) and makes no Tier 1
-  claim: a deployment that also serves Tier 1 builds the Tier 1-conforming
-  subset as a separate Tier 1 catalogue (Tier 1 Section 6), which makes no DSP
+  claim: a deployment that also serves Tier 1 publishes the Tier 1 catalogue
+  as a second catalogue of the store (Tier 1 Section 6), which makes no DSP
   claim and has its own discovery. Both catalogues offer DCAT-AP by <code>Accept</code>
   profile; in the provider's catalogue a distribution beyond Tier 1 has no
   <code>dcat:downloadURL</code>, and the Tier 0 companion of the Tier 1 catalogue is not
@@ -962,15 +982,15 @@ repository; this server follows the branch <code>docs/tier-model-after-2026-11-0
   answering fixed paths of the origin, such as the tiers' well-known
   discovery documents, into the root of a composition.</li>
 </ul>
-<p>Dependencies run one way: <code>tier2</code> → <code>tier1</code> → <code>tier0</code>. <code>tier1</code> never imports
-<code>tier2</code>, and <code>tier2</code> serves the <code>tier1</code> catalogue code itself rather than a copy.
-<code>tier2</code> and <code>anonymous_session</code> never import each other, and no other package
-imports <code>anonymous_session</code>.</p>
-<p>Each tier's package builds that tier's applications over the publications of
-an httk store; a startup file chooses which tiers to serve by which
-applications it builds, mounts each at a path of its choice, and composes
-them with <em>httk-serve</em>'s <code>compose_asgi_apps</code> (see
-<a href="setup/">Setting up a server</a>). The prototype deployment,
+<p>Every tier builds on <code>catalogue</code>, <code>publications</code> and <code>profiles</code>, and no tier
+imports another, except that <code>tier2</code> reuses <code>tier1</code>'s catalogue request
+handling rather than a copy. <code>tier2</code> and <code>anonymous_session</code> never import each
+other, and no other package imports <code>anonymous_session</code>.</p>
+<p>Each tier's factories take an httk store and read from it what they serve,
+refusing to start unless they find exactly one catalogue of their kind; a
+startup file chooses which tiers to serve by which applications it builds,
+mounts each where the store says it is served, and composes them with
+<em>httk-serve</em>'s <code>compose_asgi_apps</code> (see <a href="setup/">Setting up a server</a>). The prototype deployment,
 <code>startup_prototype.py</code>, serves all three tiers over a store of four example
 datasets: the two public data files under
 <code>/files</code>, the provider's own data plane under <code>/data</code>, and two services, each
