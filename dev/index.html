@@ -239,6 +239,22 @@
   
   
     <li class="md-tabs__item">
+      <a href="./tier0/" class="md-tabs__link">
+        
+  
+  The Tier 0 contract
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="./sessions/" class="md-tabs__link">
         
   
@@ -470,6 +486,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Packages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#departures-from-the-tier-specifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Departures from the tier specifications
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -517,6 +550,32 @@
     
   
   Setting up a server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./tier0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The Tier 0 contract
 
     
   </span>
@@ -773,6 +832,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Packages">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#departures-from-the-tier-specifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Departures from the tier specifications
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -851,13 +927,14 @@ is the required DSP feature set. The specifications live in the
 repository; this server follows the branch <code>docs/tier-model-after-2026-11-06</code>.</p>
 <h2 id="packages">Packages<a class="headerlink" href="#packages" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>mc_server.tier0</code>: the DCAT-AP <code>GET</code> catalogue application (static-capable)
-  and the <code>/.well-known/mc-dcat-ap</code> discovery document.</li>
-<li><code>mc_server.tier1</code>: the catalogue endpoint: version discovery, the paginated
-  catalogue request and the dataset request, with the DCAT-AP representation
-  selected by an <code>Accept</code> profile parameter. <code>create_tier1_app</code> serves it
-  standalone; a standalone Tier 1 makes no DSP conformance claim and has no
-  negotiation or transfer routes.</li>
+<li><code>mc_server.tier0</code>: the DCAT-AP <code>GET</code> catalogue (static-capable) and the
+  <code>/.well-known/mc-dcat-ap</code> discovery document, both served from the packaged
+  Tier 0 OpenAPI contract (see <a href="tier0/">The Tier 0 contract</a>).</li>
+<li><code>mc_server.tier1</code>: the catalogue endpoint: the paginated catalogue request
+  and the dataset request in the DSP catalogue schema, with the DCAT-AP
+  representation selected by an <code>Accept</code> profile parameter. <code>create_tier1_app</code>
+  serves it standalone; Tier 1 makes no DSP conformance claim and has no
+  negotiation, transfer or DSP version-discovery routes.</li>
 <li><code>mc_server.tier2</code>: the DSP provider: a catalogue plus contract negotiation
   and the transfer process (<code>MCDSPProvider</code>, <code>create_dsp_app</code>). Every
   negotiation, agreement and transfer is bound to the consumer party that an
@@ -886,30 +963,30 @@ select over the publications of an httk store (see
 <a href="setup/">Setting up a server</a>). The prototype deployment,
 <code>startup_prototype.py</code>, serves all three tiers over a store of four example
 datasets: the two public data files under
-<code>/files</code>, the provider's own data plane under <code>/data</code>, and two roots, each
-answering version discovery at <code>&lt;root&gt;/.well-known/dspace-version</code> for one
-service with its own <code>serviceId</code>:</p>
+<code>/files</code>, the provider's own data plane under <code>/data</code>, and two services, each
+with its own <code>serviceId</code>:</p>
 <ul>
-<li>the DSP connector root <code>/dsp</code>: the Tier 2 provider, at version path
+<li>the Tier 2 provider at the DSP connector root <code>/dsp</code>, at version path
   <code>/2025-1</code> (so its endpoints are under <code>/dsp/2025-1</code>), whose catalogue holds
   all four example datasets (the third is held at a partner's DSP connector
   and the fourth is obtained only through this provider's connector, so both
-  are beyond Tier 1), and whose entry advertises the anonymous-session
-  protocol in <code>auth</code>; and</li>
-<li>the Tier 1 root <code>/mc-tier1</code>: the Tier 1 catalogue of the other two, at
-  version path <code>/2025-1</code>, with no <code>auth</code>. Tier 1 makes no DSP conformance
-  claim, so its root lies outside the DSP connector's.</li>
+  are beyond Tier 1). Its DSP version discovery,
+  <code>/dsp/.well-known/dspace-version</code>, lists it alone, and its entry advertises
+  the anonymous-session protocol in <code>auth</code>. The origin root also answers DSP
+  version discovery, <code>/.well-known/dspace-version</code>, with the same entry and
+  the path <code>/dsp/2025-1</code>, since DSP says the endpoint SHOULD follow RFC 8615,
+  which places well-known URIs at the origin root.</li>
+<li>the Tier 1 catalogue of the other two, its endpoints under
+  <code>/mc-tier1/2025-1</code>. Tier 1 uses the DSP catalogue schema but makes no DSP
+  conformance claim, so it lies outside the DSP connector root and appears in
+  no DSP version discovery. It is discovered only at <code>/.well-known/mc-tier1</code>,
+  a document of the same shape with the single entry
+  <code>{"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS",
+  "serviceId": ...}</code>, its path relative to the origin and with no <code>auth</code>.</li>
 </ul>
-<p>The anonymous-session endpoint is at <code>/dsp/session</code>, the complete Tier 1
+<p>The anonymous-session endpoint is at <code>/dsp/session</code>, and the complete Tier 1
 catalogue under the DCAT-AP context is at <code>/mc-dcat-ap/prototype/</code> as the
-Tier 0 companion, and Tier 0 discovery at the origin root points at
-<code>/mc-tier1/.well-known/dspace-version</code>.</p>
-<p>The origin root also answers version discovery,
-<code>/.well-known/dspace-version</code>, since DSP says the endpoint SHOULD follow RFC
-8615, which places well-known URIs at the origin root. It lists both services,
-the provider first, with paths relative to the origin (<code>/dsp/2025-1</code> and
-<code>/mc-tier1/2025-1</code>), so every service's endpoints are the same whichever root
-a client starts from.</p>
+Tier 0 companion, announced by Tier 0 discovery at <code>/.well-known/mc-dcat-ap</code>.</p>
 <p>DSP fixes only paths relative to a root that the deployment chooses: the version
 discovery <code>&lt;root&gt;/.well-known/dspace-version</code>, and each service's endpoints
 below <code>&lt;root&gt;</code> plus its version <code>path</code>. The Tier 1 specification likewise
@@ -917,6 +994,19 @@ prescribes no path. <code>/dsp</code> is this server's DSP connector, which a fu
 3 would extend in place rather than add beside it. The session endpoint
 <code>&lt;root&gt;/session</code> lies outside these paths and is a convention of this
 prototype.</p>
+<h3 id="departures-from-the-tier-specifications">Departures from the tier specifications<a class="headerlink" href="#departures-from-the-tier-specifications" title="Permanent link">&para;</a></h3>
+<p>Placing Tier 1 discovery only at <code>/.well-known/mc-tier1</code> departs from the
+specification branch this server follows, pending a change to it:</p>
+<ul>
+<li>Tier 1 Sections 5.2 and 6 require version discovery at
+  <code>&lt;root&gt;/.well-known/dspace-version</code>. This server serves none for Tier 1,
+  because that is DSP's discovery endpoint and Tier 1 makes no DSP
+  conformance claim.</li>
+<li>Tier 0 says the discovery entry SHOULD carry <code>dspVersionDiscovery</code>, which
+  MUST end in <code>/.well-known/dspace-version</code> and identify the Tier 1
+  companion. No such URL exists here, so the entry omits it. The Tier 0
+  catalogue still lists the Tier 1 service with its <code>endpointURL</code>.</li>
+</ul>
 <h2 id="errors-and-catalogue-changes">Errors and catalogue changes<a class="headerlink" href="#errors-and-catalogue-changes" title="Permanent link">&para;</a></h2>
 <p>Requests under <code>/dsp</code> and <code>/mc-tier1</code> that reach no operation answer with
 <code>application/json</code> DSP error documents: <code>404</code> for an unrouted path (trailing-slash
@@ -935,6 +1025,8 @@ no longer offered here terminates the negotiation instead (<code>invalid-offer</
 <ul>
 <li><a href="setup/">Setting up a server</a>: running it, its configuration, and adding
   your own datasets.</li>
+<li><a href="tier0/">The Tier 0 contract</a>: the OpenAPI contract and schemas Tier 0 is
+  served from.</li>
 <li><a href="sessions/">Anonymous sessions</a>: how consumers authenticate negotiations
   and transfers, session expiry, and the deliberate departures from the Tier 1
   text.</li>

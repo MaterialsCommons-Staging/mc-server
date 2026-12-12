@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://materialscommons-staging.github.io/mc-server/dev/sessions/">
       
       
-        <link rel="prev" href="../setup/">
+        <link rel="prev" href="../tier0/">
       
       
         <link rel="next" href="../data-plane/">
@@ -237,6 +237,22 @@
   
   
   
+  
+    <li class="md-tabs__item">
+      <a href="../tier0/" class="md-tabs__link">
+        
+  
+  The Tier 0 contract
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
     
   
   
@@ -439,6 +455,32 @@
     
   
   Setting up a server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tier0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  The Tier 0 contract
 
     
   </span>
@@ -835,8 +877,8 @@ provider issues anonymous session tokens over a public endpoint.</p>
 <li><strong>Discovery.</strong> The provider's entry in <code>/dsp/.well-known/dspace-version</code>
   carries <code>"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
-  "1"}</code>. The Tier 1 catalogue's entry, in
-  <code>/mc-tier1/.well-known/dspace-version</code>, carries no <code>auth</code>.</li>
+  "1"}</code>, as does the same entry at the origin root. The Tier 1 catalogue's
+  entry, in <code>/.well-known/mc-tier1</code>, carries no <code>auth</code>.</li>
 <li><strong>Using it.</strong> Every request to a contract negotiation or transfer endpoint
   (<code>/dsp/2025-1/negotiations/...</code>, <code>/dsp/2025-1/transfers/...</code>) must carry exactly
   one <code>Authorization: Bearer &lt;token&gt;</code> field. Version discovery, the catalogue,
@@ -1083,7 +1125,7 @@ boundary at its path, is one fixed code:</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../setup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Setting up a server">
+          <a href="../tier0/" class="md-footer__link md-footer__link--prev" aria-label="Previous: The Tier 0 contract">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 512"><!--! Font Awesome Free 7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256l137.3-137.4c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg>
@@ -1093,7 +1135,7 @@ boundary at its path, is one fixed code:</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Setting up a server
+                The Tier 0 contract
               </div>
             </div>
           </a>
