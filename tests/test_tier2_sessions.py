@@ -21,12 +21,11 @@ from startup_prototype import DATASET4 as DATASET4_FILE
 from startup_prototype import PARTNER_SERVICE
 
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
+from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError
 from mc_server.limits import Limits
+from mc_server.profiles import DCAT_AP_MEDIA_TYPE
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
-from mc_server.tier1 import DSP_CONTEXT
-from mc_server.tier1.errors import DspProtocolError
-from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_data_plane_app
 from mc_server.tier2.connector.service import HTTP_ENDPOINT_TYPE
 from mc_server.tier2.validation import mcdsp_contract
 
@@ -82,6 +81,8 @@ class Harness:
     gate: asyncio.Event | None = None
     """While set to an unset event, start callbacks wait for it before answering."""
     limits: Limits | None = None
+    base_url: str = BASE
+    """The prototype's public origin, as configured: with or without a trailing slash."""
     callbacks: list[tuple[str, dict[str, JsonValue]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -94,8 +95,10 @@ class Harness:
             return 503 if self.fail_callbacks else 204
 
         self.sessions = AnonymousSessions(key=KEY, clock=lambda: self.now)
-        self.app = create_prototype_app(BASE, callback_sender=sender, sessions=self.sessions, limits=self.limits)
-        self.provider: MCDSPProvider = self.app.state.provider
+        self.app = create_prototype_app(
+            self.base_url, callback_sender=sender, sessions=self.sessions, limits=self.limits
+        )
+        self.provider: Tier2Provider = self.app.state.provider
         self.client = TestClient(self.app, follow_redirects=False)
 
     def __enter__(self) -> Self:
@@ -812,10 +815,9 @@ def test_consumer_expiry_and_sweep_interval_are_validated() -> None:
     provider = harness.provider
     for interval, error in ((timedelta(0), ValueError), (timedelta(seconds=-1), ValueError), (60, TypeError)):
         with pytest.raises(error, match="expiry_sweep_interval"):
-            MCDSPProvider(
-                provider.config,
+            Tier2Provider(
                 authenticator=provider.authenticator,
-                publications=(),
+                publications=provider.catalog.publications(),
                 expiry_sweep_interval=interval,  # type: ignore[arg-type]
             )
 
@@ -892,7 +894,7 @@ def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> No
         token = harness.token()
         pid = harness.negotiate(token)
         gated = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(harness.token()))
-    app = create_dsp_app(harness.provider)
+    app = create_tier2_app(harness.provider)
     app.user_middleware.clear()
     with TestClient(app) as client:
         bare = client.get(f"/2025-1/negotiations/{pid}")
@@ -987,7 +989,7 @@ def test_verification_refuses_an_agreement_whose_dataset_left_the_catalogue() ->
         callbacks = len(harness.callbacks)
         catalog = harness.provider.catalog
         remaining = tuple(
-            item for item in catalog._publications() if item.dataset is None or item.dataset.dataset.id != DATASET
+            item for item in catalog.publications() if item.dataset is None or item.dataset.dataset.id != DATASET
         )
         catalog._inline_publications = remaining
         response = harness.client.post(
@@ -1009,7 +1011,7 @@ def _republish(harness: Harness, access_url: str | None, *, partner: bool = Fals
     connector, which is then listed as serving it.
     """
     catalog = harness.provider.catalog
-    publications = catalog._publications()
+    publications = catalog.publications()
     if access_url is None:
         catalog._inline_publications = tuple(item for item in publications if item.dataset is None)
         return
@@ -1591,6 +1593,15 @@ def test_the_negotiated_access_dataset_is_pulled_with_the_start_messages_credent
         assert _denied(_pull(harness, token))
 
 
+def test_a_configured_origin_with_a_trailing_slash_serves_the_same_data_plane() -> None:
+    with Harness(base_url=f"{BASE}/") as harness:
+        token = harness.token()
+        _negotiated_transfer(harness, token)
+        pulled = _pull(harness, _credential(harness, "p1"))
+    assert pulled.status_code == 200, pulled.text
+    assert pulled.content == DATASET4_FILE.read_bytes()
+
+
 def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
     with Harness() as harness:
         token = harness.token()
@@ -1738,7 +1749,7 @@ def test_the_credential_ends_with_the_session_or_the_datasets_publication(change
             harness.now = EXPIRY  # before any sweep has run
         else:
             replaced = []
-            for item in catalog._publications():
+            for item in catalog.publications():
                 if item.dataset is not None and item.dataset.dataset.id == DATASET4:
                     if change == "withdrawn":
                         continue
@@ -1861,7 +1872,7 @@ def test_a_credential_grants_only_its_own_agreements_dataset() -> None:
         provider = harness.provider
         catalog = provider.catalog
         catalog._inline_publications = (
-            *catalog._publications(),
+            *catalog.publications(),
             MCDSPPublicationRecord(
                 dataset=MCDSPDatasetPublication(
                     Dataset(
@@ -1881,7 +1892,7 @@ def test_a_credential_grants_only_its_own_agreements_dataset() -> None:
         _negotiated_transfer(harness, token)
         credential = _credential(harness, "p1")
         files = {"/dataset4.csv": (DATASET4, DATASET4_FILE), "/other.csv": (other, DATASET4_FILE)}
-        with TestClient(create_data_plane_app(provider, files)) as client:
+        with TestClient(create_tier2_data_plane_app(provider, files)) as client:
             own = client.get("/dataset4.csv", headers=_bearer(credential))
             foreign = client.get("/other.csv", headers=_bearer(credential))
         assert own.status_code == 200

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from mc_server.tier1.errors import ProcessKind
+from mc_server.dsp.errors import ProcessKind
 
 from .models import (
     AgreementRecord,

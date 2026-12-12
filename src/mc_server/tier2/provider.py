@@ -1,4 +1,4 @@
-"""Composition root wiring the Tier 1 catalogue and the DSP connector."""
+"""Composition root wiring a store's DSP provider catalogue and the DSP connector."""
 
 from collections.abc import Iterable, Mapping
 from datetime import timedelta
@@ -8,9 +8,10 @@ from httk.serve.http.webhook import WebhookSender
 from httk.serve.jsondata import JsonValue
 from httk.store import EntryStore
 
+from mc_server.catalogue import CatalogService
 from mc_server.limits import Limits, resolve_limits
+from mc_server.profiles import DSP_SPECIFICATION_IRI
 from mc_server.publications import MCDSPPublicationRecord
-from mc_server.tier1 import CatalogService, Tier1Config
 
 from .authentication import ConsumerAuthenticator
 from .connector.service import (
@@ -20,27 +21,29 @@ from .connector.service import (
 )
 
 
-class MCDSPProvider:
+class Tier2Provider:
     """Compose a catalogue with the DSP connector into a Tier 2 provider.
 
     The provider is only a composition root. A
-    [``CatalogService``][mc_server.tier1.catalogue.CatalogService] ([``catalog``][mc_server.tier2.provider.MCDSPProvider.catalog]) owns
+    [``CatalogService``][mc_server.catalogue.service.CatalogService] ([``catalog``][mc_server.tier2.provider.Tier2Provider.catalog]) owns
     discovery: the catalogue, its datasets, and the DCAT-AP projection. A
     [``ConnectorService``][mc_server.tier2.connector.service.ConnectorService]
-    ([``connector``][mc_server.tier2.provider.MCDSPProvider.connector]) owns the stateful contract-negotiation and
+    ([``connector``][mc_server.tier2.provider.Tier2Provider.connector]) owns the stateful contract-negotiation and
     transfer-process control plane and reads that catalogue snapshot as its
     one-way dependency.
 
-    The provider's [``catalog``][mc_server.tier2.provider.MCDSPProvider.catalog]
-    admits every dataset of the source, including datasets beyond Tier 1, in
-    which a distribution beyond Tier 1 has no download URL. It makes no Tier 1
-    claim: Tier 1 Section 6 forbids ``auth`` on a Tier 1 version entry, so a
-    deployment that also serves Tier 1 serves the Tier 1-conforming subset of
-    the same source as a separate
-    [``CatalogService``][mc_server.tier1.catalogue.CatalogService], with its
-    own service and catalogue identifiers and at its own root, outside the
-    provider's. The catalogue offers the profiled DCAT-AP representation when
-    its configuration enables it. A Tier 0 DCAT-AP companion service is not
+    The provider's [``catalog``][mc_server.tier2.provider.Tier2Provider.catalog]
+    is the store's one catalogue publication whose access service claims the
+    DSP specification IRI, read at construction; that service's endpoint URL
+    is ``<origin><mount>/2025-1``, and the provider's application is mounted at
+    that mount. The catalogue admits every dataset of the store, including
+    datasets beyond Tier 1, in which a distribution beyond Tier 1 has no
+    download URL. It makes no Tier 1 claim: Tier 1 Section 6 forbids ``auth``
+    on a Tier 1 version entry, so a deployment that also serves Tier 1 publishes
+    the Tier 1 catalogue as another catalogue publication of the same store,
+    with its own service and catalogue identifiers and at its own root, outside
+    the provider's. The catalogue offers the profiled DCAT-AP representation
+    when its access service claims DCAT-AP content negotiation. A Tier 0 DCAT-AP companion service is not
     listed in the provider's catalogue, since it does not serve every dataset
     there.
 
@@ -62,12 +65,12 @@ class MCDSPProvider:
     and evicts old records (see
     [``ConnectorService``][mc_server.tier2.connector.service.ConnectorService]).
 
-    :param config: Validated configuration of the provider's catalogue.
-    :param authenticator: Consumer authenticator binding requests to parties.
     :param store: Caller-owned entry store containing the DSP publication
         family. Exactly one of ``store`` and ``publications`` is required.
-    :param publications: Inline dataset and service publication envelopes.
-        Exactly one of ``publications`` and ``store`` is required.
+    :param authenticator: Consumer authenticator binding requests to parties.
+    :param publications: Inline publication envelopes, for tests. Exactly one
+        of ``publications`` and ``store`` is required.
+    :param page_size: Maximum number of datasets on one catalogue page.
     :param automatic_progression: Whether the connector advances negotiations
         and transfers through their provider transitions automatically.
     :param callback_sender: Optional asynchronous callback transport. Supplying
@@ -85,26 +88,27 @@ class MCDSPProvider:
     :param limits: Partial [``Limits``][mc_server.limits.Limits], or limits
         already resolved by [``resolve_limits``][mc_server.limits.resolve_limits]; omitted keys
         keep their [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] values.
-        The resolved limits are [``limits``][mc_server.tier2.provider.MCDSPProvider.limits],
-        which [``create_dsp_app``][mc_server.tier2.api.create_dsp_app] reads.
+        The resolved limits are [``limits``][mc_server.tier2.provider.Tier2Provider.limits],
+        which [``create_tier2_app``][mc_server.tier2.api.create_tier2_app] reads.
     :param allow_private_callback_addresses: Admit callback addresses whose
         host is a private, loopback or other rejected address literal,
         ``localhost`` or a numeric IPv4 shorthand, and let the default callback
         sender dial private addresses; for tests and closed networks only.
-    :raises TypeError: If ``config`` is not a ``Tier1Config``,
-        ``authenticator`` lacks the authenticator interface,
-        ``expiry_sweep_interval`` is not a timedelta, or a limit is not an ``int``.
-    :raises ValueError: If ``expiry_sweep_interval`` is not positive, or
+    :raises TypeError: If ``store`` is not an entry store, ``authenticator``
+        lacks the authenticator interface, ``expiry_sweep_interval`` is not a
+        timedelta, or a limit is not an ``int``.
+    :raises ValueError: If the store holds no single catalogue whose access
+        service claims DSP, ``expiry_sweep_interval`` is not positive, or
         ``limits`` names an unknown limit or a non-positive value.
     """
 
     def __init__(
         self,
-        config: Tier1Config,
+        store: EntryStore | None = None,
         *,
         authenticator: ConsumerAuthenticator,
-        store: EntryStore | None = None,
         publications: Iterable[MCDSPPublicationRecord] | None = None,
+        page_size: int = 100,
         automatic_progression: bool = True,
         callback_sender: WebhookSender | None = None,
         uuid_factory: UuidFactory = uuid4,
@@ -114,25 +118,18 @@ class MCDSPProvider:
         allow_private_callback_addresses: bool = False,
     ) -> None:
         resolved_limits = resolve_limits(limits)
-        if not isinstance(config, Tier1Config):
-            raise TypeError("config must be a Tier1Config")
         if not callable(getattr(authenticator, "authenticate", None)) or not isinstance(
             getattr(authenticator, "auth", None), Mapping
         ):
             raise TypeError("authenticator must provide an auth mapping and an authenticate method")
-        if publications is not None:
-            publications = tuple(publications)
-        self.config = config
         self.authenticator = authenticator
         self._limits = resolved_limits
         self.catalog = CatalogService(
-            config,
-            store=store,
-            publications=publications,
-            beyond_tier1=True,
-            dsp_conformant=True,
+            store, publications=publications, conforming_to=DSP_SPECIFICATION_IRI, page_size=page_size
         )
-        """The provider's catalogue: every dataset of the source, including those beyond Tier 1."""
+        """The provider's catalogue: every dataset of the store, including those beyond Tier 1."""
+        self.config = self.catalog.config
+        """The provider catalogue's configuration, read from the store."""
         self.connector = ConnectorService(
             self.catalog,
             automatic_progression=automatic_progression,
@@ -165,4 +162,4 @@ class MCDSPProvider:
         return document
 
 
-__all__ = ["MCDSPProvider"]
+__all__ = ["Tier2Provider"]

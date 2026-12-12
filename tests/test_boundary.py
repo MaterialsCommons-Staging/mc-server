@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from types import MappingProxyType
 from typing import Any
 
@@ -19,7 +20,7 @@ from httk.serve.http.webhook import (
     is_public_unicast_address,
 )
 from httk.serve.jsondata import JsonValue
-from prototype_app import create_prototype_app
+from prototype_app import TIER1, catalogue_records, create_prototype_app
 from starlette.responses import PlainTextResponse, Response
 from starlette.testclient import TestClient
 from starlette.types import Message, Scope
@@ -40,13 +41,14 @@ from mc_server.anonymous_session import (
     create_anonymous_session_app,
 )
 from mc_server.boundary import RequestBoundary
+from mc_server.dsp.errors import DspProtocolError
 from mc_server.limits import DEFAULT_LIMITS, resolve_limits
 from mc_server.origin import create_origin_app
-from mc_server.tier0 import create_dcat_ap_get_app, create_discovery_app
-from mc_server.tier1 import Tier1Config, create_tier1_app, create_tier1_discovery_app
+from mc_server.publications import create_publication_store
+from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import boundary_error_response as tier1_boundary_error_response
-from mc_server.tier1.errors import DspProtocolError
-from mc_server.tier2 import create_data_plane_app, create_dsp_app, create_dsp_discovery_app
+from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
+from mc_server.tier2 import create_tier2_app, create_tier2_data_plane_app, create_tier2_discovery_app
 from mc_server.tier2.connector import service as service_module
 from mc_server.tier2.connector.service import ConnectorService
 
@@ -126,8 +128,8 @@ def test_limits_reach_the_provider_and_every_body_reading_application(monkeypatc
     # Each application that reads request bodies bounds them itself, in its own error format.
     small = {"request_body_bytes": 77}
     bounded = {
-        "tier1": (create_tier1_app(app.state.catalogue, limits=small), 77, tier1_boundary_error_response),
-        "dsp": (create_dsp_app(provider), DEFAULT_LIMITS["request_body_bytes"], tier1_boundary_error_response),
+        "tier1": (create_tier1_app(app.state.store, limits=small), 77, tier1_boundary_error_response),
+        "dsp": (create_tier2_app(provider), DEFAULT_LIMITS["request_body_bytes"], tier1_boundary_error_response),
         "session": (create_anonymous_session_app(AnonymousSessions(), limits=small), 77, None),
     }
     for name, (application, limit, error_response) in bounded.items():
@@ -153,17 +155,19 @@ def test_operator_settings_that_reach_headers_are_visible_ascii() -> None:
     config = create_prototype_app(BASE).state.provider.config
     for mount in ("/dsp\u00e9", "/dsp x", "/d\tsp", "/dsp\x7f"):
         with pytest.raises(ValueError, match="dsp_mount"):
-            Tier1Config(**{**_config_fields(config), "dsp_mount": mount})
+            replace(config, dsp_mount=mount)
     for origin in ("https://provid\u00e9r.example", "https://provider.example\u2028"):
         with pytest.raises(ValueError, match="public_base_url"):
-            Tier1Config(**{**_config_fields(config), "public_base_url": origin})
+            replace(config, public_base_url=origin)
     with pytest.raises(ValueError):
         create_prototype_app("https://provid\u00e9r.example")
-    assert Tier1Config(**{**_config_fields(config), "public_base_url": "https://xn--provider-9za.example"})
-
-
-def _config_fields(config: Tier1Config) -> dict[str, object]:
-    return {name: getattr(config, name) for name in Tier1Config.__dataclass_fields__}
+    assert replace(config, public_base_url="https://xn--provider-9za.example")
+    # The settings come from the store: an access service whose endpoint gives such a mount is refused.
+    store = create_publication_store()
+    for record in catalogue_records(BASE, "c", "/dsp\u00e9", TIER1):
+        store.save(record)
+    with pytest.raises(ValueError, match="dsp_mount"):
+        create_tier1_app(store)
 
 
 # --- raw ASGI driver ----------------------------------------------------------------------------------
@@ -952,19 +956,19 @@ def test_a_bare_mount_path_redirects_to_a_location_built_from_configuration_only
 def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
     app = create_prototype_app(BASE)
     provider = app.state.provider
-    catalogue = app.state.catalogue
-    discovery = create_discovery_app(catalogue.dcat_ap_discovery)
-    tier1_discovery = create_tier1_discovery_app(catalogue)
-    dsp_discovery = create_dsp_discovery_app(provider)
+    store = app.state.store
+    discovery = create_tier0_discovery_app(store)
+    tier1_discovery = create_tier1_discovery_app(store)
+    dsp_discovery = create_tier2_discovery_app(provider)
     return {
-        "dsp": (create_dsp_app(provider), ["/.well-known/dspace-version/", "/2025-1/catalog/request/"]),
-        "tier1": (create_tier1_app(catalogue), ["/2025-1/catalog/request/"]),
-        "dcat": (create_dcat_ap_get_app(catalogue.dcat_catalogue), ["/x/"]),
+        "dsp": (create_tier2_app(provider), ["/.well-known/dspace-version/", "/2025-1/catalog/request/"]),
+        "tier1": (create_tier1_app(store), ["/2025-1/catalog/request/"]),
+        "dcat": (create_tier0_app(store), ["/x/"]),
         "discovery": (discovery, ["/.well-known/mc-dcat-ap/"]),
         "tier1-discovery": (tier1_discovery, ["/.well-known/mc-tier1/"]),
         "dsp-discovery": (dsp_discovery, ["/.well-known/dspace-version/"]),
         "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/", "/mc-anonymous-session/"]),
-        "data": (create_data_plane_app(provider, {}), ["/x/"]),
+        "data": (create_tier2_data_plane_app(provider, {}), ["/x/"]),
         "origin": (create_origin_app([discovery, tier1_discovery]), ["/.well-known/mc-tier1/", "/x/"]),
     }
 

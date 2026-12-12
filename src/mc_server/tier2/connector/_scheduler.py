@@ -43,7 +43,7 @@ from collections.abc import Awaitable, Callable, Collection
 from contextvars import ContextVar
 from dataclasses import dataclass
 
-from mc_server.tier1.errors import DspProtocolError, ProcessKind
+from mc_server.dsp.errors import DspProtocolError, ProcessKind
 
 _LOGGER = logging.getLogger(__name__)
 

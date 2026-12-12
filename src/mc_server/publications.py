@@ -227,9 +227,60 @@ class MCDSPDatasetPublication:
         return cls(**{name: obj[name] for name in names if name in obj})
 
 
+@dataclass(frozen=True)
+class MCDSPCataloguePublication:
+    """Publish a catalogue served by this deployment: its identity and the service it is served through.
+
+    The access service is a service publication in the same store whose
+    ``endpoint_url`` is the catalogue's versioned DSP endpoint, such as
+    ``https://data.example.org/mc-tier1/2025-1``, and whose ``conforms_to``
+    states what the catalogue is: the Tier 1 profile for a Tier 1 catalogue of
+    the directly downloadable datasets, the DSP specification IRI for a Tier 2
+    provider's catalogue of every dataset (see [``mc_server.profiles``][mc_server.profiles]).
+    The datasets are not named here: each catalogue admits the datasets of
+    the store that its tier admits.
+
+    :param id: Absolute IRI of the catalogue.
+    :param title: Human-readable catalogue title.
+    :param description: Human-readable catalogue description.
+    :param participant_id: Absolute IRI of the providing participant.
+    :param access_service_id: Absolute IRI of the service publication through
+        which the catalogue is served.
+    :raises ValueError: If a field is blank or an identifier is not an absolute IRI.
+    """
+
+    __httk_storage__: ClassVar[StorageInfo] = StorageInfo(
+        storage_name="mc_dsp_catalogue_publication",
+        identity_name="mc_dsp_catalogue_publication",
+    )
+
+    id: str
+    title: str
+    description: str
+    participant_id: str
+    access_service_id: str
+
+    def __post_init__(self) -> None:
+        for name in ("id", "participant_id", "access_service_id"):
+            _absolute_iri(name, getattr(self, name))
+        for name in ("title", "description"):
+            nonempty(name, getattr(self, name))
+
+    @classmethod
+    def create(cls, obj: Self | Mapping[str, Any]) -> Self:
+        if isinstance(obj, cls):
+            return obj
+        if not isinstance(obj, Mapping):
+            raise TypeError(f"expected {cls.__name__} or a mapping")
+        names = {field.name for field in fields(cls)}
+        if set(obj) != names:
+            raise ValueError("a catalogue publication mapping needs exactly its fields")
+        return cls(**{name: obj[name] for name in names})
+
+
 @dataclass(frozen=True, init=False)
 class MCDSPPublicationRecord:
-    """Store exactly one dataset publication or catalogue service envelope."""
+    """Store exactly one dataset, service or catalogue publication."""
 
     __httk_storage__: ClassVar[StorageInfo] = StorageInfo(
         storage_name="mc_dsp_publication_envelope",
@@ -238,23 +289,28 @@ class MCDSPPublicationRecord:
 
     dataset: MCDSPDatasetPublication | None = None
     service: ServiceRecord | None = None
+    catalogue: MCDSPCataloguePublication | None = None
 
     def __init__(
         self,
         dataset: MCDSPDatasetPublication | None = None,
         service: Service | ServiceRecord | None = None,
+        catalogue: MCDSPCataloguePublication | None = None,
     ) -> None:
         object.__setattr__(self, "dataset", dataset)
         object.__setattr__(self, "service", service)
+        object.__setattr__(self, "catalogue", catalogue)
         self.__post_init__()
 
     def __post_init__(self) -> None:
-        if (self.dataset is None) == (self.service is None):
-            raise ValueError("MCDSPPublicationRecord must contain exactly one of dataset or service")
+        if [self.dataset, self.service, self.catalogue].count(None) != 2:
+            raise ValueError("MCDSPPublicationRecord must contain exactly one of dataset, service or catalogue")
         if self.dataset is not None:
             object.__setattr__(self, "dataset", MCDSPDatasetPublication.create(self.dataset))
         if self.service is not None:
             object.__setattr__(self, "service", ServiceRecord.from_obj(self.service))
+        if self.catalogue is not None:
+            object.__setattr__(self, "catalogue", MCDSPCataloguePublication.create(self.catalogue))
 
     @classmethod
     def create(cls, obj: Self | Mapping[str, Any]) -> Self:
@@ -311,8 +367,9 @@ def create_publication_store() -> SqlStore:
 
     The store lives in an in-memory SQLite database configured with
     [``MCDSP_PUBLICATION_DECLARATION``][mc_server.publications.MCDSP_PUBLICATION_DECLARATION];
-    add publications with [``publish_dataset``][mc_server.publications.publish_dataset]
-    and [``publish_service``][mc_server.publications.publish_service]. Any other
+    add publications with [``publish_dataset``][mc_server.publications.publish_dataset],
+    [``publish_service``][mc_server.publications.publish_service] and
+    [``publish_catalogue``][mc_server.publications.publish_catalogue]. Any other
     store configured with that declaration may be served as well.
 
     :return: The empty store.
@@ -346,12 +403,40 @@ def publish_dataset(
 
 
 def publish_service(store: PublicationStore, service: Service) -> None:
-    """Add a service publication, such as a DCAT-AP companion catalogue or another DSP connector.
+    """Add a service publication: a catalogue's own access service, a DCAT-AP companion catalogue or another connector.
+
+    A service that is a catalogue's access service (see
+    [``publish_catalogue``][mc_server.publications.publish_catalogue]) describes
+    that catalogue; any other is listed in the catalogues as a service of the
+    datasets it serves.
 
     :param store: Store configured with the publication declaration.
-    :param service: The service to list in the catalogues.
+    :param service: The service.
     """
     store.save(MCDSPPublicationRecord(service=service))
+
+
+def publish_catalogue(
+    store: PublicationStore,
+    *,
+    id: str,
+    title: str,
+    description: str,
+    participant_id: str,
+    access_service_id: str,
+) -> None:
+    """Add a catalogue publication: a catalogue this deployment serves (see [``MCDSPCataloguePublication``][mc_server.publications.MCDSPCataloguePublication]).
+
+    :param store: Store configured with the publication declaration.
+    :param id: Absolute IRI of the catalogue.
+    :param title: Human-readable catalogue title.
+    :param description: Human-readable catalogue description.
+    :param participant_id: Absolute IRI of the providing participant.
+    :param access_service_id: Absolute IRI of the service publication through
+        which the catalogue is served.
+    """
+    catalogue = MCDSPCataloguePublication(id, title, description, participant_id, access_service_id)
+    store.save(MCDSPPublicationRecord(catalogue=catalogue))
 
 
 __all__ = [
@@ -360,6 +445,7 @@ __all__ = [
     "IANA_MEDIA_TYPE_CSV",
     "IANA_MEDIA_TYPE_JSON",
     "MCDSP_PUBLICATION_DECLARATION",
+    "MCDSPCataloguePublication",
     "MCDSPDatasetPublication",
     "MCDSPPublicationEntry",
     "MCDSPPublicationRecord",
@@ -367,6 +453,7 @@ __all__ = [
     "create_publication_store",
     "https_url",
     "nonempty",
+    "publish_catalogue",
     "publish_dataset",
     "publish_service",
 ]

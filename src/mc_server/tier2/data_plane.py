@@ -24,7 +24,7 @@ from starlette.types import Receive, Scope, Send
 
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, IANA_MEDIA_TYPE_JSON
 
-from .provider import MCDSPProvider
+from .provider import Tier2Provider
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,9 +60,9 @@ def _rfc6750(status_code: int, error: str, description: str) -> Response:
 
 
 class _DataPlane:
-    """Answer every request below the mount point; see [``create_data_plane_app``][mc_server.tier2.data_plane.create_data_plane_app]."""
+    """Answer every request below the mount point; see [``create_tier2_data_plane_app``][mc_server.tier2.data_plane.create_tier2_data_plane_app]."""
 
-    def __init__(self, provider: MCDSPProvider, files: Mapping[str, tuple[str, Path]]) -> None:
+    def __init__(self, provider: Tier2Provider, files: Mapping[str, tuple[str, Path]]) -> None:
         self.provider = provider
         self.files = dict(files)
 
@@ -121,7 +121,7 @@ class _DataPlane:
         return response
 
 
-def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str, Path]]) -> ServeApp:
+def create_tier2_data_plane_app(provider: Tier2Provider, files: Mapping[str, tuple[str, Path]]) -> ServeApp:
     """Create the data plane serving files of datasets obtainable only through ``provider``.
 
     Requests are answered by exact path, relative to the mount point; there is
@@ -151,12 +151,12 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
     :param files: Mount-relative request paths (such as ``/dataset4.csv``),
         each mapped to the dataset identifier it belongs to and the file served.
     :return: Mountable serving application.
-    :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider] or an
+    :raises TypeError: If ``provider`` is not a [``Tier2Provider``][mc_server.tier2.provider.Tier2Provider] or an
         entry of ``files`` is malformed.
     :raises ValueError: If a path is not a single absolute path.
     """
-    if not isinstance(provider, MCDSPProvider):
-        raise TypeError("provider must be a MCDSPProvider")
+    if not isinstance(provider, Tier2Provider):
+        raise TypeError("provider must be a Tier2Provider")
     for path, entry in files.items():
         if not isinstance(path, str) or not isinstance(entry, tuple) or len(entry) != 2:
             raise TypeError("files must map paths to (dataset identifier, file path) pairs")
@@ -170,4 +170,4 @@ def create_data_plane_app(provider: MCDSPProvider, files: Mapping[str, tuple[str
     return app
 
 
-__all__ = ["DATA_PLANE_REALM", "create_data_plane_app"]
+__all__ = ["DATA_PLANE_REALM", "create_tier2_data_plane_app"]

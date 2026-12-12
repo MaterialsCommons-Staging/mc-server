@@ -16,16 +16,15 @@ python -m pip install -e .
 The code is split in two:
 
 - The `mc_server` package is generic. Each tier is a package of its own, whose
-  functions build that tier's applications over the dataset and service
-  publications of any httk store configured with the DSP publication family.
-  It holds no data of its own, and decides nothing about which tiers are
-  served or where.
+  functions take an httk store configured with the DSP publication family and
+  build that tier's applications from what the store holds. It holds no data
+  of its own, and decides nothing about which tiers are served.
 - [`startup_prototype.py`](https://github.com/MaterialsCommons-Staging/mc-server/blob/main/startup_prototype.py),
   at the top of the repository, is the prototype deployment. It builds an
-  in-memory store with the four example datasets in `datasets/` and the
-  services they refer to, builds the applications of every tier with
-  separate calls into `mc_server`, mounts each at a path it chooses, and runs
-  the result with uvicorn.
+  in-memory store with the four example datasets in `datasets/`, the
+  catalogues and the services, hands the store to a separate call into
+  `mc_server` for each tier, mounts each application where the store says it
+  is served, and runs the result with uvicorn.
 
 ## Running the prototype
 
@@ -48,10 +47,11 @@ and session state is held in memory, so a restart loses it.
 ## Adding your own datasets to the prototype
 
 `startup_prototype.py` sets the prototype up in three steps:
-`prototype_store` publishes the datasets and services in an in-memory store,
-`prototype_app` builds and mounts the applications of each tier, and `main`
-runs the result. The
-four example datasets show each kind of publication:
+`prototype_store` publishes the datasets, catalogues and services in an
+in-memory store, `prototype_app` builds and mounts the applications of each
+tier, and `main` runs the result. A dataset published without an access
+service is public: it is in the Tier 1 catalogue. The four example datasets
+show each kind of publication:
 
 - `dataset1` and `dataset2`: public files with a download URL under `/files`.
   These appear in all catalogues: Tier 2 at `/dsp/2025-1`, Tier 1 at
@@ -89,8 +89,8 @@ To publish a file of your own for download:
     licence IRI if yours differs.
 3. Add the file to the `public_files` map in `prototype_app`, so that
    `/files/mydataset.csv` serves it. Only files listed there are served.
-4. Update the `catalog_description` texts of the two catalogue configurations
-   in `prototype_app`, which describe the catalogues' content.
+4. Update the `description` texts of the two catalogues published in
+   `prototype_store`, which describe the catalogues' content.
 
 To publish a dataset obtained only through this provider's connector, publish
 it with `access_service_id=f"{base_url}/services/dsp"` and an access URL under
@@ -103,54 +103,58 @@ run `make test` or `make validate`.
 ## Serving another store
 
 To serve other data, write a startup file of your own: create a publication
-store, publish every dataset and service in it, build the applications of the
-tiers you want, mount each at a path of your choice, and run the result. A
-tier you build no applications for is not served. This one serves Tier 1
-alone:
+store, publish the datasets, a catalogue for each tier you serve and the
+services, hand the store to the applications of those tiers, mount each where
+the store says it is served, and run the result. A tier you build no
+applications for is not served. This one serves Tier 1 alone:
 
 ```python
 import uvicorn
-from httk.core import Dataset, DatasetDistribution
+from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
 
 from mc_server.origin import create_origin_app
-from mc_server.publications import create_publication_store, publish_dataset
-from mc_server.tier1 import CatalogService, Tier1Config, create_tier1_app, create_tier1_discovery_app
+from mc_server.profiles import MATERIALS_COMMONS_DSP_TIER1_PROFILE
+from mc_server.publications import create_publication_store, publish_catalogue, publish_dataset, publish_service
+from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
 
 base_url = "https://data.example.org"
+participant_id = f"{base_url}/participants/me"
 
 store = create_publication_store()
 mydataset = Dataset(
     id=f"{base_url}/datasets/mydataset",
     title="My dataset",
     description="What the dataset holds.",
-    publisher_id=f"{base_url}/participants/me",
+    publisher_id=participant_id,
     publisher_name="My organisation",
     distributions=(DatasetDistribution(access_url="/files/mydataset.csv"),),
 )
 publish_dataset(store, mydataset, license="http://creativecommons.org/licenses/by/4.0/")
 
-catalogue = CatalogService(
-    Tier1Config(
-        public_base_url=base_url,
-        participant_id=f"{base_url}/participants/me",
-        catalog_id=f"{base_url}/catalogues/main",
-        catalog_title="My catalogue",
-        catalog_description="What the catalogue holds.",
-        service_id=f"{base_url}/services/catalogue",
-        service_title="My catalogue service",
-        dsp_mount="/mc-tier1",
-        dcat_ap_content_negotiation=True,
-    ),
-    store=store,
+# The Tier 1 catalogue, served through a service whose endpoint is <mount>/2025-1.
+service = Service(
+    id=f"{base_url}/services/catalogue",
+    title="My catalogue service",
+    endpoint_url=f"{base_url}/mc-tier1/2025-1",
+    conforms_to=(MATERIALS_COMMONS_DSP_TIER1_PROFILE,),
+)
+publish_service(store, service)
+publish_catalogue(
+    store,
+    id=f"{base_url}/catalogues/main",
+    title="My catalogue",
+    description="What the catalogue holds.",
+    participant_id=participant_id,
+    access_service_id=service.id,
 )
 
 mounts = [
-    ASGIAppMount("/mc-tier1", create_tier1_app(catalogue)),
+    ASGIAppMount("/mc-tier1", create_tier1_app(store)),
     ASGIAppMount("/files", create_file_map_app({"/mydataset.csv": "data/mydataset.csv"})),
 ]
-origin = create_origin_app([create_tier1_discovery_app(catalogue)])
+origin = create_origin_app([create_tier1_discovery_app(store)])
 app = compose_asgi_apps(mounts, root=ASGIAppMount("/", origin))
 uvicorn.run(app, port=8000)
 ```
@@ -160,29 +164,38 @@ Any httk store configured with
 can be served, such as a persistent one. `app` is an ordinary ASGI
 application, for tests or another ASGI server.
 
-Each tier's applications:
+Each tier reads what it serves from the store, by what the publications
+claim in their `conforms_to` (the IRIs are in
+[`mc_server.profiles`][mc_server.profiles]), and refuses to start unless it
+finds exactly one of each:
 
-| Tier | Build | Mount |
-| --- | --- | --- |
-| 1 | A [`CatalogService`][mc_server.tier1.catalogue.CatalogService] of the Tier 1-conforming datasets; [`create_tier1_app`][mc_server.tier1.api.create_tier1_app] | At its configuration's `dsp_mount`, such as `/mc-tier1` |
-| | [`create_tier1_discovery_app`][mc_server.tier1.api.create_tier1_discovery_app] | `/.well-known/mc-tier1`, in the origin application |
-| 0 | [`create_dcat_ap_get_app`][mc_server.tier0.app.create_dcat_ap_get_app] of the Tier 1 catalogue's `dcat_catalogue` | At the path of the endpoint URL of the store's DCAT-AP companion service |
-| | [`create_discovery_app`][mc_server.tier0.app.create_discovery_app] of the Tier 1 catalogue's `dcat_ap_discovery` | `/.well-known/mc-dcat-ap`, in the origin application |
-| 2 | An [`MCDSPProvider`][mc_server.tier2.provider.MCDSPProvider], whose catalogue lists every dataset; [`create_dsp_app`][mc_server.tier2.api.create_dsp_app] | At its configuration's `dsp_mount`, such as `/dsp` |
-| | [`create_dsp_discovery_app`][mc_server.tier2.api.create_dsp_discovery_app] | `/.well-known/dspace-version`, in the origin application |
-| | [`create_data_plane_app`][mc_server.tier2.data_plane.create_data_plane_app], if a dataset is obtained only through the provider | The path its distributions' access URLs name, such as `/data` |
+| Tier | Reads from the store | Build | Mount |
+| --- | --- | --- | --- |
+| 1 | The catalogue whose access service claims the Tier 1 profile, of the datasets with no access service | [`create_tier1_app`][mc_server.tier1.api.create_tier1_app] | The path of the service's endpoint URL without `/2025-1`, such as `/mc-tier1` |
+| | | [`create_tier1_discovery_app`][mc_server.tier1.api.create_tier1_discovery_app] | `/.well-known/mc-tier1`, in the origin application |
+| 0 | The same Tier 1 catalogue, and the DCAT-AP companion service, which claims the Tier 0 profile and DCAT-AP 3.0.1 | [`create_tier0_app`][mc_server.tier0.app.create_tier0_app] | The path of the companion's endpoint URL |
+| | | [`create_tier0_discovery_app`][mc_server.tier0.app.create_tier0_discovery_app] | `/.well-known/mc-dcat-ap`, in the origin application |
+| 2 | The catalogue whose access service claims DSP, of every dataset | A [`Tier2Provider`][mc_server.tier2.provider.Tier2Provider]; [`create_tier2_app`][mc_server.tier2.api.create_tier2_app] | The path of the service's endpoint URL without `/2025-1`, such as `/dsp` |
+| | | [`create_tier2_discovery_app`][mc_server.tier2.api.create_tier2_discovery_app] | `/.well-known/dspace-version`, in the origin application |
+| | | [`create_tier2_data_plane_app`][mc_server.tier2.data_plane.create_tier2_data_plane_app], if a dataset is obtained only through the provider | The path its distributions' access URLs name, such as `/data` |
 
-A configuration's `dsp_mount` must be the path its application is mounted at,
-since the catalogue builds its published URLs from it. Tier 0 needs exactly
-one DCAT-AP companion service record in the store (a `Service` conforming to
-both the Materials Commons Tier 0 profile and DCAT-AP 3.0.1, as the
-prototype's), and its catalogue must be mounted at the path of that service's
-endpoint URL. Without Tier 0, publish no such service, since the catalogues
-would otherwise advertise a service that is not served. Tier 1 makes no DSP
-conformance claim, and Tier 1 Section 6 forbids `auth` on its discovery entry,
-so with Tier 2 as well the Tier 1 catalogue stays a separate
-`CatalogService`, with its own service and catalogue identifiers and its own
-mount, outside the provider's.
+A catalogue is published with
+[`publish_catalogue`][mc_server.publications.publish_catalogue], naming the
+service it is served through. That service is published with
+[`publish_service`][mc_server.publications.publish_service]: its endpoint URL
+is where the catalogue answers, `<origin><mount>/2025-1`, and its `conforms_to`
+says which catalogue it is. Each application must be mounted at the path the
+store gives for it, since the catalogue builds its published URLs from it. A
+catalogue that offers the DCAT-AP representation through `Accept` says so in
+its service's `conforms_to`, with
+[`MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION`][mc_server.profiles.MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION]
+and DCAT-AP 3.0.1, as both of the prototype's do. Tier 0 is the Tier 1
+catalogue in DCAT-AP form, so it needs the Tier 1 catalogue in the store even
+when Tier 1 itself is not served. Without Tier 0, publish no companion
+service, since the catalogues would otherwise advertise a service that is not
+served. Tier 1 makes no DSP conformance claim, and Tier 1 Section 6 forbids
+`auth` on its discovery entry, so with Tier 2 as well there are two catalogues
+in the store, each with its own service, identifiers and mount.
 
 The provider takes a required `authenticator`, which turns each negotiation or
 transfer request's `Authorization` header into a consumer party (see
@@ -193,7 +206,7 @@ the provider the sessions' clock for agreement timestamps and session expiry:
 
 ```python
 sessions = AnonymousSessions()
-provider = MCDSPProvider(tier2_config, authenticator=sessions, store=store, utc_clock=sessions.clock)
+provider = Tier2Provider(store, authenticator=sessions, utc_clock=sessions.clock)
 origin = create_origin_app([..., create_anonymous_session_app(sessions)])
 ```
 
@@ -201,7 +214,8 @@ origin = create_origin_app([..., create_anonymous_session_app(sessions)])
 applications that answer fixed paths of the origin, such as well-known
 documents, which cannot be mounts of their own: *httk-serve*'s
 `compose_asgi_apps` answers a bare mount path with a redirect to its
-trailing-slash form. The factories, and `MCDSPProvider`, take the request and
+trailing-slash form. `create_tier1_app` and `Tier2Provider` also take the
+catalogue's `page_size`, and with the session application the request and
 resource limits described in [Untrusted input](untrusted-input.md);
-`MCDSPProvider` also takes `allow_private_callback_addresses=True` for tests
+`Tier2Provider` also takes `allow_private_callback_addresses=True` for tests
 and closed networks whose consumers call back to private addresses.

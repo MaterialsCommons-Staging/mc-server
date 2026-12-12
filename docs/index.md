@@ -15,19 +15,31 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
 
 ## Packages
 
-- `mc_server.tier0`: the DCAT-AP `GET` catalogue (static-capable) and the
-  `/.well-known/mc-dcat-ap` discovery document, both served from the packaged
-  Tier 0 OpenAPI contract (see [The Tier 0 contract](tier0.md)).
+- `mc_server.publications`: the records a store holds: datasets, services, and
+  the catalogues served (`publish_dataset`, `publish_service`,
+  `publish_catalogue`). A dataset with no access service is public. A
+  catalogue names the service it is served through, whose `conforms_to`
+  (the IRIs of `mc_server.profiles`) says which tier's catalogue it is and
+  whose endpoint URL says where it is served.
+- `mc_server.catalogue`: a catalogue of a store, read live
+  (`CatalogService`), as a DSP catalogue or in DCAT-AP form; every tier serves
+  its catalogue through it. `mc_server.dsp` holds the DSP error documents and
+  message checks the DSP tiers share.
+- `mc_server.tier0`: the DCAT-AP `GET` catalogue, the store's Tier 1 catalogue
+  in DCAT-AP form (`create_tier0_app`), and the `/.well-known/mc-dcat-ap`
+  discovery document (`create_tier0_discovery_app`), both served from the
+  packaged Tier 0 OpenAPI contract (see [The Tier 0 contract](tier0.md)); its
+  document-level building blocks also serve a static catalogue.
 - `mc_server.tier1`: the catalogue endpoint: the paginated catalogue request
   and the dataset request in the DSP catalogue schema, with the DCAT-AP
   representation selected by an `Accept` profile parameter
-  (`CatalogService`, `create_tier1_app`), and its discovery document
+  (`create_tier1_app`), and its discovery document
   (`create_tier1_discovery_app`). Tier 1 makes no DSP conformance claim and
   has no negotiation, transfer or DSP version-discovery routes.
 - `mc_server.tier2`: the DSP provider: a catalogue plus contract negotiation
-  and the transfer process (`MCDSPProvider`, `create_dsp_app`), its DSP
-  version discovery at the origin (`create_dsp_discovery_app`) and its data
-  plane (`create_data_plane_app`). Every
+  and the transfer process (`Tier2Provider`, `create_tier2_app`), its DSP
+  version discovery at the origin (`create_tier2_discovery_app`) and its data
+  plane (`create_tier2_data_plane_app`). Every
   negotiation, agreement and transfer is bound to the consumer party that an
   authenticator (`mc_server.tier2.authentication.ConsumerAuthenticator`, a
   structural interface) identifies
@@ -35,8 +47,8 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   service claims DSP conformance (Tier 1 Section 8.6). The provider's
   catalogue also holds datasets beyond Tier 1 (here, one without a direct
   download, obtained through another DSP connector) and makes no Tier 1
-  claim: a deployment that also serves Tier 1 builds the Tier 1-conforming
-  subset as a separate Tier 1 catalogue (Tier 1 Section 6), which makes no DSP
+  claim: a deployment that also serves Tier 1 publishes the Tier 1 catalogue
+  as a second catalogue of the store (Tier 1 Section 6), which makes no DSP
   claim and has its own discovery. Both catalogues offer DCAT-AP by `Accept`
   profile; in the provider's catalogue a distribution beyond Tier 1 has no
   `dcat:downloadURL`, and the Tier 0 companion of the Tier 1 catalogue is not
@@ -50,16 +62,16 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   answering fixed paths of the origin, such as the tiers' well-known
   discovery documents, into the root of a composition.
 
-Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
-`tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
-`tier2` and `anonymous_session` never import each other, and no other package
-imports `anonymous_session`.
+Every tier builds on `catalogue`, `publications` and `profiles`, and no tier
+imports another, except that `tier2` reuses `tier1`'s catalogue request
+handling rather than a copy. `tier2` and `anonymous_session` never import each
+other, and no other package imports `anonymous_session`.
 
-Each tier's package builds that tier's applications over the publications of
-an httk store; a startup file chooses which tiers to serve by which
-applications it builds, mounts each at a path of its choice, and composes
-them with *httk-serve*'s `compose_asgi_apps` (see
-[Setting up a server](setup.md)). The prototype deployment,
+Each tier's factories take an httk store and read from it what they serve,
+refusing to start unless they find exactly one catalogue of their kind; a
+startup file chooses which tiers to serve by which applications it builds,
+mounts each where the store says it is served, and composes them with
+*httk-serve*'s `compose_asgi_apps` (see [Setting up a server](setup.md)). The prototype deployment,
 `startup_prototype.py`, serves all three tiers over a store of four example
 datasets: the two public data files under
 `/files`, the provider's own data plane under `/data`, and two services, each

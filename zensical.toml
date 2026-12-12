@@ -20,6 +20,8 @@ nav = [
     { "API reference" = [
         "reference/index.md",
         { "mc_server" = "reference/mc_server.md" },
+        { "mc_server.catalogue" = "reference/catalogue.md" },
+        { "mc_server.dsp" = "reference/dsp.md" },
         { "mc_server.tier0" = "reference/tier0.md" },
         { "mc_server.tier1" = "reference/tier1.md" },
         { "mc_server.tier2" = "reference/tier2.md" },

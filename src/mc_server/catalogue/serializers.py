@@ -5,10 +5,10 @@ from typing import Final
 
 from httk.serve.jsondata import JsonValue
 
-from mc_server.tier0 import DCAT_AP_3_0_1_PROFILE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+from mc_server.dsp.messages import dsp_context
+from mc_server.profiles import DCAT_AP_3_0_1_PROFILE, DSP_VERSION, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 
-from .config import DSP_VERSION, SPDX_SHA256
-from .messages import dsp_context
+from .config import SPDX_SHA256
 from .models import (
     CatalogueProfile,
     DataServiceProfile,
@@ -174,7 +174,7 @@ def serialize_catalogue(profile: CatalogueProfile) -> dict[str, JsonValue]:
     """Serialize the complete catalogue under the official DSP context.
 
     The DCAT-AP representation carries the same value with only the top-level
-    context replaced by [``dcat_context``][mc_server.tier1.serializers.dcat_context].
+    context replaced by [``dcat_context``][mc_server.catalogue.serializers.dcat_context].
 
     :param profile: Catalogue snapshot.
     :return: Fresh complete DSP catalogue document.

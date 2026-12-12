@@ -4,22 +4,18 @@ import hashlib
 from importlib.resources import files
 
 import pytest
+from httk.serve.jsondata import JsonValue
 from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
 
-from mc_server.tier0 import (
-    DCAT_AP_MEDIA_TYPE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-    DcatAPDiscoveryService,
-    create_dcat_ap_get_app,
-    create_discovery_app,
-    tier0_contract,
-)
+from mc_server.catalogue import CatalogService
+from mc_server.profiles import DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+from mc_server.tier0 import DcatAPDiscoveryService, create_dcat_ap_get_app, create_discovery_app, tier0_contract
 
 
-def _catalogue() -> dict[str, object]:
+def _catalogue() -> dict[str, JsonValue]:
     """Return a real DCAT-AP catalogue, which the contract's schema admits."""
-    return create_prototype_app("https://provider.example").state.catalogue.dcat_catalogue()
+    return CatalogService(create_prototype_app("https://provider.example").state.store).dcat_catalogue()
 
 
 SERVICE = DcatAPDiscoveryService(
@@ -29,11 +25,11 @@ SERVICE = DcatAPDiscoveryService(
 )
 
 
-def test_tier0_is_independent_of_the_dsp_tiers_and_served_from_its_contract() -> None:
+def test_tier0_imports_no_dsp_tier_and_is_served_from_its_contract() -> None:
     implementation = files("mc_server.tier0").joinpath("app.py").read_text(encoding="utf-8")
-    # Dependencies run tier2 -> tier1 -> tier0: Tier 0 names neither.
-    assert "tier1" not in implementation
-    assert "tier2" not in implementation
+    # Tier 0 reads the shared catalogue, never the DSP tiers.
+    assert "mc_server.tier1" not in implementation
+    assert "mc_server.tier2" not in implementation
     assert {
         (operation.method, operation.path, operation.operation_id) for operation in tier0_contract().operations
     } == {

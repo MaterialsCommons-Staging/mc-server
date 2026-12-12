@@ -7,7 +7,7 @@ OpenAPI adapter, composition and callback poster.
 
 ## Limits
 
-`MCDSPProvider`, `create_tier1_app` and `create_anonymous_session_app` each
+`Tier2Provider`, `create_tier1_app` and `create_anonymous_session_app` each
 take `limits={...}`, one optional dictionary (`startup_prototype.py` passes
 its `prototype_app(limits=...)` to all three); omitted keys keep their
 defaults, an unknown key or a value that is not a positive `int` is refused at
@@ -85,7 +85,7 @@ refused, as is a literal address in an explicit table of rejected networks
 multicast and reserved ranges, and the IPv6 forms embedding IPv4: mapped,
 compatible, NAT64, 6to4 and Teredo, whose embedded addresses are re-checked).
 A refused address answers `400` `invalid-callback` with a fixed reason and
-creates nothing. `MCDSPProvider(..., allow_private_callback_addresses=True)`
+creates nothing. `Tier2Provider(..., allow_private_callback_addresses=True)`
 admits private and loopback targets for test harnesses only; the TCK harness
 uses it. The offer a negotiation stores and sends back is the server's own
 offer, not the consumer's copy.

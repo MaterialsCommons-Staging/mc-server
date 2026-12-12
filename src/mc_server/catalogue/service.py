@@ -1,4 +1,4 @@
-"""Tier 1 catalogue service: live publication snapshots and DSP catalogue documents."""
+"""The catalogue service: live publication snapshots and DSP catalogue documents."""
 
 import hashlib
 import json
@@ -15,6 +15,15 @@ from httk.serve.http.accept import (
 from httk.serve.jsondata import JsonValue
 from httk.store import EntryStore
 
+from mc_server.dsp.errors import DspProtocolError
+from mc_server.dsp.messages import message_object, validate_common_message
+from mc_server.profiles import (
+    DCAT_AP_3_0_1_PROFILE,
+    DCAT_AP_MEDIA_TYPE,
+    DSP_SPECIFICATION_IRI,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+)
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     EU_FILE_TYPE_JSON,
@@ -24,21 +33,8 @@ from mc_server.publications import (
     MCDSPPublicationEntry,
     MCDSPPublicationRecord,
 )
-from mc_server.tier0 import (
-    DCAT_AP_3_0_1_PROFILE,
-    DCAT_AP_MEDIA_TYPE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-    DcatAPDiscoveryService,
-)
 
-from .config import (
-    DSP_SPECIFICATION_IRI,
-    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
-    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-    Tier1Config,
-)
-from .errors import DspProtocolError
-from .messages import message_object, validate_common_message
+from .config import CatalogueConfig
 from .models import (
     CatalogueProfile,
     DataServiceProfile,
@@ -91,19 +87,13 @@ def _admitted_datasets(
     return tuple(publication for publication in declarations if publication.access_service_id is None)
 
 
-def build_catalogue(
-    config: Tier1Config,
-    publications: tuple[MCDSPPublicationRecord, ...],
-    *,
-    beyond_tier1: bool = False,
-    dsp_conformant: bool = False,
-) -> CatalogueProfile:
+def build_catalogue(config: CatalogueConfig, publications: tuple[MCDSPPublicationRecord, ...]) -> CatalogueProfile:
     """Build and validate one catalogue snapshot.
 
-    By default the snapshot is the Tier 1 catalogue: the Tier 1-conforming
-    subset of the source, skipping datasets obtained only through a DSP
-    connector (``access_service_id``). With ``beyond_tier1`` every dataset is
-    admitted, such a dataset's distribution names that connector as its access
+    A Tier 1 catalogue (see [``CatalogueConfig.tier1``][mc_server.catalogue.config.CatalogueConfig.tier1])
+    is the Tier 1-conforming subset of the source, skipping datasets obtained
+    only through a DSP connector (``access_service_id``). A provider's
+    catalogue, beyond Tier 1, admits every dataset, such a dataset's distribution names that connector as its access
     service and has no download URL, and neither the own access service nor the
     catalogue makes a Tier 1 or Tier 0 conformance claim; a Tier 0 companion
     service is then listed only if it serves every dataset of the catalogue, as
@@ -112,23 +102,30 @@ def build_catalogue(
     catalogue's own access service: the dataset is obtained only through this
     connector, which lists it in its ``dcat:servesDataset``. A service
     publication without explicit ``serves_dataset_ids`` serves the directly
-    downloadable datasets, those without ``access_service_id``. With
-    ``dsp_conformant`` the own access service's ``dct:conformsTo`` starts with the
-    DSP specification IRI, a claim Tier 1 Section 8.6 permits only to a provider
-    that also implements negotiation and transfer and meets DSP in full.
+    downloadable datasets, those without ``access_service_id``. The own access
+    service's ``dct:conformsTo`` is that of its service publication. The access
+    services of the source's catalogue publications, read here like the
+    datasets, describe those catalogues and are not listed as services of
+    their datasets.
 
     :param config: Catalogue configuration.
-    :param publications: Current dataset and service publications.
-    :param beyond_tier1: Whether datasets beyond Tier 1 are admitted.
-    :param dsp_conformant: Whether the own access service claims DSP conformance.
+    :param publications: Current dataset, service and catalogue publications.
     :return: Validated immutable catalogue snapshot.
     :raises ValueError: If the publications violate a catalogue requirement,
         including a dataset publication without a licence or with an access
         service that is not a listed DSP connector explicitly serving it.
     :raises TypeError: If a dataset publication has no resolved offer identifier.
     """
+    beyond_tier1 = not config.tier1
     all_declarations = _admitted_datasets(publications, True)
-    services = tuple(item.service for item in publications if item.service is not None)
+    all_service_ids = [item.service.id for item in publications if item.service is not None]
+    if len(all_service_ids) != len(set(all_service_ids)):
+        raise ValueError("catalogue service IDs must be unique")
+    catalogue_services = {item.catalogue.access_service_id for item in publications if item.catalogue is not None}
+    catalogue_services.add(config.service_id)
+    services = tuple(
+        item.service for item in publications if item.service is not None and item.service.id not in catalogue_services
+    )
     declarations = _admitted_datasets(publications, beyond_tier1)
     if not declarations:
         raise ValueError("the catalogue publication source contains no dataset publications")
@@ -161,11 +158,6 @@ def build_catalogue(
         if publication.access_service_id in (None, config.service_id)
     )
     source_dataset_ids = {publication.dataset.id for publication in all_declarations}
-    service_ids = [service.id for service in services]
-    if len(service_ids) != len(set(service_ids)):
-        raise ValueError("catalogue service IDs must be unique")
-    if config.service_id in service_ids:
-        raise ValueError("a catalogue service must not reuse the DSP access-service ID")
     companion_services: list[DcatDataServiceProfile] = []
     qualifying_count = 0
     for service in services:
@@ -201,16 +193,11 @@ def build_catalogue(
     if qualifying_count > 1:
         raise ValueError("a catalogue may advertise at most one qualifying DCAT-AP companion service")
 
-    service_conformance = [DSP_SPECIFICATION_IRI] if dsp_conformant else []
-    if not beyond_tier1:
-        service_conformance.append(MATERIALS_COMMONS_DSP_TIER1_PROFILE)
-    if config.dcat_ap_content_negotiation:
-        service_conformance.extend((MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE))
     data_service = DataServiceProfile(
         config.service_id,
         config.service_title,
         config.service_endpoint_url,
-        tuple(service_conformance),
+        config.service_conforms_to,
         own_dataset_ids,
     )
     listed_services = {service.id: service for service in companion_services}
@@ -267,35 +254,38 @@ def build_catalogue(
 
 
 class CatalogService:
-    """Serve a live DSP catalogue (by default the Tier 1 catalogue), its datasets, and the DCAT-AP projection.
+    """Serve a live DSP catalogue of a store (by default its Tier 1 catalogue), its datasets, and the DCAT-AP projection.
 
-    Every call reads the publication source afresh and builds a validated
-    snapshot. A DSP connector may read [``profile``][mc_server.tier1.catalogue.CatalogService.profile] and [``dataset_maps``][mc_server.tier1.catalogue.CatalogService.dataset_maps]
+    The catalogue is the store's one catalogue publication whose access service
+    claims ``conforming_to``, read once at construction (see
+    [``CatalogueConfig.from_publications``][mc_server.catalogue.config.CatalogueConfig.from_publications]).
+    Every call reads the datasets and other services afresh and builds a
+    validated snapshot. A DSP connector may read [``profile``][mc_server.catalogue.service.CatalogService.profile] and [``dataset_maps``][mc_server.catalogue.service.CatalogService.dataset_maps]
     to validate offers and resolve distributions; the catalogue never depends
     on a connector.
 
-    :param config: Validated catalogue configuration.
     :param store: Caller-owned entry store containing the DSP publication
         family. Exactly one of ``store`` and ``publications`` is required.
-    :param publications: Inline dataset and service publication envelopes.
-        Exactly one of ``publications`` and ``store`` is required.
-    :param beyond_tier1: Whether the catalogue also admits datasets beyond Tier 1
-        (see [``build_catalogue``][mc_server.tier1.catalogue.build_catalogue]); such a catalogue is not a Tier 1 catalogue.
-    :param dsp_conformant: Whether the catalogue's own access service claims DSP
-        conformance; only a provider that meets DSP in full may set it.
+    :param publications: Inline publication envelopes, for tests. Exactly one
+        of ``publications`` and ``store`` is required.
+    :param conforming_to: The profile the catalogue's access service claims:
+        [``MATERIALS_COMMONS_DSP_TIER1_PROFILE``][mc_server.profiles.MATERIALS_COMMONS_DSP_TIER1_PROFILE]
+        for the Tier 1 catalogue, [``DSP_SPECIFICATION_IRI``][mc_server.profiles.DSP_SPECIFICATION_IRI]
+        for a Tier 2 provider's.
+    :param page_size: Maximum number of datasets on one catalogue page.
+    :raises TypeError: If ``store`` is not an entry store or a publication is malformed.
+    :raises ValueError: If the store is not configured with the publication
+        family, or holds no single catalogue claiming ``conforming_to``.
     """
 
     def __init__(
         self,
-        config: Tier1Config,
-        *,
         store: EntryStore | None = None,
+        *,
         publications: Iterable[MCDSPPublicationRecord] | None = None,
-        beyond_tier1: bool = False,
-        dsp_conformant: bool = False,
+        conforming_to: str = MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+        page_size: int = 100,
     ) -> None:
-        if not isinstance(config, Tier1Config):
-            raise TypeError("config must be a Tier1Config")
         if (store is None) == (publications is None):
             raise ValueError("configure exactly one publication source: store or publications")
         if store is not None:
@@ -316,14 +306,20 @@ class CatalogService:
                 raise TypeError("publications must be an iterable of MCDSPPublicationRecord values") from error
         else:
             inline = None
-        self.config = config
-        self.beyond_tier1 = beyond_tier1
-        self.dsp_conformant = dsp_conformant
         self._store = store
         self._inline_publications = inline
+        self.config = CatalogueConfig.from_publications(
+            self.publications(), conforming_to=conforming_to, page_size=page_size
+        )
+        """The catalogue and its own access service, read at construction."""
+        self.beyond_tier1 = not self.config.tier1
+        """Whether the catalogue admits datasets beyond Tier 1."""
 
-    def _publications(self) -> tuple[MCDSPPublicationRecord, ...]:
-        """Read the current publication source without taking ownership of it."""
+    def publications(self) -> tuple[MCDSPPublicationRecord, ...]:
+        """Read the current publications of the source, without taking ownership of it.
+
+        :return: Every dataset, service and catalogue publication of the source.
+        """
         if self._inline_publications is not None:
             return self._inline_publications
         assert self._store is not None
@@ -336,12 +332,7 @@ class CatalogService:
     @property
     def profile(self) -> CatalogueProfile:
         """Return a freshly validated catalogue snapshot."""
-        return build_catalogue(
-            self.config,
-            self._publications(),
-            beyond_tier1=self.beyond_tier1,
-            dsp_conformant=self.dsp_conformant,
-        )
+        return build_catalogue(self.config, self.publications())
 
     def dataset_maps(
         self,
@@ -425,7 +416,7 @@ class CatalogService:
         by the semantically equivalent DSP and DCAT-AP representations.
 
         :param request: Catalog request message JSON.
-        :param representation: Value returned by [``select_catalogue_representation``][mc_server.tier1.catalogue.CatalogService.select_catalogue_representation].
+        :param representation: Value returned by [``select_catalogue_representation``][mc_server.catalogue.service.CatalogService.select_catalogue_representation].
         :param page: Opaque page number from a page link, if any.
         :param snapshot: Opaque snapshot fingerprint from a page link, if any.
         :return: The page document and its response headers.
@@ -484,22 +475,17 @@ class CatalogService:
     def datasets_by_id(self) -> dict[str, DatasetProfile]:
         """Return the datasets of the current catalogue snapshot keyed by dataset id.
 
-        Unlike [``profile``][mc_server.tier1.catalogue.CatalogService.profile], a publication source that admits no dataset is
+        Unlike [``profile``][mc_server.catalogue.service.CatalogService.profile], a publication source that admits no dataset is
         not an error here: the result is then empty.
 
         :return: The snapshot's datasets keyed by dataset id.
         :raises ValueError: If the publications violate any other catalogue
-            requirement (see [``build_catalogue``][mc_server.tier1.catalogue.build_catalogue]).
+            requirement (see [``build_catalogue``][mc_server.catalogue.service.build_catalogue]).
         """
-        publications = self._publications()
+        publications = self.publications()
         if not _admitted_datasets(publications, self.beyond_tier1):
             return {}
-        profile = build_catalogue(
-            self.config,
-            publications,
-            beyond_tier1=self.beyond_tier1,
-            dsp_conformant=self.dsp_conformant,
-        )
+        profile = build_catalogue(self.config, publications)
         return {item.dataset.id: item for item in profile.datasets}
 
     def dsp_dataset(self, dataset_id: str) -> dict[str, JsonValue]:
@@ -513,32 +499,6 @@ class CatalogService:
         if not isinstance(dataset_id, str) or dataset_id not in datasets_by_id:
             raise DspProtocolError("catalog", 404, "dataset was not found", code="not-found")
         return serialize_dsp_dataset_document(datasets_by_id[dataset_id])
-
-    def dcat_ap_discovery(self) -> DcatAPDiscoveryService:
-        """Declare this catalogue's Tier 0 DCAT-AP companion for Tier 0 discovery.
-
-        The companion is the one service of the catalogue that conforms to both
-        the Materials Commons Tier 0 profile and DCAT-AP 3.0.1. Its endpoint URL
-        is where the Tier 0 catalogue must be served. The declaration carries
-        no ``dspVersionDiscovery``: Tier 0 requires that URL to be a DSP
-        ``/.well-known/dspace-version``, and a Tier 1 catalogue, which makes no
-        DSP conformance claim, is discovered at ``/.well-known/mc-tier1``
-        instead.
-
-        :return: The companion's discovery declaration.
-        :raises ValueError: If the catalogue lists no companion, or more than one.
-        """
-        profile = self.profile
-        matching = [
-            service
-            for service in profile.dcat_data_services
-            if MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
-            and DCAT_AP_3_0_1_PROFILE in service.conforms_to
-        ]
-        if len(matching) != 1:
-            raise ValueError("the catalogue must list exactly one DCAT-AP companion service")
-        [service] = matching
-        return DcatAPDiscoveryService(endpoint=service.endpoint_url, catalogue_id=profile.id, service_id=service.id)
 
     def dcat_catalogue(self) -> dict[str, JsonValue]:
         """Return the complete, unpaginated catalogue under the DCAT-AP context.

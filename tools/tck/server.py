@@ -11,7 +11,7 @@ from starlette.types import ASGIApp
 from startup_prototype import prototype_app
 
 from mc_server.anonymous_session import AnonymousSessions
-from mc_server.tier1 import DSP_CONTEXT
+from mc_server.dsp.errors import DSP_CONTEXT
 
 BASE = "https://localhost:8000"
 CALLBACK = "https://localhost:8443"

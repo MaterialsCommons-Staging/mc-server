@@ -3,25 +3,25 @@
 import asyncio
 import hashlib
 import json
-from dataclasses import replace
 from importlib.resources import files
 
 import pytest
 from httk.core import Dataset, DatasetDistribution
 from httk.core.register import known_entry_families, known_entry_records
 from httk.serve.jsondata import JsonValue
-from prototype_app import create_prototype_app
+from prototype_app import TIER2, catalogue_records, create_prototype_app, tier1_catalogue
 from starlette.testclient import TestClient
 
 from mc_server.anonymous_session import AnonymousSessions
+from mc_server.dsp.errors import DSP_CONTEXT
+from mc_server.profiles import DSP_SPECIFICATION_IRI
 from mc_server.publications import (
     MCDSP_PUBLICATION_DECLARATION,
     MCDSPDatasetPublication,
     MCDSPPublicationEntry,
     MCDSPPublicationRecord,
 )
-from mc_server.tier1 import DSP_CONTEXT, DSP_SPECIFICATION_IRI
-from mc_server.tier2 import MCDSPProvider
+from mc_server.tier2 import Tier2Provider
 from mc_server.tier2.validation import mcdsp_contract
 
 LICENSE = "http://creativecommons.org/licenses/by/4.0/"
@@ -146,10 +146,18 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
             callbacks.append(message)
             return 204
 
-        provider = MCDSPProvider(
-            replace(original.config, dcat_ap_content_negotiation=False),
+        provider = Tier2Provider(
             authenticator=AnonymousSessions(),
-            publications=(MCDSPPublicationRecord(dataset=publication),),
+            publications=(
+                MCDSPPublicationRecord(dataset=publication),
+                *catalogue_records(
+                    original.config.public_base_url,
+                    "dsp",
+                    original.config.dsp_mount,
+                    TIER2,
+                    participant_id=original.config.participant_id,
+                ),
+            ),
             automatic_progression=False,
             callback_sender=sender,
             uuid_factory=iter(["negotiation", "agreement", "transfer"]).__next__,
@@ -206,19 +214,15 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
 
 def test_provider_requires_an_authenticator() -> None:
     """A provider that cannot bind consumers is refused."""
-    composed = create_prototype_app("https://provider.example").state.provider
-    publications = composed.catalog._publications()
+    app = create_prototype_app("https://provider.example")
+    composed, store = app.state.provider, app.state.store
     with pytest.raises(TypeError):
-        MCDSPProvider(composed.config, publications=publications)  # type: ignore[call-arg]
+        Tier2Provider(store)  # type: ignore[call-arg]
     with pytest.raises(TypeError, match="authenticator"):
-        MCDSPProvider(
-            composed.config,
-            authenticator=object(),  # type: ignore[arg-type]
-            publications=publications,
-        )
-    provider = MCDSPProvider(composed.config, authenticator=composed.authenticator, publications=publications)
+        Tier2Provider(store, authenticator=object())  # type: ignore[arg-type]
+    provider = Tier2Provider(store, authenticator=composed.authenticator)
     assert provider.catalog is not composed.catalog
-    assert not hasattr(provider, "tier1_catalog")
+    assert provider.config == composed.config
 
 
 def test_provider_access_service_claims_dsp_and_the_tier1_service_does_not() -> None:
@@ -230,7 +234,7 @@ def test_provider_access_service_claims_dsp_and_the_tier1_service_does_not() -> 
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
         "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",
     )
-    assert app.state.catalogue.profile.data_service.conforms_to == (
+    assert tier1_catalogue(app).profile.data_service.conforms_to == (
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1",
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
         "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",

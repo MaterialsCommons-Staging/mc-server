@@ -16,22 +16,25 @@ from typing import get_args
 import pytest
 from httk.core import Dataset, DatasetDistribution
 from httk.serve.http.openapi import OpenAPIContract
+from prototype_app import TIER1, TIER1_NEGOTIATING, TIER2, catalogue_records
 from starlette.testclient import TestClient
 
+import mc_server.catalogue
+import mc_server.dsp
 import mc_server.tier1
 import mc_server.tier2
 from mc_server.anonymous_session import AnonymousSessions
+from mc_server.catalogue import CatalogService
+from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError, ErrorKind, error_kind
+from mc_server.profiles import DCAT_AP_MEDIA_TYPE
 from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier0 import DCAT_AP_MEDIA_TYPE
-from mc_server.tier1 import DSP_CONTEXT, CatalogService, Tier1Config
-from mc_server.tier1.errors import DspProtocolError, ErrorKind, error_kind
 from mc_server.tier1.validation import tier1_contract
-from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app
 from mc_server.tier2.validation import mcdsp_contract
 
 _EXPECTED_FULLY_SKIPPED = 1
-"""Measured count of `DspProtocolError(...)` calls under `src/mc_server/tier1/` and
-`src/mc_server/tier2/` whose status argument is not itself a literal int, so neither
+"""Measured count of `DspProtocolError(...)` calls under the DSP packages (`src/mc_server/catalogue/`,
+`dsp/`, `tier1/` and `tier2/`) whose status argument is not itself a literal int, so neither
 part of the pair can be checked against the contract. The one such call site is
 `authentication_failed`, whose 400 or 401 comes from the authenticator's challenge;
 the gate admits only those two, and both are declared on every negotiation and
@@ -39,20 +42,9 @@ transfer operation (pinned by the declared-status count above). Pinned exactly s
 introduced fully-unchecked call site is caught."""
 
 
-def _config(**changes: object) -> Tier1Config:
-    """Build valid global service configuration."""
-    values: dict[str, object] = {
-        "public_base_url": "https://provider.example",
-        "dsp_mount": "/connector",
-        "service_id": "https://provider.example/services/one",
-        "service_title": "Data download one",
-        "participant_id": "https://provider.example/participant",
-        "catalog_id": "https://provider.example/catalog",
-        "catalog_title": "A catalogue",
-        "catalog_description": "A useful catalogue",
-    }
-    values.update(changes)
-    return Tier1Config(**values)  # type: ignore[arg-type]
+def _catalogue(claims: tuple[str, ...]) -> tuple[MCDSPPublicationRecord, ...]:
+    """Return a catalogue and its access service ``one``, mounted at ``/connector``."""
+    return catalogue_records("https://provider.example", "one", "/connector", claims)
 
 
 def _schema_kind(schema_id: str) -> str:
@@ -151,7 +143,7 @@ def test_exactly_the_operations_that_store_or_schedule_declare_429_with_retry_af
 def test_catalogue_media_types_and_406_are_declared_by_the_contract(contract: OpenAPIContract) -> None:
     """Every media type `select_catalogue_representation` can return is declared, and so is 406."""
     operation = contract.operation("catalog_request")
-    negotiating = CatalogService(_config(dcat_ap_content_negotiation=True), publications=())
+    negotiating = CatalogService(publications=_catalogue(TIER1_NEGOTIATING))
 
     plain = negotiating.select_catalogue_representation("application/json")
     alternate = negotiating.select_catalogue_representation(DCAT_AP_MEDIA_TYPE)
@@ -163,7 +155,7 @@ def test_catalogue_media_types_and_406_are_declared_by_the_contract(contract: Op
     assert alternate.media_type in declared_media_types
 
     with pytest.raises(DspProtocolError):
-        CatalogService(_config(), publications=()).select_catalogue_representation(DCAT_AP_MEDIA_TYPE)
+        CatalogService(publications=_catalogue(TIER1)).select_catalogue_representation(DCAT_AP_MEDIA_TYPE)
     assert operation.response_contracts(406) != ()
 
 
@@ -207,10 +199,9 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
         license="http://creativecommons.org/licenses/by/4.0/",
     )
     sessions = AnonymousSessions()
-    provider = MCDSPProvider(
-        _config(),
+    provider = Tier2Provider(
         authenticator=sessions,
-        publications=(MCDSPPublicationRecord(dataset=publication),),
+        publications=(MCDSPPublicationRecord(dataset=publication), *_catalogue(TIER2)),
     )
     offer = {
         "@id": publication.offer_id,
@@ -218,7 +209,7 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
         "target": publication.dataset.id,
         "permission": [{"action": "use"}],
     }
-    with TestClient(create_dsp_app(provider)) as client:
+    with TestClient(create_tier2_app(provider)) as client:
         response = client.post(
             "/2025-1/negotiations/request",
             json={
@@ -234,9 +225,9 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
 
 
 def _package_source_files() -> tuple[Path, ...]:
-    """Return every Python module bundled in the ``mc_server.tier1`` and ``mc_server.tier2`` packages."""
+    """Return every Python module of the DSP packages: ``mc_server.catalogue``, ``.dsp``, ``.tier1`` and ``.tier2``."""
     paths: list[Path] = []
-    for package in (mc_server.tier1, mc_server.tier2):
+    for package in (mc_server.catalogue, mc_server.dsp, mc_server.tier1, mc_server.tier2):
         assert package.__file__ is not None
         paths.extend(Path(package.__file__).parent.rglob("*.py"))
     return tuple(sorted(paths))
@@ -310,7 +301,7 @@ def _protocol_error_calls(source: str) -> tuple[list[tuple[str, int]], list[int]
 
 def test_every_raisable_protocol_error_pair_is_declared() -> None:
     """Every statically-literal `DspProtocolError(kind, status, ...)` pair anywhere under
-    `src/mc_server/tier1/` or `src/mc_server/tier2/` must be declared by the full contract. Calls with a literal status but a
+    the DSP packages must be declared by the full contract. Calls with a literal status but a
     non-literal kind are checked against the union of every status the contract declares
     anywhere.
     """
@@ -349,7 +340,7 @@ def test_every_raisable_protocol_error_pair_is_declared() -> None:
 
     undeclared = {pair for pair in pairs if pair not in declared}
     # Every statically-literal DspProtocolError(kind, status, ...) construction under
-    # src/mc_server/tier1/ or src/mc_server/tier2/ names a (kind, status) pair the contract declares as an error
+    # the DSP packages names a (kind, status) pair the contract declares as an error
     # response. There is no gap: the former "callback transition was superseded" race on
     # the automatic-callback delivery paths no longer raises a DspProtocolError at all --
     # it raises DspTransitionSuperseded, which carries no wire status precisely because,

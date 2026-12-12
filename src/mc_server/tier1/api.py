@@ -13,15 +13,14 @@ from httk.serve.http.openapi import (
     operation,
 )
 from httk.serve.jsondata import JsonValue
+from httk.store import EntryStore
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from mc_server.boundary import RequestBoundary
-from mc_server.limits import Limits, resolve_limits
-
-from .catalogue import CatalogService
-from .errors import (
+from mc_server.catalogue.service import CatalogService
+from mc_server.dsp.errors import (
     DspProtocolError,
     DspRoute,
     classify_route,
@@ -31,6 +30,8 @@ from .errors import (
     protocol_error_document,
     schema_error,
 )
+from mc_server.limits import Limits, resolve_limits
+
 from .validation import tier1_contract
 
 TIER1_DISCOVERY_PATH = "/.well-known/mc-tier1"
@@ -95,7 +96,7 @@ def request_error(error: OpenAPIRequestError, own_process: tuple[str, str] = _NO
     """Convert a neutral request-validation failure to a DSP error response.
 
     The reason comes from the closed table of
-    [``schema_error``][mc_server.tier1.errors.schema_error], which passes on
+    [``schema_error``][mc_server.dsp.errors.schema_error], which passes on
     only the adapter's fixed body-boundary reasons. The status is ``413`` for an
     oversized body and ``400`` otherwise.
 
@@ -120,7 +121,7 @@ def adapt_protocol_error(
 ) -> OpenAPIResponse:
     """Narrow the generic exception hook to DSP protocol exceptions.
 
-    Register it under [``DspProtocolError``][mc_server.tier1.errors.DspProtocolError].
+    Register it under [``DspProtocolError``][mc_server.dsp.errors.DspProtocolError].
 
     :param error: Exception raised by an operation.
     :param _request: Request that failed.
@@ -145,13 +146,13 @@ def route_error_document(
 
     A catalogue-area route gets a ``CatalogError``. Under the negotiation and
     transfer areas a ``404`` is the uniform
-    [``process_not_found``][mc_server.tier1.errors.process_not_found] document,
+    [``process_not_found``][mc_server.dsp.errors.process_not_found] document,
     other documents carry only the stored identifiers of the party's own
     addressed process (otherwise ``""``), a ``405`` on a creation path allows
     only ``POST``, and the headers gain ``Cache-Control: no-store``. Nothing
     taken from the request is carried.
 
-    :param route: The request path's area, from [``classify_route``][mc_server.tier1.errors.classify_route].
+    :param route: The request path's area, from [``classify_route``][mc_server.dsp.errors.classify_route].
     :param status: HTTP status of the answer.
     :param code: Machine-readable DSP error code.
     :param reason: Fixed human-readable reason.
@@ -177,7 +178,7 @@ def unrouted_error(path: str, root_path: str = "") -> tuple[dict[str, JsonValue]
     """Return the ``404`` error document and headers for a path that reaches no DSP operation.
 
     Under the negotiation and transfer areas this is the uniform
-    [``process_not_found``][mc_server.tier1.errors.process_not_found] document with
+    [``process_not_found``][mc_server.dsp.errors.process_not_found] document with
     ``Cache-Control: no-store``; elsewhere it is a ``CatalogError``.
 
     :param path: Decoded request path.
@@ -223,8 +224,8 @@ def install_route_error_handlers(app: ServeApp, own_process: OwnProcess | None =
     (``404``), a method the route does not serve (``405``, keeping ``Allow`` with
     its methods sorted, which is ``POST`` on the two process creation paths) and
     an unexpected failure (``500``, with no detail) answer with the error document
-    of the area the path belongs to (see [``classify_route``][mc_server.tier1.errors.classify_route]):
-    the uniform [``process_not_found``][mc_server.tier1.errors.process_not_found] document under
+    of the area the path belongs to (see [``classify_route``][mc_server.dsp.errors.classify_route]):
+    the uniform [``process_not_found``][mc_server.dsp.errors.process_not_found] document under
     the negotiation and transfer areas, which also carry ``Cache-Control:
     no-store``, and a ``CatalogError`` elsewhere. Errors that operations return
     themselves are unaffected. Trailing-slash redirects are disabled, so a
@@ -249,9 +250,21 @@ def _adapter_limits(limits: Mapping[str, int]) -> HttpLimits:
 
 
 def create_tier1_app(
-    catalogue: CatalogService, *, debug: bool = False, limits: Limits | Mapping[str, int] | None = None
+    store: EntryStore,
+    *,
+    page_size: int = 100,
+    debug: bool = False,
+    limits: Limits | Mapping[str, int] | None = None,
 ) -> ServeApp:
-    """Create a mountable standalone Tier 1 DSP catalogue application.
+    """Create the Tier 1 catalogue application of a store.
+
+    The catalogue is the store's Tier 1 catalogue (see
+    [``CatalogService``][mc_server.catalogue.service.CatalogService]): the one
+    catalogue publication whose access service claims the Tier 1 profile, of
+    the directly downloadable datasets. Mount the application at the path of
+    that service's endpoint URL without its version, such as ``/mc-tier1`` for
+    ``https://data.example.org/mc-tier1/2025-1``. The catalogue is exposed as
+    ``app.state.catalogue``.
 
     Routes, methods, body schemas, status codes, and media types come from the
     packaged two-operation Tier 1 contract; there are no negotiation or
@@ -271,9 +284,9 @@ def create_tier1_app(
     and a body over ``request_body_bytes`` before routing, with the DSP error
     document of the path's area (see
     [``boundary_error_response``][mc_server.tier1.api.boundary_error_response]).
-    Mount it at the catalogue's ``dsp_mount``.
 
-    :param catalogue: Catalogue service whose operations are exposed.
+    :param store: Caller-owned store configured with the publication family.
+    :param page_size: Maximum number of datasets on one catalogue page.
     :param debug: Whether Starlette debug responses are enabled for unexpected
         failures. Starlette's debug page renders request data, so this is for
         development only.
@@ -281,12 +294,11 @@ def create_tier1_app(
         already resolved by [``resolve_limits``][mc_server.limits.resolve_limits]; omitted keys
         keep their [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] values.
     :return: Mountable serving application.
-    :raises TypeError: If ``catalogue`` is not a [``CatalogService``][mc_server.tier1.catalogue.CatalogService],
-        or a limit is not an ``int``.
-    :raises ValueError: If ``limits`` names an unknown limit or a non-positive value.
+    :raises TypeError: If ``store`` is not an entry store, or a limit is not an ``int``.
+    :raises ValueError: If the store holds no single Tier 1 catalogue, or
+        ``limits`` names an unknown limit or a non-positive value.
     """
-    if not isinstance(catalogue, CatalogService):
-        raise TypeError("catalogue must be a CatalogService")
+    catalogue = CatalogService(store, page_size=page_size)
     resolved = resolve_limits(limits)
     app = create_openapi_app(
         tier1_contract(),
@@ -301,6 +313,7 @@ def create_tier1_app(
     app.add_middleware(
         RequestBoundary, request_body_bytes=resolved["request_body_bytes"], error_response=boundary_error_response
     )
+    app.state.catalogue = catalogue
     return app
 
 
@@ -336,25 +349,24 @@ def origin_version_document(document: Mapping[str, JsonValue], mount: str) -> di
     return {"protocolVersions": entries}
 
 
-def create_tier1_discovery_app(catalogue: CatalogService) -> ServeApp:
-    """Create the application answering Tier 1 version discovery at ``/.well-known/mc-tier1``.
+def create_tier1_discovery_app(store: EntryStore) -> ServeApp:
+    """Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1``.
 
-    The document is the catalogue's
-    [``version_document``][mc_server.tier1.catalogue.CatalogService.version_document]
-    with its ``path`` relative to the origin: prefixed with the catalogue's
-    ``dsp_mount``, where the caller mounts the catalogue's
-    [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]. Tier 1 makes
+    The document lists the store's Tier 1 catalogue (see
+    [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]), its
+    ``path`` relative to the origin: the path of its access service's endpoint
+    URL. Tier 1 makes
     no DSP conformance claim, so this is never a DSP
     ``/.well-known/dspace-version``. ``GET`` and ``HEAD`` only; serve it at
     the origin root, for example with
     [``create_origin_app``][mc_server.origin.create_origin_app].
 
-    :param catalogue: The Tier 1 catalogue.
-    :return: Application serving the discovery document, read live.
-    :raises TypeError: If ``catalogue`` is not a [``CatalogService``][mc_server.tier1.catalogue.CatalogService].
+    :param store: Caller-owned store configured with the publication family.
+    :return: Application serving the discovery document.
+    :raises TypeError: If ``store`` is not an entry store.
+    :raises ValueError: If the store holds no single Tier 1 catalogue.
     """
-    if not isinstance(catalogue, CatalogService):
-        raise TypeError("catalogue must be a CatalogService")
+    catalogue = CatalogService(store)
     return json_get_app(
         lambda: origin_version_document(catalogue.version_document(), catalogue.config.dsp_mount),
         path=TIER1_DISCOVERY_PATH,

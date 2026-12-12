@@ -3,11 +3,14 @@
 The prototype serves four small example datasets at Tiers 0, 1 and 2. This file
 holds everything that is specific to the prototype, in three steps:
 
-1. ``prototype_store`` puts the example datasets, and the services they refer
-   to, into an in-memory httk store.
-2. ``prototype_app`` builds each tier as an application of its own, with
-   separate calls into ``mc_server``, and mounts each at a path chosen here.
-   Leave out a tier's applications and that tier is not served.
+1. ``prototype_store`` puts the example datasets, the catalogues and the
+   services into an in-memory httk store. A dataset with no access service is
+   public; the store says where each catalogue and service is served.
+2. ``prototype_app`` hands the store to a separate call into ``mc_server`` for
+   each tier, which reads what it serves from the store, and mounts each
+   application at the path the store publishes for it: both use the same
+   path constants, ``TIER0_PATH`` and the others. Leave out a tier's
+   applications and that tier is not served.
 3. ``main`` runs the result with uvicorn.
 
 To serve other datasets, edit the store here, or copy this file and build a
@@ -35,27 +38,25 @@ from httk.store import EntryStore
 from mc_server.anonymous_session import AnonymousSessions, create_anonymous_session_app
 from mc_server.limits import Limits
 from mc_server.origin import create_origin_app
+from mc_server.profiles import (
+    DCAT_AP_3_0_1_PROFILE,
+    DSP_SPECIFICATION_IRI,
+    DSP_VERSION,
+    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+)
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     IANA_MEDIA_TYPE_CSV,
     create_publication_store,
+    publish_catalogue,
     publish_dataset,
     publish_service,
 )
-from mc_server.tier0 import (
-    DCAT_AP_3_0_1_PROFILE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-    create_dcat_ap_get_app,
-    create_discovery_app,
-)
-from mc_server.tier1 import (
-    DSP_SPECIFICATION_IRI,
-    CatalogService,
-    Tier1Config,
-    create_tier1_app,
-    create_tier1_discovery_app,
-)
-from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app, create_dsp_discovery_app
+from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
+from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_data_plane_app, create_tier2_discovery_app
 
 # The example data files, in the datasets/ directory next to this file.
 DATASETS = Path(__file__).resolve().parent / "datasets"
@@ -96,7 +97,7 @@ def file_distribution(access_url: str, path: Path) -> DatasetDistribution:
 
 
 def prototype_store(base_url: str) -> EntryStore:
-    """Build an in-memory store holding the prototype's datasets and services.
+    """Build an in-memory store holding the prototype's datasets, catalogues and services.
 
     :param base_url: Public HTTPS origin under which the identifiers are minted.
     :return: The populated store.
@@ -104,7 +105,8 @@ def prototype_store(base_url: str) -> EntryStore:
     participant_id = f"{base_url}/participants/example"
     store = create_publication_store()
 
-    # dataset1: a public CSV file, which anyone can download from /files.
+    # dataset1: a public CSV file, which anyone can download from /files. Having
+    # no access service, it is in the Tier 1 catalogue.
     dataset1 = Dataset(
         id=f"{base_url}/datasets/dataset1",
         title="Tabular example",
@@ -162,7 +164,54 @@ def prototype_store(base_url: str) -> EntryStore:
     )
     publish_dataset(store, dataset4, license=LICENSE, access_service_id=f"{base_url}/services/dsp")
 
-    # The Tier 0 DCAT-AP catalogue, which prototype_app mounts at TIER0_PATH.
+    # The Tier 1 catalogue: the datasets anyone can download (dataset1 and
+    # dataset2), served by Tier 1 DSP catalogue requests at TIER1_PATH, its
+    # access service's endpoint. Both catalogues also offer DCAT-AP by Accept.
+    tier1_service = Service(
+        id=f"{base_url}/services/dsp-tier1",
+        title="Materials Commons Tier 1 catalogue service",
+        endpoint_url=f"{base_url}{TIER1_PATH}/{DSP_VERSION}",
+        conforms_to=(
+            MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+            MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
+            DCAT_AP_3_0_1_PROFILE,
+        ),
+    )
+    publish_service(store, tier1_service)
+    publish_catalogue(
+        store,
+        id=f"{base_url}/catalogues/prototype-tier1",
+        title="Materials Commons prototype Tier 1 catalogue",
+        description=(
+            "Two public files, catalogued by a Tier 1 catalogue endpoint and published as a Tier 0 DCAT-AP catalogue."
+        ),
+        participant_id=participant_id,
+        access_service_id=tier1_service.id,
+    )
+
+    # The Tier 2 catalogue: every dataset in the store, served by the DSP
+    # provider at TIER2_PATH. It is a second catalogue, since Tier 1 forbids
+    # the authentication that the provider requires.
+    tier2_service = Service(
+        id=f"{base_url}/services/dsp",
+        title="Materials Commons Tier 2 DSP service",
+        endpoint_url=f"{base_url}{TIER2_PATH}/{DSP_VERSION}",
+        conforms_to=(DSP_SPECIFICATION_IRI, MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION, DCAT_AP_3_0_1_PROFILE),
+    )
+    publish_service(store, tier2_service)
+    publish_catalogue(
+        store,
+        id=f"{base_url}/catalogues/prototype",
+        title="Materials Commons prototype catalogue",
+        description=(
+            "Two public files, one dataset obtained only through this provider's DSP connector and"
+            " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
+        ),
+        participant_id=participant_id,
+        access_service_id=tier2_service.id,
+    )
+
+    # Tier 0: the Tier 1 catalogue as DCAT-AP, served at TIER0_PATH.
     tier0_catalogue = Service(
         id=f"{base_url}/services/mc-dcat-ap",
         title="Materials Commons Tier 0 DCAT-AP catalogue",
@@ -206,51 +255,15 @@ def prototype_app(
     :return: The server, ready to run with uvicorn.
     """
     base_url = base_url.rstrip("/")
-    participant_id = f"{base_url}/participants/example"
     store = prototype_store(base_url)
 
-    # Tier 1: the catalogue of the datasets anyone can download (dataset1 and
-    # dataset2), mounted at TIER1_PATH.
-    tier1_catalogue = CatalogService(
-        Tier1Config(
-            public_base_url=base_url,
-            participant_id=participant_id,
-            catalog_id=f"{base_url}/catalogues/prototype-tier1",
-            catalog_title="Materials Commons prototype Tier 1 catalogue",
-            catalog_description=(
-                "Two public files, catalogued by a Tier 1 catalogue endpoint and published as a Tier 0"
-                " DCAT-AP catalogue."
-            ),
-            service_id=f"{base_url}/services/dsp-tier1",
-            service_title="Materials Commons Tier 1 catalogue service",
-            dsp_mount=TIER1_PATH,
-            dcat_ap_content_negotiation=True,
-        ),
-        store=store,
-    )
-
-    # Tier 2: the DSP provider, mounted at TIER2_PATH, whose catalogue holds
-    # every dataset in the store. Consumers authenticate with anonymous
-    # sessions, whose tokens the provider checks with the same issuer and clock.
+    # Tier 2 consumers authenticate with anonymous sessions, whose tokens the
+    # provider checks with the same issuer and clock.
     if sessions is None:
         sessions = AnonymousSessions()
-    provider = MCDSPProvider(
-        Tier1Config(
-            public_base_url=base_url,
-            participant_id=participant_id,
-            catalog_id=f"{base_url}/catalogues/prototype",
-            catalog_title="Materials Commons prototype catalogue",
-            catalog_description=(
-                "Two public files, one dataset obtained only through this provider's DSP connector and"
-                " one held at a partner's DSP connector, catalogued by a Tier 2 DSP provider."
-            ),
-            service_id=f"{base_url}/services/dsp",
-            service_title="Materials Commons Tier 2 DSP service",
-            dsp_mount=TIER2_PATH,
-            dcat_ap_content_negotiation=True,
-        ),
+    provider = Tier2Provider(
+        store,
         authenticator=sessions,
-        store=store,
         utc_clock=sessions.clock,
         limits=limits,
         callback_sender=callback_sender,
@@ -267,13 +280,12 @@ def prototype_app(
         "/dataset4.csv": (f"{base_url}/datasets/dataset4", DATASET4),
     }
 
-    # Each part is an application of its own, mounted at its path.
+    # Each part is an application of its own, mounted at the path published for it in the store.
     mounts = [
-        # Tier 0: the complete Tier 1 catalogue as DCAT-AP, where the store's Tier 0 service says it is.
-        ASGIAppMount(TIER0_PATH, create_dcat_ap_get_app(tier1_catalogue.dcat_catalogue)),
-        ASGIAppMount(TIER1_PATH, create_tier1_app(tier1_catalogue, limits=limits)),
-        ASGIAppMount(TIER2_PATH, create_dsp_app(provider)),
-        ASGIAppMount(DATA_PLANE_PATH, create_data_plane_app(provider, data_plane_files)),
+        ASGIAppMount(TIER0_PATH, create_tier0_app(store)),
+        ASGIAppMount(TIER1_PATH, create_tier1_app(store, limits=limits)),
+        ASGIAppMount(TIER2_PATH, create_tier2_app(provider)),
+        ASGIAppMount(DATA_PLANE_PATH, create_tier2_data_plane_app(provider, data_plane_files)),
         ASGIAppMount(FILES_PATH, create_file_map_app(public_files)),
     ]
 
@@ -281,9 +293,9 @@ def prototype_app(
     # and the anonymous-session protocol.
     origin = create_origin_app(
         [
-            create_discovery_app(tier1_catalogue.dcat_ap_discovery),  # Tier 0: /.well-known/mc-dcat-ap
-            create_tier1_discovery_app(tier1_catalogue),  # Tier 1: /.well-known/mc-tier1
-            create_dsp_discovery_app(provider),  # Tier 2: /.well-known/dspace-version
+            create_tier0_discovery_app(store),  # Tier 0: /.well-known/mc-dcat-ap
+            create_tier1_discovery_app(store),  # Tier 1: /.well-known/mc-tier1
+            create_tier2_discovery_app(provider),  # Tier 2: /.well-known/dspace-version
             # /.well-known/mc-anonymous-session-version, and the token endpoint /mc-anonymous-session
             create_anonymous_session_app(sessions, limits=limits),
         ]
@@ -293,7 +305,6 @@ def prototype_app(
 
     # Handles on the parts, for tests and tools that drive them directly.
     app.state.store = store
-    app.state.catalogue = tier1_catalogue
     app.state.provider = provider
     app.state.sessions = sessions
     return app

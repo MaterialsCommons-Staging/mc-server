@@ -4,7 +4,7 @@ from typing import Any, Literal, NamedTuple
 
 from httk.serve.jsondata import JsonValue
 
-from .config import DSP_VERSION
+from mc_server.profiles import DSP_VERSION
 
 type ErrorKind = Literal["catalog", "negotiation", "transfer"]
 
@@ -27,7 +27,7 @@ class DspProtocolError(Exception):
     :param consumer_pid: Consumer process identifier, when one is known. The
         HTTP adapters emit the two identifiers only when they are those of the
         authenticated party's own addressed process (see
-        [``protocol_error_document``][mc_server.tier1.errors.protocol_error_document]).
+        [``protocol_error_document``][mc_server.dsp.errors.protocol_error_document]).
     """
 
     def __init__(
@@ -118,7 +118,7 @@ def error_kind(operation_id: str) -> ErrorKind:
 
 
 class DspRoute(NamedTuple):
-    """The DSP area of a request path, as [``classify_route``][mc_server.tier1.errors.classify_route] determines it.
+    """The DSP area of a request path, as [``classify_route``][mc_server.dsp.errors.classify_route] determines it.
 
     :ivar kind: DSP error kind of the route's area.
     :ivar provider_pid: For a process area, the segment after the area name,
@@ -196,7 +196,7 @@ def process_not_found(kind: ProcessKind) -> DspProtocolError:
 def authentication_failed(kind: ProcessKind, *, status_code: int, code: str, reason: str) -> DspProtocolError:
     """Return the error of a negotiation or transfer request that authenticates no party.
 
-    Like [``process_not_found``][mc_server.tier1.errors.process_not_found], it
+    Like [``process_not_found``][mc_server.dsp.errors.process_not_found], it
     depends only on the area and the authenticator's answer, so it reveals
     nothing about whether the process exists, and its process identifiers are ``""``.
 

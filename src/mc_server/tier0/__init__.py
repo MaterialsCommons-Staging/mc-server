@@ -7,23 +7,21 @@ and Tier 2 contracts also use.
 """
 
 from .app import (
-    DCAT_AP_3_0_1_PROFILE,
-    DCAT_AP_MEDIA_TYPE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     DcatAPDiscoveryService,
     DcatAPDiscoveryServiceFactory,
     create_dcat_ap_get_app,
     create_discovery_app,
+    create_tier0_app,
+    create_tier0_discovery_app,
     tier0_contract,
 )
 
 __all__ = [
-    "DCAT_AP_3_0_1_PROFILE",
-    "DCAT_AP_MEDIA_TYPE",
-    "MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE",
     "DcatAPDiscoveryService",
     "DcatAPDiscoveryServiceFactory",
     "create_dcat_ap_get_app",
     "create_discovery_app",
+    "create_tier0_app",
+    "create_tier0_discovery_app",
     "tier0_contract",
 ]

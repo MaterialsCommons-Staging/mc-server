@@ -39,12 +39,15 @@ itself.
 The server serves the datasets of an httk store at the tiers you select. The
 code is split in two:
 
-- the `mc_server` package is generic: each tier's package builds that tier's
-  applications over any httk store holding dataset publications;
+- the `mc_server` package is generic: each tier's package has functions that
+  take an httk store and build that tier's applications from what it holds:
+  the datasets (public ones have no access service), the catalogues, and the
+  services that say where each catalogue is served;
 - [`startup_prototype.py`](startup_prototype.py) is the prototype deployment:
-  it builds a store with the example datasets in [`datasets/`](datasets/),
-  builds each tier's applications with separate calls into `mc_server`, and
-  mounts each at a path it chooses. Which tiers are served is decided there.
+  it builds a store with the example datasets in [`datasets/`](datasets/) and
+  the catalogues and services, hands it to a separate call into `mc_server`
+  for each tier, and mounts each application where the store says it is
+  served. Which tiers are served is decided there.
 
 The prototype serves all three tiers:
 
@@ -89,9 +92,9 @@ replace the examples, by editing [`startup_prototype.py`](startup_prototype.py):
 put the file in `datasets/`, describe it as a `Dataset` and publish it with
 `publish_dataset` in `prototype_store`, and add it to the `public_files` map in
 `prototype_app`, which is served under `/files`. To serve another store, or
-other tiers, write a startup file of your own that builds the applications of
-the tiers you want with `mc_server`'s per-tier functions and mounts them with
-*httk-serve*'s `compose_asgi_apps`. See [Setting up a server](docs/setup.md) for
+other tiers, write a startup file of your own that publishes a catalogue for
+each tier you want, hands the store to `mc_server`'s per-tier functions and
+mounts their applications with *httk-serve*'s `compose_asgi_apps`. See [Setting up a server](docs/setup.md) for
 the steps, the other kinds of publication, and the configurable limits.
 
 ## Validating with the Eclipse DSP TCK

@@ -25,12 +25,10 @@ from httk.serve.http.openapi import (
     OpenAPIResponse,
     create_openapi_app,
 )
+from httk.store import EntryStore
 
-DCAT_AP_3_0_1_PROFILE = "https://semiceu.github.io/DCAT-AP/releases/3.0.1/"
-# Provisional prototype identifier: RFC 4151 tag URI, pending the DSP/DCAT-AP working-group
-# decision; see the mc-dsp-tiers specs (materials-commons-dcat-ap-get-protocol-tier-0.md).
-MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE = "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0"
-DCAT_AP_MEDIA_TYPE = f'application/ld+json; profile="{DCAT_AP_3_0_1_PROFILE}"'
+from mc_server.catalogue.service import CatalogService
+from mc_server.profiles import DCAT_AP_3_0_1_PROFILE, DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 
 
 def _absolute_iri(field_name: str, value: object) -> str:
@@ -176,6 +174,85 @@ def create_dcat_ap_get_app(document: Mapping[str, object] | Callable[[], Mapping
     return create_openapi_app(_only("catalogue"), {"catalogue": catalogue}, request_error_handler=_no_request_errors)
 
 
+def _tier0_catalogue(store: EntryStore) -> tuple[CatalogService, DcatAPDiscoveryServiceFactory]:
+    """Read a store's Tier 1 catalogue and its one Tier 0 companion, and return the companion's live declaration.
+
+    The companion is the one service publication, other than a catalogue's
+    access service, claiming both the Tier 0 profile and DCAT-AP 3.0.1. Each
+    declaration also requires the catalogue to list it as serving every
+    dataset, as Tier 0 discovery declares the companion of that catalogue.
+    """
+    catalogue = CatalogService(store)
+    publications = catalogue.publications()
+    access_services = {item.catalogue.access_service_id for item in publications if item.catalogue is not None}
+    companions = [
+        item.service
+        for item in publications
+        if item.service is not None
+        and item.service.id not in access_services
+        and MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in item.service.conforms_to
+        and DCAT_AP_3_0_1_PROFILE in item.service.conforms_to
+    ]
+    if len(companions) != 1:
+        raise ValueError("the store must hold exactly one Tier 0 DCAT-AP companion service publication")
+    [companion] = companions
+
+    def declaration() -> DcatAPDiscoveryService:
+        profile = catalogue.profile
+        listed = next((item for item in profile.dcat_data_services if item.id == companion.id), None)
+        if listed is None or set(listed.serves_dataset_ids) != {item.dataset.id for item in profile.datasets}:
+            raise ValueError("the Tier 1 catalogue must list its Tier 0 companion as serving every dataset")
+        return DcatAPDiscoveryService(endpoint=listed.endpoint_url, catalogue_id=profile.id, service_id=listed.id)
+
+    return catalogue, declaration
+
+
+def create_tier0_app(store: EntryStore) -> ServeApp:
+    """Create the Tier 0 catalogue application of a store.
+
+    The catalogue is the store's Tier 1 catalogue (see
+    [``CatalogService``][mc_server.catalogue.service.CatalogService]) in its
+    DCAT-AP form, read live, as Tier 0 requires: the same catalogue, with the
+    same identifier and services. The store must hold exactly one Tier 0
+    companion: a service publication conforming to both
+    [``MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE``][mc_server.profiles.MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE]
+    and [``DCAT_AP_3_0_1_PROFILE``][mc_server.profiles.DCAT_AP_3_0_1_PROFILE],
+    serving every dataset; mount the application at the path of its endpoint
+    URL. The answers are those of
+    [``create_dcat_ap_get_app``][mc_server.tier0.app.create_dcat_ap_get_app].
+
+    :param store: Caller-owned store configured with the publication family.
+    :return: Mountable application.
+    :raises TypeError: If ``store`` is not an entry store.
+    :raises ValueError: If the store holds no single Tier 1 catalogue or no
+        single Tier 0 companion.
+    """
+    catalogue, _declaration = _tier0_catalogue(store)
+    return create_dcat_ap_get_app(catalogue.dcat_catalogue)
+
+
+def create_tier0_discovery_app(store: EntryStore) -> ServeApp:
+    """Create the application answering Tier 0 discovery of a store at ``/.well-known/mc-dcat-ap``.
+
+    The document declares the catalogue of
+    [``create_tier0_app``][mc_server.tier0.app.create_tier0_app] at its
+    companion's endpoint URL. It is read live, and is an internal error while
+    the catalogue does not list that companion as serving every dataset. It
+    carries no ``dspVersionDiscovery``:
+    Tier 0 requires that URL to be a DSP ``/.well-known/dspace-version``, and
+    a Tier 1 catalogue, which makes no DSP conformance claim, is discovered at
+    ``/.well-known/mc-tier1`` instead.
+
+    :param store: Caller-owned store configured with the publication family.
+    :return: Application to compose at the origin root.
+    :raises TypeError: If ``store`` is not an entry store.
+    :raises ValueError: If the store holds no single Tier 1 catalogue or no
+        single Tier 0 companion.
+    """
+    _catalogue, declaration = _tier0_catalogue(store)
+    return create_discovery_app(declaration)
+
+
 def create_discovery_app(
     service: DcatAPDiscoveryService | DcatAPDiscoveryServiceFactory,
 ) -> ServeApp:
@@ -198,12 +275,11 @@ def create_discovery_app(
 
 
 __all__ = [
-    "DCAT_AP_3_0_1_PROFILE",
-    "DCAT_AP_MEDIA_TYPE",
-    "MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE",
     "DcatAPDiscoveryService",
     "DcatAPDiscoveryServiceFactory",
     "create_dcat_ap_get_app",
     "create_discovery_app",
+    "create_tier0_app",
+    "create_tier0_discovery_app",
     "tier0_contract",
 ]

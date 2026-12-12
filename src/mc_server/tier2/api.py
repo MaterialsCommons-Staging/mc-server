@@ -1,4 +1,4 @@
-"""Adapt the full DSP Tier 2 contract: the Tier 1 catalogue plus the connector."""
+"""Adapt the full DSP Tier 2 contract: the provider's catalogue plus the connector."""
 
 import asyncio
 import logging
@@ -24,6 +24,14 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mc_server.boundary import RequestBoundary
+from mc_server.dsp.errors import (
+    DspProtocolError,
+    authentication_failed,
+    classify_route,
+    error_kind,
+    process_not_found,
+)
+from mc_server.dsp.messages import is_visible_ascii_identifier
 from mc_server.tier1 import (
     adapt_protocol_error,
     boundary_error_response,
@@ -33,17 +41,9 @@ from mc_server.tier1 import (
     request_error,
     route_error_document,
 )
-from mc_server.tier1.errors import (
-    DspProtocolError,
-    authentication_failed,
-    classify_route,
-    error_kind,
-    process_not_found,
-)
-from mc_server.tier1.messages import is_visible_ascii_identifier
 
 from .connector.service import AutomaticBatch
-from .provider import MCDSPProvider
+from .provider import Tier2Provider
 from .validation import mcdsp_contract
 
 DSP_DISCOVERY_PATH = "/.well-known/dspace-version"
@@ -66,8 +66,8 @@ _RETRY_AFTER_SECONDS = 30
 """``Retry-After`` value, in seconds, of a ``429`` answered when a limit of the connector refuses a request."""
 
 
-def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
-    """Bind every contract operation: the Tier 1 catalogue plus the connector.
+def _operations(provider: Tier2Provider) -> dict[str, OperationBinding]:
+    """Bind every contract operation: the provider's catalogue plus the connector.
 
     :param provider: Provider whose ``catalog`` and ``connector`` service methods
         implement the operations; the provider itself owns version discovery.
@@ -107,7 +107,7 @@ def _operations(provider: MCDSPProvider) -> dict[str, OperationBinding]:
 
 
 @asynccontextmanager
-async def _scope(provider: MCDSPProvider, request: OpenAPIRequest):
+async def _scope(provider: Tier2Provider, request: OpenAPIRequest):
     """Supply per-request DSP inputs and defer automatic callbacks past a clean response.
 
     Negotiation and transfer operations receive the party the gate authenticated,
@@ -205,7 +205,7 @@ class _ConsumerGate:
     :param provider: Provider whose authenticator and connector are consulted.
     """
 
-    def __init__(self, app: ASGIApp, provider: MCDSPProvider) -> None:
+    def __init__(self, app: ASGIApp, provider: Tier2Provider) -> None:
         self.app = app
         self.provider = provider
 
@@ -298,7 +298,7 @@ def _party(consumer: object) -> _Party:
     return _Party(party, expires_at)
 
 
-def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
+def create_tier2_app(provider: Tier2Provider, *, debug: bool = False) -> ServeApp:
     """Create a mountable serving application for one DSP provider.
 
     Routes, methods, body schemas, status codes, and media types are loaded from
@@ -335,7 +335,7 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     ``consumerPid``, which it chose, appears in the documents of its own
     processes. The OpenAPI adapter reads a request body within the
     ``request_body_bytes`` of
-    [``limits``][mc_server.tier2.provider.MCDSPProvider.limits] (``413``
+    [``limits``][mc_server.tier2.provider.Tier2Provider.limits] (``413``
     beyond it) and parses it as strict JSON within their ``json_depth``: a
     body nested deeper, or holding a non-finite number or a lone surrogate,
     answers ``400``. The application's request boundary (see
@@ -344,7 +344,8 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     ``request_body_bytes`` before anything else, with the DSP error document of
     the path's area (see
     [``boundary_error_response``][mc_server.tier1.api.boundary_error_response]).
-    Mount it at the provider configuration's ``dsp_mount``. A
+    Mount it at the path of the provider's access-service endpoint URL
+    without its version (``dsp_mount`` of its configuration). A
     request that the connector's process or pending-callback limits refuse
     answers ``429`` with ``Retry-After: 30`` (see
     [``request_negotiation``][mc_server.tier2.connector.service.ConnectorService.request_negotiation]);
@@ -365,11 +366,11 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
         failures. Starlette's debug page renders request data, so this is for
         development only.
     :return: Mountable serving application with the provider on ``app.state``.
-    :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider].
+    :raises TypeError: If ``provider`` is not a [``Tier2Provider``][mc_server.tier2.provider.Tier2Provider].
     :raises RuntimeError: If the packaged contract uses an unsupported construct.
     """
-    if not isinstance(provider, MCDSPProvider):
-        raise TypeError("provider must be a MCDSPProvider")
+    if not isinstance(provider, Tier2Provider):
+        raise TypeError("provider must be a Tier2Provider")
 
     @asynccontextmanager
     async def lifespan(_app: ServeApp):
@@ -416,28 +417,28 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     return app
 
 
-def create_dsp_discovery_app(provider: MCDSPProvider) -> ServeApp:
+def create_tier2_discovery_app(provider: Tier2Provider) -> ServeApp:
     """Create the application answering DSP version discovery at the origin, ``/.well-known/dspace-version``.
 
     The document is the provider's
-    [``version_document``][mc_server.tier2.provider.MCDSPProvider.version_document],
+    [``version_document``][mc_server.tier2.provider.Tier2Provider.version_document],
     with its authenticator's ``auth``, and its ``path`` relative to the origin:
-    prefixed with the provider configuration's ``dsp_mount``, where the caller
-    mounts the provider's [``create_dsp_app``][mc_server.tier2.api.create_dsp_app],
+    prefixed with the path where the caller
+    mounts the provider's [``create_tier2_app``][mc_server.tier2.api.create_tier2_app],
     which also answers version discovery below that root. RFC 8615 places
     well-known URIs at the origin root. ``GET`` and ``HEAD`` only; serve it
     there, for example with [``create_origin_app``][mc_server.origin.create_origin_app].
 
     :param provider: The Tier 2 provider.
     :return: Application serving the discovery document, read live.
-    :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider].
+    :raises TypeError: If ``provider`` is not a [``Tier2Provider``][mc_server.tier2.provider.Tier2Provider].
     """
-    if not isinstance(provider, MCDSPProvider):
-        raise TypeError("provider must be a MCDSPProvider")
+    if not isinstance(provider, Tier2Provider):
+        raise TypeError("provider must be a Tier2Provider")
     return json_get_app(
         lambda: origin_version_document(provider.version_document(), provider.config.dsp_mount),
         path=DSP_DISCOVERY_PATH,
     )
 
 
-__all__ = ["DSP_DISCOVERY_PATH", "create_dsp_app", "create_dsp_discovery_app"]
+__all__ = ["DSP_DISCOVERY_PATH", "create_tier2_app", "create_tier2_discovery_app"]

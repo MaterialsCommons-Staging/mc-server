@@ -2,7 +2,7 @@
 
 from httk.serve.jsondata import JsonValue, thaw_json
 
-from mc_server.tier1.messages import dsp_context
+from mc_server.dsp.messages import dsp_context
 
 from .models import AgreementRecord, NegotiationRecord, TransferRecord
 

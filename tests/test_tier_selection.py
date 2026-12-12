@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ from httk.core import Dataset, DatasetDistribution, Service
 from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import ServeApp, create_file_map_app
 from httk.store import Backend, SqlStore
+from prototype_app import TIER1, TIER1_NEGOTIATING, TIER2, TIER2_NEGOTIATING, catalogue_records
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
@@ -17,16 +19,19 @@ from starlette.testclient import TestClient
 from startup_prototype import DATASET1
 
 from mc_server.anonymous_session import AnonymousSessions
+from mc_server.catalogue import CatalogService, CatalogueConfig
+from mc_server.dsp.errors import DSP_CONTEXT
 from mc_server.origin import create_origin_app
-from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier0 import (
+from mc_server.profiles import (
     DCAT_AP_3_0_1_PROFILE,
+    MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-    create_dcat_ap_get_app,
-    create_discovery_app,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
 )
-from mc_server.tier1 import DSP_CONTEXT, CatalogService, Tier1Config, create_tier1_app, create_tier1_discovery_app
-from mc_server.tier2 import MCDSPProvider, create_dsp_app, create_dsp_discovery_app
+from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
+from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_discovery_app
 
 BASE = "https://provider.example"
 PARTICIPANT = f"{BASE}/participants/p"
@@ -40,7 +45,7 @@ REQUEST = {"@context": [DSP_CONTEXT], "@type": "CatalogRequestMessage", "filter"
 
 
 def _store(*services: Service) -> SqlStore:
-    """Return a store holding one public dataset and the given services."""
+    """Return a store holding one public dataset, a Tier 1 catalogue ``c1`` at ``/mc-tier1``, a Tier 2 one ``dsp`` at ``/dsp``, and the given services."""
     store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
     dataset = Dataset(
         f"{BASE}/datasets/d1",
@@ -55,33 +60,24 @@ def _store(*services: Service) -> SqlStore:
             dataset=MCDSPDatasetPublication(dataset, license="http://creativecommons.org/licenses/by/4.0/")
         )
     )
+    for record in (
+        *catalogue_records(BASE, "c1", "/mc-tier1", TIER1_NEGOTIATING, participant_id=PARTICIPANT),
+        *catalogue_records(BASE, "dsp", "/dsp", TIER2_NEGOTIATING, participant_id=PARTICIPANT),
+    ):
+        store.save(record)
     for service in services:
         store.save(MCDSPPublicationRecord(service=service))
     return store
 
 
-def _config(name: str, mount: str) -> Tier1Config:
-    return Tier1Config(
-        public_base_url=BASE,
-        service_id=f"{BASE}/services/{name}",
-        service_title=f"{name} service",
-        participant_id=PARTICIPANT,
-        catalog_id=f"{BASE}/catalogues/{name}",
-        catalog_title=f"{name} catalogue",
-        catalog_description="One public file.",
-        dsp_mount=mount,
-        dcat_ap_content_negotiation=True,
-    )
-
-
 def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None:
-    catalogue = CatalogService(_config("c1", "/mc-tier1"), store=_store())
+    store = _store()
     app = compose_asgi_apps(
         [
-            ASGIAppMount("/mc-tier1", create_tier1_app(catalogue)),
+            ASGIAppMount("/mc-tier1", create_tier1_app(store)),
             ASGIAppMount("/files", create_file_map_app({"/d1.csv": DATASET1})),
         ],
-        root=ASGIAppMount("/", create_origin_app([create_tier1_discovery_app(catalogue)])),
+        root=ASGIAppMount("/", create_origin_app([create_tier1_discovery_app(store)])),
     )
     with TestClient(app, base_url=BASE) as client:
         version = client.get("/.well-known/mc-tier1").json()
@@ -113,13 +109,10 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
 
 
 def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_companion_service() -> None:
-    catalogue = CatalogService(_config("c1", "/mc-tier1"), store=_store(COMPANION))
+    store = _store(COMPANION)
     app = compose_asgi_apps(
-        [
-            ASGIAppMount("/mc-tier1", create_tier1_app(catalogue)),
-            ASGIAppMount("/dcat-ap", create_dcat_ap_get_app(catalogue.dcat_catalogue)),
-        ],
-        root=ASGIAppMount("/", create_origin_app([create_discovery_app(catalogue.dcat_ap_discovery)])),
+        [ASGIAppMount("/dcat-ap", create_tier0_app(store))],
+        root=ASGIAppMount("/", create_origin_app([create_tier0_discovery_app(store)])),
     )
     with TestClient(app, base_url=BASE, follow_redirects=False) as client:
         dcat = client.get("/dcat-ap/")
@@ -127,6 +120,7 @@ def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_compani
         bare = client.get("/dcat-ap")
         assert client.get("/.well-known/mc-tier1").status_code == 404
     assert dcat.status_code == 200
+    # Tier 0 is the Tier 1 catalogue, even with Tier 1 not served.
     assert dcat.json()["@id"] == f"{BASE}/catalogues/c1"
     [service] = discovery["services"]
     assert service["endpoint"] == f"{BASE}/dcat-ap/"
@@ -135,20 +129,69 @@ def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_compani
     assert bare.headers["location"] == "/dcat-ap/"
 
 
-def test_a_tier0_declaration_needs_exactly_one_companion_service() -> None:
-    with pytest.raises(ValueError, match="exactly one"):
-        CatalogService(_config("c1", "/mc-tier1"), store=_store()).dcat_ap_discovery()
+@pytest.mark.parametrize("factory", [create_tier0_app, create_tier0_discovery_app])
+def test_tier0_needs_exactly_one_companion_service(factory: Any) -> None:
+    with pytest.raises(ValueError, match="exactly one Tier 0"):
+        factory(_store())
     second = Service(f"{BASE}/services/dcat-ap-2", COMPANION.title, f"{BASE}/dcat-ap-2/", COMPANION.conforms_to)
-    with pytest.raises(ValueError, match="at most one"):
-        CatalogService(_config("c1", "/mc-tier1"), store=_store(COMPANION, second)).dcat_ap_discovery()
+    with pytest.raises(ValueError, match="exactly one Tier 0"):
+        factory(_store(COMPANION, second))
+
+
+def _provider(store: SqlStore) -> Tier2Provider:
+    return Tier2Provider(store, authenticator=AnonymousSessions())
+
+
+@pytest.mark.parametrize(
+    ("factory", "claims"),
+    [
+        (create_tier0_app, TIER1),
+        (create_tier0_discovery_app, TIER1),
+        (create_tier1_app, TIER1),
+        (create_tier1_discovery_app, TIER1),
+        (_provider, TIER2),
+    ],
+)
+def test_each_tier_reads_exactly_one_catalogue_of_its_kind_from_the_store(
+    factory: Any, claims: tuple[str, ...]
+) -> None:
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
+    store.save(MCDSPPublicationRecord(service=COMPANION))
+    with pytest.raises(ValueError, match="exactly one catalogue"):
+        factory(store)
+    store = _store(COMPANION)
+    factory(store)
+    for record in catalogue_records(BASE, "c2", "/c2", claims):
+        store.save(record)
+    with pytest.raises(ValueError, match="exactly one catalogue"):
+        factory(store)
+
+
+@pytest.mark.parametrize("endpoint", [BASE, f"{BASE}/2025-1", f"{BASE}/a/", f"{BASE}/a/2025-2", f"{BASE}/a/2025-1?x"])
+def test_a_catalogue_access_service_endpoint_is_a_mount_and_the_dsp_version(endpoint: str) -> None:
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
+    service, catalogue = catalogue_records(BASE, "c1", "/a", TIER1)
+    assert service.service is not None
+    store.save(MCDSPPublicationRecord(service=replace(service.service, endpoint_url=endpoint)))
+    store.save(catalogue)
+    with pytest.raises(ValueError):
+        create_tier1_app(store)
+
+
+def test_a_catalogue_access_service_claims_one_tier() -> None:
+    store = SqlStore(Backend.sqlite(), entry_families=(MCDSP_PUBLICATION_DECLARATION,))
+    for record in catalogue_records(BASE, "c1", "/a", (*TIER1, *TIER2)):
+        store.save(record)
+    with pytest.raises(ValueError, match="exactly one of the Tier 1 profile and DSP"):
+        create_tier1_app(store)
 
 
 def test_tier2_alone_serves_the_provider_with_whatever_authenticator_it_is_given() -> None:
     sessions = AnonymousSessions()
-    provider = MCDSPProvider(_config("dsp", "/dsp"), authenticator=sessions, store=_store())
+    provider = Tier2Provider(_store(), authenticator=sessions)
     app = compose_asgi_apps(
-        [ASGIAppMount("/dsp", create_dsp_app(provider))],
-        root=ASGIAppMount("/", create_origin_app([create_dsp_discovery_app(provider)])),
+        [ASGIAppMount("/dsp", create_tier2_app(provider))],
+        root=ASGIAppMount("/", create_origin_app([create_tier2_discovery_app(provider)])),
     )
     with TestClient(app, base_url=BASE) as client:
         [entry] = client.get("/.well-known/dspace-version").json()["protocolVersions"]
@@ -162,11 +205,12 @@ def test_tier2_alone_serves_the_provider_with_whatever_authenticator_it_is_given
     assert entry["auth"] == sessions.auth
 
 
-def test_discovery_applications_take_only_their_tier() -> None:
-    with pytest.raises(TypeError, match="CatalogService"):
-        create_tier1_discovery_app(object())  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="MCDSPProvider"):
-        create_dsp_discovery_app(object())  # type: ignore[arg-type]
+def test_the_factories_take_a_store_or_a_provider() -> None:
+    for factory in (create_tier0_app, create_tier0_discovery_app, create_tier1_app, create_tier1_discovery_app):
+        with pytest.raises(TypeError, match="EntryStore"):
+            factory(object())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="Tier2Provider"):
+        create_tier2_discovery_app(object())  # type: ignore[arg-type]
 
 
 async def _echo_method(request: Request) -> Response:
@@ -237,3 +281,64 @@ def test_the_composition_refuses_control_characters_before_the_origin_applicatio
         assert client.get("/a%0A").status_code == 404
         assert client.get("/a").text == "reached"
     assert reached == ["/a"]
+
+
+def _records(conforms_to: tuple[str, ...] = TIER1, **service: Any) -> tuple[MCDSPPublicationRecord, ...]:
+    """Return the catalogue ``c1`` at ``/a``, its access service changed by ``service``."""
+    access, catalogue = catalogue_records(BASE, "c1", "/a", conforms_to)
+    assert access.service is not None
+    return MCDSPPublicationRecord(service=replace(access.service, **service)), catalogue
+
+
+@pytest.mark.parametrize(
+    ("records", "message"),
+    [
+        (_records((*TIER1, MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION)), "needs DCAT-AP 3.0.1"),
+        (_records((*TIER1, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE)), "no Tier 0 claim"),
+        (_records(serves_dataset_ids=(f"{BASE}/datasets/d1",)), "sets no serves_dataset_ids"),
+        (_records(endpoint_description=f"{BASE}/openapi"), "sets no serves_dataset_ids"),
+        (_records(id=f"{BASE}/services/other"), "must name a service publication"),
+        ((*_records(), MCDSPPublicationRecord(service=COMPANION), MCDSPPublicationRecord(service=COMPANION)), "unique"),
+    ],
+)
+def test_a_catalogue_is_read_only_from_well_formed_publications(
+    records: tuple[MCDSPPublicationRecord, ...], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        CatalogueConfig.from_publications(records, conforming_to=MATERIALS_COMMONS_DSP_TIER1_PROFILE)
+
+
+@pytest.mark.parametrize(("page_size", "error"), [(0, ValueError), (True, TypeError), (1.5, TypeError)])
+def test_the_page_size_is_a_positive_int(page_size: Any, error: type[Exception]) -> None:
+    with pytest.raises(error, match="page_size"):
+        CatalogueConfig.from_publications(
+            _records(), conforming_to=MATERIALS_COMMONS_DSP_TIER1_PROFILE, page_size=page_size
+        )
+
+
+def test_a_tier1_catalogue_lists_at_most_one_qualifying_companion() -> None:
+    second = Service(f"{BASE}/services/dcat-ap-2", COMPANION.title, f"{BASE}/dcat-ap-2/", COMPANION.conforms_to)
+    store = _store(COMPANION, second)
+    with pytest.raises(ValueError, match="at most one qualifying DCAT-AP companion"):
+        _ = CatalogService(store).profile
+
+
+def test_tier0_discovery_declares_only_a_companion_the_catalogue_lists_for_every_dataset() -> None:
+    partial = replace(COMPANION, serves_dataset_ids=(f"{BASE}/datasets/d2",))
+    store = _store(partial)
+    second = Dataset(
+        f"{BASE}/datasets/d2",
+        "Second file",
+        "Another public CSV dataset.",
+        PARTICIPANT,
+        "Publisher",
+        (DatasetDistribution(access_url="/files/d2.csv"),),
+    )
+    store.save(
+        MCDSPPublicationRecord(
+            dataset=MCDSPDatasetPublication(second, license="http://creativecommons.org/licenses/by/4.0/")
+        )
+    )
+    discovery = create_origin_app([create_tier0_discovery_app(store)])
+    with TestClient(discovery, raise_server_exceptions=False) as client:
+        assert client.get("/.well-known/mc-dcat-ap").status_code == 500

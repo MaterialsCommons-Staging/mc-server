@@ -28,13 +28,13 @@ from httk.serve.jsondata import (
     thaw_json,
 )
 
+from mc_server.catalogue.models import DatasetProfile
+from mc_server.catalogue.serializers import offer_policy
+from mc_server.catalogue.service import CatalogService
+from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError, ErrorKind, ProcessKind, process_not_found
+from mc_server.dsp.messages import is_visible_ascii_identifier, message_object, validate_common_message
 from mc_server.limits import Limits, resolve_limits
 from mc_server.publications import https_url
-from mc_server.tier1.catalogue import CatalogService
-from mc_server.tier1.errors import DSP_CONTEXT, DspProtocolError, ErrorKind, ProcessKind, process_not_found
-from mc_server.tier1.messages import is_visible_ascii_identifier, message_object, validate_common_message
-from mc_server.tier1.models import DatasetProfile
-from mc_server.tier1.serializers import offer_policy
 
 from ._scheduler import CallbackScheduler, DeferredDelivery, Delivery, running_delivery
 from .models import AgreementRecord, NegotiationRecord, TransferRecord
@@ -77,7 +77,7 @@ class DspTransitionSuperseded(RuntimeError):
     already been delivered successfully, and only the local commit lost a race
     with a concurrent state transition. There is nothing to report on the wire
     and no HTTP status to carry, so it deliberately does not subclass
-    [``DspProtocolError``][mc_server.tier1.errors.DspProtocolError].
+    [``DspProtocolError``][mc_server.dsp.errors.DspProtocolError].
     """
 
 
@@ -213,7 +213,7 @@ class ConnectorService:
     A process belongs to the party that created it, and an agreement to the party
     that negotiated it (its ``assignee``); for any other party a process or
     agreement does not exist, and the same uniform not-found error
-    ([``process_not_found``][mc_server.tier1.errors.process_not_found]) answers both cases. All
+    ([``process_not_found``][mc_server.dsp.errors.process_not_found]) answers both cases. All
     process state is in memory and is lost on restart; agreements are not
     durable either. Callback transitions are never committed until a peer
     acknowledges a 2xx response, except the termination of an expired
@@ -251,7 +251,7 @@ class ConnectorService:
     removes them, but their party can no longer use them.
     [``sweep_expired``][mc_server.tier2.connector.service.ConnectorService.sweep_expired] runs both periodically.
 
-    :param catalog: Tier 1 catalogue service providing the dataset snapshot.
+    :param catalog: The provider's catalogue service, providing the dataset snapshot.
     :param automatic_progression: Whether provider transitions run
         automatically after each accepted request. The public
         [``automatic_progression``][mc_server.tier2.connector.service.ConnectorService.automatic_progression] attribute may be changed between requests.

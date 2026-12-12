@@ -43,11 +43,10 @@ from test_tier2_sessions import (
 )
 
 from mc_server.anonymous_session import AnonymousSessions
+from mc_server.catalogue.service import CatalogService
+from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError, process_not_found
 from mc_server.limits import Limits
-from mc_server.tier1 import DSP_CONTEXT
-from mc_server.tier1.catalogue import CatalogService
-from mc_server.tier1.errors import DspProtocolError, process_not_found
-from mc_server.tier2.api import create_dsp_app
+from mc_server.tier2.api import create_tier2_app
 from mc_server.tier2.connector import service as service_module
 from mc_server.tier2.connector._scheduler import MAX_DEFERRALS, CallbackScheduler, DeferredDelivery, Delivery
 from mc_server.tier2.connector.models import AgreementRecord, DeliveryStatus, NegotiationRecord, TransferRecord
@@ -1515,8 +1514,8 @@ def test_the_last_application_to_stop_closes_and_replaces_the_default_poster(mon
     connector = provider.connector
     first = connector._sender
     assert isinstance(first, PinnedHttpsJsonPoster) and connector._default_sender is first
-    with TestClient(create_dsp_app(provider)):
-        with TestClient(create_dsp_app(provider)):
+    with TestClient(create_tier2_app(provider)):
+        with TestClient(create_tier2_app(provider)):
             pass
         assert (closed, connector._sender) == ([], first)
     assert closed == [first]
@@ -1524,7 +1523,7 @@ def test_the_last_application_to_stop_closes_and_replaces_the_default_poster(mon
     assert isinstance(replacement, PinnedHttpsJsonPoster) and replacement is not first
     assert connector._default_sender is replacement
     # A restarted application keeps the replacement until it stops in turn.
-    with TestClient(create_dsp_app(provider)):
+    with TestClient(create_tier2_app(provider)):
         assert connector._sender is replacement
     assert closed == [first, replacement]
 

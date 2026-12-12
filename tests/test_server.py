@@ -1,30 +1,25 @@
 """Checks for the composed Materials Commons prototype server."""
 
 import json
-from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
 import pytest
 from httk.core import Dataset, DatasetDistribution
 from httk.serve.http.openapi import OpenAPISchemaError
-from prototype_app import create_prototype_app
+from prototype_app import create_prototype_app, tier1_catalogue
 from pyshacl import validate as validate_shacl
 from rdflib import RDF, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS
 from starlette.testclient import TestClient
 from startup_prototype import DATASET1
 
+from mc_server.dsp.errors import DSP_CONTEXT
+from mc_server.profiles import DCAT_AP_3_0_1_PROFILE, DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier0 import (
-    DCAT_AP_3_0_1_PROFILE,
-    DCAT_AP_MEDIA_TYPE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-    create_dcat_ap_get_app,
-    create_discovery_app,
-)
-from mc_server.tier1 import DSP_CONTEXT, CatalogService, create_tier1_app
-from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier0 import create_dcat_ap_get_app, create_discovery_app
+from mc_server.tier1 import create_tier1_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app
 from mc_server.tier2.validation import mcdsp_contract
 
 SCHEMAS = Path(__file__).parents[1] / "src" / "mc_server" / "dsp_schemas"
@@ -36,7 +31,7 @@ def _catalog_request() -> dict[str, object]:
 
 def test_protocol_implementations_have_separate_public_packages() -> None:
     """Each tier is a package of its own; the example data and its composition live outside them."""
-    assert create_dsp_app.__module__.startswith("mc_server.tier2.")
+    assert create_tier2_app.__module__.startswith("mc_server.tier2.")
     assert create_tier1_app.__module__ == "mc_server.tier1.api"
     assert create_dcat_ap_get_app.__module__ == "mc_server.tier0.app"
     assert create_discovery_app.__module__ == "mc_server.tier0.app"
@@ -113,7 +108,7 @@ def _violations(data: Graph, profile: tuple[str, ...]) -> list[tuple[str, object
 def test_dcat_get_graph_passes_all_pinned_dcat_ap_profiles() -> None:
     """The profiled GET representation is known-valid before release."""
     app = create_prototype_app("https://provider.example")
-    document = app.state.catalogue.dcat_catalogue()
+    document = tier1_catalogue(app).dcat_catalogue()
     # Guard against a vacuous pass: a broken context would drop triples yet report no violations.
     graph = Graph().parse(data=json.dumps(document), format="json-ld")
     counts = {name: len(set(graph.subjects(RDF.type, _DCAT[name]))) for name in ("Catalog", "Dataset", "Distribution")}
@@ -135,10 +130,10 @@ def test_dcat_get_graph_passes_all_pinned_dcat_ap_profiles() -> None:
 def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls() -> None:
     """Tier 1 section 7.6: the paged DSP snapshot differs from DCAT-AP only in endpointURL literals."""
     app = create_prototype_app("https://provider.example")
-    catalogue = CatalogService(replace(app.state.catalogue.config, page_size=1), store=app.state.store)
-    root = catalogue.config.connector_root_url
+    tier1 = create_tier1_app(app.state.store, page_size=1)
+    root = tier1.state.catalogue.config.connector_root_url
     pages = []
-    with TestClient(create_tier1_app(catalogue)) as client:
+    with TestClient(tier1) as client:
         path: str | None = "/2025-1/catalog/request"
         while path is not None:
             response = client.post(path, json=_catalog_request())
@@ -215,11 +210,7 @@ def test_console_factory_constructs_without_starting_server() -> None:
     configured = app.state.provider
     assert configured.config.dsp_mount == "/dsp"
     assert configured.authenticator is app.state.sessions
-    defaulted = MCDSPProvider(
-        configured.config,
-        authenticator=configured.authenticator,
-        publications=configured.catalog._publications(),
-    )
+    defaulted = Tier2Provider(authenticator=configured.authenticator, publications=configured.catalog.publications())
     assert defaulted.catalog.dcat_catalogue() == configured.catalog.dcat_catalogue()
 
 

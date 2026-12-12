@@ -6,28 +6,26 @@ from pathlib import Path
 
 import pytest
 from httk.core import Dataset, DatasetDistribution, DatasetRecord, Service
-from prototype_app import create_prototype_app
+from httk.store import SqlStore
+from prototype_app import TIER1, TIER1_NEGOTIATING, TIER2, catalogue_records, create_prototype_app
 from starlette.testclient import TestClient
 
-import mc_server.tier1
-from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier0 import (
+import mc_server
+from mc_server.catalogue import CatalogService, CatalogueConfig
+from mc_server.catalogue.serializers import serialize_catalogue, serialize_data_service
+from mc_server.catalogue.service import build_catalogue, catalogue_fingerprint
+from mc_server.dsp.errors import DSP_CONTEXT
+from mc_server.profiles import (
     DCAT_AP_3_0_1_PROFILE,
     DCAT_AP_MEDIA_TYPE,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-)
-from mc_server.tier1 import (
-    DSP_CONTEXT,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-    CatalogService,
-    Tier1Config,
-    create_tier1_app,
 )
-from mc_server.tier1.catalogue import build_catalogue, catalogue_fingerprint
-from mc_server.tier1.serializers import serialize_catalogue, serialize_data_service
+from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord, create_publication_store
+from mc_server.tier1 import create_tier1_app
 from mc_server.tier1.validation import tier1_contract
-from mc_server.tier2 import MCDSPProvider, create_dsp_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app
 
 BASE = "https://provider.example"
 DATASET = f"{BASE}/datasets/one"
@@ -55,8 +53,27 @@ def _publication(identity: str, *, license: str | None = LICENSE) -> MCDSPDatase
     )
 
 
-def _catalogue(*, dcat_ap_content_negotiation: bool = False, companion: bool = True) -> CatalogService:
-    """Build a standalone one-dataset catalogue, optionally with a DCAT-AP companion service."""
+def _records(claims: tuple[str, ...] = TIER1) -> tuple[MCDSPPublicationRecord, ...]:
+    """Return the catalogue ``one`` and its access service ``SERVICE``, mounted at ``/dsp``."""
+    return catalogue_records(
+        BASE,
+        "one",
+        "/dsp",
+        claims,
+        participant_id=f"{BASE}/participants/one",
+        service_id=SERVICE,
+        title="A catalogue",
+        description="A useful catalogue",
+    )
+
+
+def _config(claims: tuple[str, ...] = TIER1) -> CatalogueConfig:
+    """Return the configuration of the catalogue ``one``: Tier 1 by default, Tier 2 for ``TIER2``."""
+    return CatalogueConfig.from_publications(_records(claims), conforming_to=claims[0])
+
+
+def _store(*, dcat_ap_content_negotiation: bool = False, companion: bool = True) -> SqlStore:
+    """Build a store of a standalone one-dataset Tier 1 catalogue, optionally with a DCAT-AP companion service."""
     publications = [MCDSPPublicationRecord(dataset=_publication("one"))]
     if companion:
         service = Service(
@@ -66,19 +83,10 @@ def _catalogue(*, dcat_ap_content_negotiation: bool = False, companion: bool = T
             (MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE, DCAT_AP_3_0_1_PROFILE),
         )
         publications.append(MCDSPPublicationRecord(service=service))
-    return CatalogService(
-        Tier1Config(
-            public_base_url=BASE,
-            service_id=SERVICE,
-            service_title="Catalogue service",
-            participant_id=f"{BASE}/participants/one",
-            catalog_id=f"{BASE}/catalogues/one",
-            catalog_title="A catalogue",
-            catalog_description="A useful catalogue",
-            dcat_ap_content_negotiation=dcat_ap_content_negotiation,
-        ),
-        publications=publications,
-    )
+    store = create_publication_store()
+    for record in (*publications, *_records(TIER1_NEGOTIATING if dcat_ap_content_negotiation else TIER1)):
+        store.save(record)
+    return store
 
 
 def _standards(values: object) -> list[str]:
@@ -92,7 +100,7 @@ def test_standalone_tier1_app_serves_only_the_catalogue_endpoint() -> None:
         ("post", "/2025-1/catalog/request"),
         ("get", "/2025-1/catalog/datasets/{id}"),
     }
-    with TestClient(create_tier1_app(_catalogue())) as client:
+    with TestClient(create_tier1_app(_store())) as client:
         # Tier 1 makes no DSP conformance claim, so it serves no DSP version discovery.
         assert client.get("/.well-known/dspace-version").status_code == 404
         catalogue = client.post("/2025-1/catalog/request", json=_catalog_request())
@@ -104,10 +112,21 @@ def test_standalone_tier1_app_serves_only_the_catalogue_endpoint() -> None:
             assert client.post(f"/2025-1/{flow}/request", json={}).status_code == 404
 
 
-def test_tier1_package_never_imports_tier2() -> None:
-    """The dependency direction is tier2 -> tier1 -> tier0, never back."""
-    assert mc_server.tier1.__file__ is not None
-    for path in Path(mc_server.tier1.__file__).parent.rglob("*.py"):
+@pytest.mark.parametrize(
+    ("package", "forbidden"),
+    [
+        ("tier0", ("tier1", "tier2")),
+        ("tier1", ("tier0", "tier2")),
+        ("catalogue", ("tier0", "tier1", "tier2")),
+        ("dsp", ("tier0", "tier1", "tier2", "catalogue")),
+    ],
+)
+def test_the_tiers_share_the_catalogue_and_import_no_other_tier(package: str, forbidden: tuple[str, ...]) -> None:
+    """Every tier reads the shared catalogue; only Tier 2 builds on another tier, Tier 1's request handling."""
+    root = Path(mc_server.__file__).parent / package
+    paths = list(root.rglob("*.py"))
+    assert paths
+    for path in paths:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom):
                 modules = [("." * node.level) + (node.module or "")]
@@ -116,7 +135,8 @@ def test_tier1_package_never_imports_tier2() -> None:
             else:
                 continue
             for module in modules:
-                assert "tier2" not in module, f"{path.name} imports {module}"
+                parts = module.split(".")
+                assert not any(name in parts for name in forbidden), f"{path.name} imports {module}"
 
 
 @pytest.mark.parametrize("deployment", ["tier1", "tier1-negotiating", "tier2"])
@@ -131,7 +151,7 @@ def test_service_and_catalogue_conformance(deployment: str) -> None:
         service = f"{BASE}/services/dsp-tier1"
     else:
         negotiating = deployment == "tier1-negotiating"
-        with TestClient(create_tier1_app(_catalogue(dcat_ap_content_negotiation=negotiating))) as client:
+        with TestClient(create_tier1_app(_store(dcat_ap_content_negotiation=negotiating))) as client:
             catalogue = client.post("/2025-1/catalog/request", json=_catalog_request()).json()
     expected = [MATERIALS_COMMONS_DSP_TIER1_PROFILE]
     if negotiating:
@@ -146,8 +166,7 @@ def test_service_and_catalogue_conformance(deployment: str) -> None:
 
 
 def test_profile_selection_needs_no_companion_service() -> None:
-    catalogue = _catalogue(dcat_ap_content_negotiation=True, companion=False)
-    with TestClient(create_tier1_app(catalogue)) as client:
+    with TestClient(create_tier1_app(_store(dcat_ap_content_negotiation=True, companion=False))) as client:
         response = client.post("/2025-1/catalog/request", json=_catalog_request(), headers={"Accept": PROFILED})
     assert response.status_code == 200
     assert [service["@id"] for service in response.json()["service"]] == [SERVICE]
@@ -178,7 +197,7 @@ def test_profile_selection_needs_no_companion_service() -> None:
 def test_catalogue_accept_selection(negotiating: bool, accept: str | None, expected: str | int) -> None:
     """Section 9.4: only a single profiled ld+json range selects DCAT-AP."""
     headers = {} if accept is None else {"Accept": accept}
-    with TestClient(create_tier1_app(_catalogue(dcat_ap_content_negotiation=negotiating))) as client:
+    with TestClient(create_tier1_app(_store(dcat_ap_content_negotiation=negotiating))) as client:
         response = client.post("/2025-1/catalog/request", json=_catalog_request(), headers=headers)
     if expected == 406:
         assert response.status_code == 406
@@ -210,7 +229,7 @@ def test_catalogue_accept_selection(negotiating: bool, accept: str | None, expec
 )
 def test_only_an_absent_or_empty_filter_is_accepted(members: dict[str, object], status: int, code: str | None) -> None:
     """Section 7.1; a non-array filter already fails the DSP schema."""
-    with TestClient(create_tier1_app(_catalogue())) as client:
+    with TestClient(create_tier1_app(_store())) as client:
         response = client.post("/2025-1/catalog/request", json=_catalog_request(**members))
     assert response.status_code == status
     if code is not None:
@@ -226,11 +245,7 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
     """
     app = create_prototype_app(BASE)
     composed, store = app.state.provider, app.state.store
-    provider = MCDSPProvider(
-        replace(composed.config, page_size=2, dcat_ap_content_negotiation=True),
-        authenticator=composed.authenticator,
-        store=store,
-    )
+    provider = Tier2Provider(store, authenticator=composed.authenticator, page_size=2)
     root = provider.config.connector_root_url
     fingerprint = catalogue_fingerprint(serialize_catalogue(provider.catalog.profile))
 
@@ -242,7 +257,7 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
                 found[relation.strip('"')] = target.strip("<>")
         return found
 
-    with TestClient(create_dsp_app(provider)) as client:
+    with TestClient(create_tier2_app(provider)) as client:
         first = client.post("/2025-1/catalog/request", json=_catalog_request())
         assert first.status_code == 200
         assert first.headers["etag"] == f'W/"{fingerprint}"'
@@ -302,7 +317,7 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
             collected.extend(dataset["@id"] for dataset in response.json()["dataset"])
             path = links(response).get("next")
             path = None if path is None else path.removeprefix(root)
-        stored = {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None}
+        stored = {item.dataset.dataset.id for item in provider.catalog.publications() if item.dataset is not None}
         assert len(collected) == len(set(collected)) == len(stored) == 5
         assert set(collected) == stored
 
@@ -320,8 +335,7 @@ def test_every_distribution_states_its_licence() -> None:
     for dataset in catalogue["dataset"]:
         assert dataset["distribution"][0]["dct:license"] == {"@id": LICENSE, "@type": "dct:LicenseDocument"}
     unlicensed = CatalogService(
-        _catalogue().config,
-        publications=(MCDSPPublicationRecord(dataset=_publication("one", license=None)),),
+        publications=(MCDSPPublicationRecord(dataset=_publication("one", license=None)), *_records())
     )
     with pytest.raises(ValueError, match="licence"):
         unlicensed.dataset_maps()
@@ -353,7 +367,7 @@ def test_neutral_publications_hydrate_from_sql_and_catalogue_is_live() -> None:
             )
         )
     )
-    assert {item.dataset.dataset.id for item in provider.catalog._publications() if item.dataset is not None} >= {
+    assert {item.dataset.dataset.id for item in provider.catalog.publications() if item.dataset is not None} >= {
         publication.dataset.id
     }
     assert {item.dataset.id for item in provider.catalog.profile.datasets} >= {publication.dataset.id}
@@ -363,7 +377,7 @@ def test_root_relative_distribution_urls_resolve_at_the_protocol_boundary() -> N
     """Neutral file paths remain relative until projected into a public catalogue."""
     app = create_prototype_app("https://provider.example")
     provider = app.state.provider
-    publications = tuple(item.dataset for item in provider.catalog._publications() if item.dataset is not None)
+    publications = tuple(item.dataset for item in provider.catalog.publications() if item.dataset is not None)
     assert {publication.access_url for publication in publications} == {
         "/files/dataset1.csv",
         "/files/dataset2.json",
@@ -399,16 +413,16 @@ def _connector(
 
 def test_tier1_catalogue_skips_datasets_held_at_another_connector() -> None:
     source = (MCDSPPublicationRecord(dataset=_publication("one")), _held(), _connector())
-    profile = build_catalogue(_catalogue().config, source)
+    profile = build_catalogue(_config(), source)
     assert [item.dataset.id for item in profile.datasets] == [DATASET]
     assert profile.dcat_data_services == ()
     assert profile.data_service.conforms_to == (MATERIALS_COMMONS_DSP_TIER1_PROFILE,)
     with pytest.raises(ValueError, match="no dataset publications"):
-        build_catalogue(_catalogue().config, source[1:])
-    beyond = build_catalogue(_catalogue().config, source, beyond_tier1=True)
-    assert beyond.data_service.conforms_to == ()
+        build_catalogue(_config(), source[1:])
+    beyond = build_catalogue(_config(TIER2), source)
+    assert beyond.data_service.conforms_to == (DSP_SPECIFICATION,)
     assert beyond.data_service.serves_dataset_ids == (DATASET,)
-    assert "dct:conformsTo" not in serialize_data_service(beyond.data_service)
+    assert _standards(serialize_data_service(beyond.data_service)["dct:conformsTo"]) == [DSP_SPECIFICATION]
 
 
 @pytest.mark.parametrize(
@@ -425,7 +439,7 @@ def test_beyond_tier1_access_service_must_be_a_listed_dsp_connector_serving_the_
 ) -> None:
     publications = (MCDSPPublicationRecord(dataset=_publication("one")), *source)
     with pytest.raises(ValueError, match=message):
-        build_catalogue(_catalogue().config, publications, beyond_tier1=True)
+        build_catalogue(_config(TIER2), publications)
 
 
 def test_a_dataset_obtained_only_through_the_own_connector() -> None:
@@ -433,7 +447,7 @@ def test_a_dataset_obtained_only_through_the_own_connector() -> None:
 
     A companion service without explicit datasets serves only the directly downloadable ones.
     """
-    config = _catalogue().config
+    config = _config(TIER2)
     own = MCDSPPublicationRecord(dataset=replace(_publication("negotiated"), access_service_id=config.service_id))
     companion = MCDSPPublicationRecord(
         service=Service(
@@ -445,9 +459,9 @@ def test_a_dataset_obtained_only_through_the_own_connector() -> None:
     )
     source = (MCDSPPublicationRecord(dataset=_publication("dataset1")), own, companion)
     downloadable, negotiated = f"{BASE}/datasets/dataset1", f"{BASE}/datasets/negotiated"
-    tier1 = build_catalogue(config, source)
+    tier1 = build_catalogue(_config(), source)
     assert [item.dataset.id for item in tier1.datasets] == [downloadable]
-    beyond = build_catalogue(config, source, beyond_tier1=True, dsp_conformant=True)
+    beyond = build_catalogue(config, source)
     profiles = {item.dataset.id: item for item in beyond.datasets}
     assert beyond.data_service.serves_dataset_ids == (downloadable, negotiated)
     [listed] = beyond.dcat_data_services

@@ -12,4 +12,6 @@
 
 ::: mc_server.publications
 
+::: mc_server.profiles
+
 ::: mc_server.dsp_schemas
