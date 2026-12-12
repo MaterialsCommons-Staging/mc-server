@@ -49,7 +49,12 @@ class _BodyTooLarge(Exception):
 
 
 def _route_path(path: str, root_path: str) -> str:
-    """Return the request path relative to the application's mount point, as routing sees it."""
+    """Return the request path relative to the application's mount point, as routing sees it.
+
+    A trailing ``/`` of ``root_path`` is ignored: Starlette's ``Mount`` sets one
+    when the path ends in a newline, which its ``$`` pattern anchor admits.
+    """
+    root_path = root_path.rstrip("/")
     if root_path and (path == root_path or path.startswith(root_path + "/")):
         return path[len(root_path) :]
     return path
@@ -72,9 +77,11 @@ class RequestBoundary:
       it sends from then on is dropped (an inner ``500`` included), and the
       boundary answers ``413`` itself, unless a response had already started,
       in which case that response ends truncated.
-    - Once the client has disconnected, nothing reaches it: everything the
-      application sends from then on is dropped, and whatever it raises is
-      dropped too, logged at ``DEBUG`` only.
+    - Once the client has disconnected before the response is complete,
+      nothing reaches it: everything the application sends from then on is
+      dropped, and whatever it raises is dropped too, logged at ``DEBUG``
+      only. A disconnect a server reports after the complete response, as
+      uvicorn does to an application waiting for one, silences nothing.
 
     The boundary's own answers come from ``error_response``, or are fixed
     plain text without one. Nothing taken from the request is
@@ -133,6 +140,7 @@ class RequestBoundary:
         received = 0
         exceeded = False
         started = False
+        completed = False
         disconnected = False
 
         async def counted_receive() -> Message:
@@ -140,7 +148,9 @@ class RequestBoundary:
             if exceeded:
                 raise _BodyTooLarge
             message = await receive()
-            if message["type"] == "http.disconnect":
+            # Once the response is complete, a server may report a disconnect that
+            # is none; an application raising after that is not silenced.
+            if message["type"] == "http.disconnect" and not completed:
                 disconnected = True
             elif message["type"] == "http.request":
                 received += len(message.get("body", b""))
@@ -150,11 +160,13 @@ class RequestBoundary:
             return message
 
         async def guarded_send(message: Message) -> None:
-            nonlocal started
+            nonlocal started, completed
             if exceeded or disconnected:
                 return
             if message["type"] == "http.response.start":
                 started = True
+            elif message["type"] == "http.response.body" and not message.get("more_body", False):
+                completed = True
             await send(message)
 
         try:

@@ -465,6 +465,35 @@ def test_a_client_that_disconnects_mid_body_gets_nothing_and_raises_nothing(
     assert app.state.provider.connector._state._negotiations == {}
 
 
+def test_a_disconnect_reported_after_the_complete_response_silences_nothing() -> None:
+    """Once the response is complete, a server's ``http.disconnect`` (as uvicorn sends) is no client disconnect."""
+
+    async def failing_after_response(scope: Scope, receive: Any, send: Any) -> None:
+        await PlainTextResponse("done")(scope, receive, send)
+        await receive()
+        await receive()
+        raise RuntimeError("after the response")
+
+    with pytest.raises(RuntimeError, match="after the response"):
+        _drive(RequestBoundary(failing_after_response, request_body_bytes=10), _scope("GET", "/x"))
+
+
+def test_a_trailing_slash_of_the_root_path_is_ignored() -> None:
+    seen: list[str] = []
+
+    def recorded(path: str, status: int, reason: str) -> Response:
+        seen.append(path)
+        return PlainTextResponse("own", status_code=status)
+
+    async def unreachable(scope: Scope, receive: Any, send: Any) -> None:
+        raise AssertionError("the application must not be reached")
+
+    boundary = RequestBoundary(unreachable, request_body_bytes=10, error_response=recorded)
+    scope = {**_scope("GET", "/dsp/x%0A"), "path": "/dsp/x\n", "root_path": "/dsp/"}
+    assert _response(_drive(boundary, scope, readable=False))[0] == 404
+    assert seen == ["/x\n"]
+
+
 def test_an_unrelated_failure_still_propagates_before_any_disconnect() -> None:
     async def failing(scope: Scope, receive: Any, send: Any) -> None:
         await receive()
