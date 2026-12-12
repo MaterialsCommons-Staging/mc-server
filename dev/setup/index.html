@@ -1051,15 +1051,15 @@ applications for is not served. This one serves Tier 1 alone:</p>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.serve.http</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_file_map_app</span>
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">httk.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">Backend</span><span class="p">,</span> <span class="n">SqlStore</span>
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.origin</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_origin_app</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.profiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">MATERIALS_COMMONS_DSP_TIER1_PROFILE</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.publications</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="n">MCDSP_PUBLICATION_DECLARATION</span><span class="p">,</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="n">MCDSPCataloguePublication</span><span class="p">,</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="n">MCDSPDatasetPublication</span><span class="p">,</span>
-</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="n">MCDSPPublicationRecord</span><span class="p">,</span>
-</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="p">)</span>
-</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.tier1</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_tier1_app</span><span class="p">,</span> <span class="n">create_tier1_discovery_app</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.profiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">MATERIALS_COMMONS_DSP_TIER1_PROFILE</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.publications</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">MCDSP_PUBLICATION_DECLARATION</span><span class="p">,</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="n">MCDSPCataloguePublication</span><span class="p">,</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>    <span class="n">MCDSPDatasetPublication</span><span class="p">,</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="n">MCDSPPublicationRecord</span><span class="p">,</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">)</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.tier1</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_tier1_app</span><span class="p">,</span> <span class="n">create_tier1_discovery_app</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="kn">from</span><span class="w"> </span><span class="nn">mc_server.well_known</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_well_known_app</span>
 </span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>
 </span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="n">base_url</span> <span class="o">=</span> <span class="s2">"https://data.example.org"</span>
 </span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="n">participant_id</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="si">}</span><span class="s2">/participants/me"</span>
@@ -1096,9 +1096,9 @@ applications for is not served. This one serves Tier 1 alone:</p>
 </span><span id="__span-3-49"><a id="__codelineno-3-49" name="__codelineno-3-49" href="#__codelineno-3-49"></a><span class="n">mounts</span> <span class="o">=</span> <span class="p">[</span>
 </span><span id="__span-3-50"><a id="__codelineno-3-50" name="__codelineno-3-50" href="#__codelineno-3-50"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/mc-tier1"</span><span class="p">,</span> <span class="n">create_tier1_app</span><span class="p">(</span><span class="n">store</span><span class="p">)),</span>
 </span><span id="__span-3-51"><a id="__codelineno-3-51" name="__codelineno-3-51" href="#__codelineno-3-51"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/files"</span><span class="p">,</span> <span class="n">create_file_map_app</span><span class="p">({</span><span class="s2">"/mydataset.csv"</span><span class="p">:</span> <span class="s2">"data/mydataset.csv"</span><span class="p">})),</span>
-</span><span id="__span-3-52"><a id="__codelineno-3-52" name="__codelineno-3-52" href="#__codelineno-3-52"></a><span class="p">]</span>
-</span><span id="__span-3-53"><a id="__codelineno-3-53" name="__codelineno-3-53" href="#__codelineno-3-53"></a><span class="n">origin</span> <span class="o">=</span> <span class="n">create_origin_app</span><span class="p">([</span><span class="n">create_tier1_discovery_app</span><span class="p">(</span><span class="n">store</span><span class="p">)])</span>
-</span><span id="__span-3-54"><a id="__codelineno-3-54" name="__codelineno-3-54" href="#__codelineno-3-54"></a><span class="n">app</span> <span class="o">=</span> <span class="n">compose_asgi_apps</span><span class="p">(</span><span class="n">mounts</span><span class="p">,</span> <span class="n">root</span><span class="o">=</span><span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">origin</span><span class="p">))</span>
+</span><span id="__span-3-52"><a id="__codelineno-3-52" name="__codelineno-3-52" href="#__codelineno-3-52"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/.well-known"</span><span class="p">,</span> <span class="n">create_well_known_app</span><span class="p">([</span><span class="n">create_tier1_discovery_app</span><span class="p">(</span><span class="n">store</span><span class="p">)])),</span>
+</span><span id="__span-3-53"><a id="__codelineno-3-53" name="__codelineno-3-53" href="#__codelineno-3-53"></a><span class="p">]</span>
+</span><span id="__span-3-54"><a id="__codelineno-3-54" name="__codelineno-3-54" href="#__codelineno-3-54"></a><span class="n">app</span> <span class="o">=</span> <span class="n">compose_asgi_apps</span><span class="p">(</span><span class="n">mounts</span><span class="p">)</span>
 </span><span id="__span-3-55"><a id="__codelineno-3-55" name="__codelineno-3-55" href="#__codelineno-3-55"></a><span class="n">uvicorn</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">8000</span><span class="p">)</span>
 </span></code></pre></div>
 <p>The example store is an in-memory SQLite database. Any httk store configured
@@ -1135,7 +1135,7 @@ finds exactly one of each:</p>
 <td></td>
 <td></td>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="../reference/tier1/#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a></td>
-<td><code>/.well-known/mc-tier1-version</code>, in the origin application</td>
+<td><code>/.well-known/mc-tier1-version</code>, in the <code>/.well-known</code> application</td>
 </tr>
 <tr>
 <td>0</td>
@@ -1147,7 +1147,7 @@ finds exactly one of each:</p>
 <td></td>
 <td></td>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier0_discovery_app&lt;/span&gt;" href="../reference/tier0/#mc_server.tier0.app.create_tier0_discovery_app"><code>create_tier0_discovery_app</code></a></td>
-<td><code>/.well-known/mc-dcat-ap-version</code>, in the origin application</td>
+<td><code>/.well-known/mc-dcat-ap-version</code>, in the <code>/.well-known</code> application</td>
 </tr>
 <tr>
 <td>2</td>
@@ -1159,7 +1159,7 @@ finds exactly one of each:</p>
 <td></td>
 <td></td>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier2_discovery_app&lt;/span&gt;" href="../reference/tier2/#mc_server.tier2.api.create_tier2_discovery_app"><code>create_tier2_discovery_app</code></a></td>
-<td><code>/.well-known/dspace-version</code>, in the origin application</td>
+<td><code>/.well-known/dspace-version</code>, in the <code>/.well-known</code> application</td>
 </tr>
 </tbody>
 </table>
@@ -1204,13 +1204,22 @@ is served beside it. <code>startup_prototype.py</code> uses anonymous sessions, 
 the provider the sessions' clock for agreement timestamps and session expiry:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">sessions</span> <span class="o">=</span> <span class="n">AnonymousSessions</span><span class="p">()</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">provider</span> <span class="o">=</span> <span class="n">Tier2Provider</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">authenticator</span><span class="o">=</span><span class="n">sessions</span><span class="p">,</span> <span class="n">utc_clock</span><span class="o">=</span><span class="n">sessions</span><span class="o">.</span><span class="n">clock</span><span class="p">)</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">origin</span> <span class="o">=</span> <span class="n">create_origin_app</span><span class="p">([</span><span class="o">...</span><span class="p">,</span> <span class="n">create_anonymous_session_app</span><span class="p">(</span><span class="n">sessions</span><span class="p">)])</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">mounts</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="o">...</span><span class="p">,</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span><span class="s2">"/mc-anonymous-session"</span><span class="p">,</span> <span class="n">create_anonymous_session_app</span><span class="p">(</span><span class="n">sessions</span><span class="p">)),</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">ASGIAppMount</span><span class="p">(</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>        <span class="s2">"/.well-known"</span><span class="p">,</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="n">create_well_known_app</span><span class="p">([</span><span class="o">...</span><span class="p">,</span> <span class="n">create_anonymous_session_discovery_app</span><span class="p">(</span><span class="s2">"/mc-anonymous-session/"</span><span class="p">)]),</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    <span class="p">),</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="p">]</span>
 </span></code></pre></div>
-<p><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_origin_app&lt;/span&gt;" href="../reference/mc_server/#mc_server.origin.create_origin_app"><code>create_origin_app</code></a> combines the
-applications that answer fixed paths of the origin, such as well-known
-documents, which cannot be mounts of their own: <em>httk-serve</em>'s
-<code>compose_asgi_apps</code> answers a bare mount path with a redirect to its
-trailing-slash form. <code>create_tier1_app</code> and <code>Tier2Provider</code> also take the
+<p>The token endpoint is the root of its mount, <code>/mc-anonymous-session/</code>, and
+its discovery document announces that path.
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_well_known_app&lt;/span&gt;" href="../reference/mc_server/#mc_server.well_known.create_well_known_app"><code>create_well_known_app</code></a> combines
+the applications that answer well-known documents under one <code>/.well-known</code>
+mount, since each document is one exact path, which cannot be a mount of its
+own: <em>httk-serve</em>'s <code>compose_asgi_apps</code> answers a bare mount path with a
+redirect to its trailing-slash form. <code>create_tier1_app</code> and <code>Tier2Provider</code> also take the
 catalogue's <code>page_size</code>, and with the session application the request and
 resource limits described in <a href="../untrusted-input/">Untrusted input</a>;
 <code>Tier2Provider</code> also takes <code>allow_private_callback_addresses=True</code> for tests

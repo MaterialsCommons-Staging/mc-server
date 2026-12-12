@@ -1201,7 +1201,7 @@ sessions with one waiting callback each, every one to a different host that
 never answers) a callback waits about <code>32 × 40</code> seconds, some 21 minutes.
 Callbacks to a host other sessions also use wait for that host's slots as
 well. Sessions are free to open, so a deployment should rate-limit
-<code>POST /mc-anonymous-session</code> per client at its reverse proxy, which alone knows the
+<code>POST /mc-anonymous-session/</code> per client at its reverse proxy, which alone knows the
 client's address.</p>
 <h2 id="retention-and-eviction">Retention and eviction<a class="headerlink" href="#retention-and-eviction" title="Permanent link">&para;</a></h2>
 <p>All process state is in memory: a restart loses

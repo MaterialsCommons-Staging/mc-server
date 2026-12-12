@@ -787,22 +787,33 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mc_server.origin" class="md-nav__link">
+  <a href="#mc_server.well_known" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;origin
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;well_known
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="origin">
+    <nav class="md-nav" aria-label="well_known">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#mc_server.origin.create_origin_app" class="md-nav__link">
+  <a href="#mc_server.well_known.create_well_known_app" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;create_origin_app
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;create_well_known_app
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mc_server.well_known.well_known_route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;well_known_route
       </span>
     </span>
   </a>
@@ -1426,22 +1437,33 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mc_server.origin" class="md-nav__link">
+  <a href="#mc_server.well_known" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;origin
+        <code class="doc-symbol doc-symbol-toc doc-symbol-module"></code>&nbsp;well_known
       </span>
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="origin">
+    <nav class="md-nav" aria-label="well_known">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#mc_server.origin.create_origin_app" class="md-nav__link">
+  <a href="#mc_server.well_known.create_well_known_app" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;create_origin_app
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;create_well_known_app
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mc_server.well_known.well_known_route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;well_known_route
       </span>
     </span>
   </a>
@@ -1968,8 +1990,9 @@ contract negotiation and transfer, bound to authenticated consumers, its
 discovery and its data plane).
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-module&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-module-name&quot;&gt;mc_server.anonymous_session&lt;/span&gt;" href="../anonymous_session/#mc_server.anonymous_session"><code>mc_server.anonymous_session</code></a> issues the
 anonymous-session tokens with which the prototype authenticates those
-consumers, and <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-module&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-module-name&quot;&gt;mc_server.origin&lt;/span&gt;" href="./#mc_server.origin"><code>mc_server.origin</code></a> combines the
-applications that answer fixed paths of the origin.</p>
+consumers, and <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-module&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-module-name&quot;&gt;mc_server.well_known&lt;/span&gt;" href="./#mc_server.well_known"><code>mc_server.well_known</code></a> combines
+the applications that answer well-known documents under one <code>/.well-known</code>
+mount.</p>
 <p>A startup file chooses which applications to build, mounts each where the
 store says it is served, and composes them with <em>httk-serve</em>'s
 <code>compose_asgi_apps</code>; see <code>startup_prototype.py</code>.</p>
@@ -2006,20 +2029,22 @@ store says it is served, and composes them with <em>httk-serve</em>'s
 
 
 
-<h2 id="mc_server.origin" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-module"></code>            <span class="doc doc-object-name doc-module-name">mc_server.origin</span>
+<h2 id="mc_server.well_known" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-module"></code>            <span class="doc doc-object-name doc-module-name">mc_server.well_known</span>
 
 
-<a href="#mc_server.origin" class="headerlink" title="Permanent link">&para;</a></h2>
+<a href="#mc_server.well_known" class="headerlink" title="Permanent link">&para;</a></h2>
 
     <div class="doc doc-contents first">
 
-        <p>Serve applications that answer fixed paths of the origin, such as well-known documents.</p>
-<p><em>httk-serve</em>'s <code>compose_asgi_apps</code> places each application at a mount path,
-answering the bare mount path with a redirect to its trailing-slash form, so
-a document at one exact path, such as <code>/.well-known/dspace-version</code>, cannot
-be a mount of its own. <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_origin_app&lt;/span&gt;" href="./#mc_server.origin.create_origin_app"><code>create_origin_app</code></a>
-combines such applications into one, for the composition's root mount.</p>
+        <p>Serve the well-known documents (RFC 8615) of several applications under one <code>/.well-known</code> mount.</p>
+<p><em>httk-serve</em>'s <code>compose_asgi_apps</code> places each application at a mount path
+of its own, answering the bare mount path with a redirect to its
+trailing-slash form, so a document at one exact path, such as
+<code>/.well-known/dspace-version</code>, cannot be a mount of its own.
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_well_known_app&lt;/span&gt;" href="./#mc_server.well_known.create_well_known_app"><code>create_well_known_app</code></a>
+combines the applications serving such documents into one, mounted at
+<code>/.well-known</code>.</p>
 
 
 
@@ -2044,27 +2069,28 @@ combines such applications into one, for the composition's root mount.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="mc_server.origin.create_origin_app" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">create_origin_app</span>
+<h3 id="mc_server.well_known.create_well_known_app" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">create_well_known_app</span>
 
 
-<a href="#mc_server.origin.create_origin_app" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">create_origin_app</span><span class="p">(</span><span class="n">apps</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">ServeApp</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">ServeApp</span>
+<a href="#mc_server.well_known.create_well_known_app" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">create_well_known_app</span><span class="p">(</span><span class="n">apps</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">ServeApp</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">ServeApp</span>
 </span></code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Combine applications that each answer fixed paths into one, for the root of a composition.</p>
-<p>Each application serves the paths of its own routes, which must all be
-fixed paths, without parameters or mounts, such as
+        <p>Combine applications that each answer fixed paths into one, to mount at <code>/.well-known</code>.</p>
+<p>Each application serves the paths of its own routes, relative to
+<code>/.well-known</code>, which must all be fixed paths, without parameters or
+mounts, such as
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;create_tier1_discovery_app&lt;/span&gt;" href="../tier1/#mc_server.tier1.api.create_tier1_discovery_app"><code>create_tier1_discovery_app</code></a>
-at <code>/.well-known/mc-tier1-version</code>. A request for one of them reaches that
+at <code>/mc-tier1-version</code>. A request for one of them reaches that
 application unchanged, with any method; any other path answers the plain
 <code>404</code>, and a trailing-slash variant is not redirected. Each application's
 lifespan runs while the combined application's does, in the order given.</p>
-<p>Place the result at the root of a composition, as
-<code>ASGIAppMount("/", create_origin_app(...))</code>: the composition answers a
-decoded path holding a control character itself before it reaches the root.</p>
+<p>Mount the result as <code>ASGIAppMount("/.well-known", create_well_known_app(...))</code>:
+the composition answers a decoded path holding a control character itself
+before it reaches the combined application.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -2156,110 +2182,234 @@ or no route at all, or two applications serve the same path.</p>
 
 
             <details class="mkdocstrings-source">
-              <summary>Source code in <code>src/mc_server/origin.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-34">34</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-35">35</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-36">36</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-37">37</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-38">38</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-39">39</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-40">40</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-41">41</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-42">42</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-43">43</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-44">44</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-45">45</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-46">46</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-47">47</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-48">48</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-49">49</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-50">50</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-51">51</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-52">52</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-53">53</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-54">54</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-55">55</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-56">56</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-57">57</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-58">58</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-59">59</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-60">60</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-61">61</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-62">62</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-63">63</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-64">64</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-65">65</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-66">66</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-67">67</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-68">68</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-69">69</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-70">70</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-71">71</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-72">72</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-73">73</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-74">74</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-75">75</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-76">76</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-77">77</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-78">78</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-79">79</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-80">80</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-81">81</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-82">82</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-83">83</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-84">84</a></span>
-<span class="normal"><a href="#mc_server.origin.create_origin_app--source--__codelineno-0-85">85</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="mc_server.origin.create_origin_app--source--__span-0-34"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-34" name="mc_server.origin.create_origin_app--source--__codelineno-0-34"></a><span class="k">def</span><span class="w"> </span><span class="nf">create_origin_app</span><span class="p">(</span><span class="n">apps</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">ServeApp</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">ServeApp</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-35"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-35" name="mc_server.origin.create_origin_app--source--__codelineno-0-35"></a><span class="w">    </span><span class="sd">"""Combine applications that each answer fixed paths into one, for the root of a composition.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-36"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-36" name="mc_server.origin.create_origin_app--source--__codelineno-0-36"></a>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-37"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-37" name="mc_server.origin.create_origin_app--source--__codelineno-0-37"></a><span class="sd">    Each application serves the paths of its own routes, which must all be</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-38"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-38" name="mc_server.origin.create_origin_app--source--__codelineno-0-38"></a><span class="sd">    fixed paths, without parameters or mounts, such as</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-39"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-39" name="mc_server.origin.create_origin_app--source--__codelineno-0-39"></a><span class="sd">    [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-40"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-40" name="mc_server.origin.create_origin_app--source--__codelineno-0-40"></a><span class="sd">    at ``/.well-known/mc-tier1-version``. A request for one of them reaches that</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-41"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-41" name="mc_server.origin.create_origin_app--source--__codelineno-0-41"></a><span class="sd">    application unchanged, with any method; any other path answers the plain</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-42"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-42" name="mc_server.origin.create_origin_app--source--__codelineno-0-42"></a><span class="sd">    ``404``, and a trailing-slash variant is not redirected. Each application's</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-43"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-43" name="mc_server.origin.create_origin_app--source--__codelineno-0-43"></a><span class="sd">    lifespan runs while the combined application's does, in the order given.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-44"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-44" name="mc_server.origin.create_origin_app--source--__codelineno-0-44"></a>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-45"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-45" name="mc_server.origin.create_origin_app--source--__codelineno-0-45"></a><span class="sd">    Place the result at the root of a composition, as</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-46"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-46" name="mc_server.origin.create_origin_app--source--__codelineno-0-46"></a><span class="sd">    ``ASGIAppMount("/", create_origin_app(...))``: the composition answers a</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-47"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-47" name="mc_server.origin.create_origin_app--source--__codelineno-0-47"></a><span class="sd">    decoded path holding a control character itself before it reaches the root.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-48"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-48" name="mc_server.origin.create_origin_app--source--__codelineno-0-48"></a>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-49"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-49" name="mc_server.origin.create_origin_app--source--__codelineno-0-49"></a><span class="sd">    :param apps: The applications, each serving paths no other one serves.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-50"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-50" name="mc_server.origin.create_origin_app--source--__codelineno-0-50"></a><span class="sd">    :return: The combined application.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-51"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-51" name="mc_server.origin.create_origin_app--source--__codelineno-0-51"></a><span class="sd">    :raises TypeError: If an application is not a Starlette application.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-52"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-52" name="mc_server.origin.create_origin_app--source--__codelineno-0-52"></a><span class="sd">    :raises ValueError: If an application has a route that is not a fixed path</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-53"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-53" name="mc_server.origin.create_origin_app--source--__codelineno-0-53"></a><span class="sd">        or no route at all, or two applications serve the same path.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-54"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-54" name="mc_server.origin.create_origin_app--source--__codelineno-0-54"></a><span class="sd">    """</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-55"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-55" name="mc_server.origin.create_origin_app--source--__codelineno-0-55"></a>    <span class="n">children</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Starlette</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-56"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-56" name="mc_server.origin.create_origin_app--source--__codelineno-0-56"></a>    <span class="n">routes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Route</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-57"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-57" name="mc_server.origin.create_origin_app--source--__codelineno-0-57"></a>    <span class="n">served</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-58"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-58" name="mc_server.origin.create_origin_app--source--__codelineno-0-58"></a>    <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="n">apps</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-59"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-59" name="mc_server.origin.create_origin_app--source--__codelineno-0-59"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">Starlette</span><span class="p">):</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-60"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-60" name="mc_server.origin.create_origin_app--source--__codelineno-0-60"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"every application must be a Starlette application"</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-61"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-61" name="mc_server.origin.create_origin_app--source--__codelineno-0-61"></a>        <span class="n">paths</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-62"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-62" name="mc_server.origin.create_origin_app--source--__codelineno-0-62"></a>        <span class="k">for</span> <span class="n">route</span> <span class="ow">in</span> <span class="n">app</span><span class="o">.</span><span class="n">routes</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-63"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-63" name="mc_server.origin.create_origin_app--source--__codelineno-0-63"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">route</span><span class="p">,</span> <span class="n">Route</span><span class="p">)</span> <span class="ow">or</span> <span class="n">route</span><span class="o">.</span><span class="n">param_convertors</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-64"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-64" name="mc_server.origin.create_origin_app--source--__codelineno-0-64"></a>                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"an origin application may only serve fixed paths"</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-65"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-65" name="mc_server.origin.create_origin_app--source--__codelineno-0-65"></a>            <span class="k">if</span> <span class="n">route</span><span class="o">.</span><span class="n">path</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-66"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-66" name="mc_server.origin.create_origin_app--source--__codelineno-0-66"></a>                <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">route</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-67"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-67" name="mc_server.origin.create_origin_app--source--__codelineno-0-67"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">paths</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-68"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-68" name="mc_server.origin.create_origin_app--source--__codelineno-0-68"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"an origin application must serve at least one path"</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-69"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-69" name="mc_server.origin.create_origin_app--source--__codelineno-0-69"></a>        <span class="k">if</span> <span class="n">served</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">paths</span><span class="p">):</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-70"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-70" name="mc_server.origin.create_origin_app--source--__codelineno-0-70"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"two origin applications serve the same path"</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-71"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-71" name="mc_server.origin.create_origin_app--source--__codelineno-0-71"></a>        <span class="n">served</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-72"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-72" name="mc_server.origin.create_origin_app--source--__codelineno-0-72"></a>        <span class="n">children</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-73"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-73" name="mc_server.origin.create_origin_app--source--__codelineno-0-73"></a>        <span class="n">routes</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">Route</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">endpoint</span><span class="o">=</span><span class="n">_Unchanged</span><span class="p">(</span><span class="n">app</span><span class="p">))</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-74"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-74" name="mc_server.origin.create_origin_app--source--__codelineno-0-74"></a>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-75"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-75" name="mc_server.origin.create_origin_app--source--__codelineno-0-75"></a>    <span class="nd">@asynccontextmanager</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-76"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-76" name="mc_server.origin.create_origin_app--source--__codelineno-0-76"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">_app</span><span class="p">:</span> <span class="n">Starlette</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-77"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-77" name="mc_server.origin.create_origin_app--source--__codelineno-0-77"></a>        <span class="k">async</span> <span class="k">with</span> <span class="n">AsyncExitStack</span><span class="p">()</span> <span class="k">as</span> <span class="n">stack</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-78"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-78" name="mc_server.origin.create_origin_app--source--__codelineno-0-78"></a>            <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">children</span><span class="p">:</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-79"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-79" name="mc_server.origin.create_origin_app--source--__codelineno-0-79"></a>                <span class="k">await</span> <span class="n">stack</span><span class="o">.</span><span class="n">enter_async_context</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">lifespan_context</span><span class="p">(</span><span class="n">child</span><span class="p">))</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-80"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-80" name="mc_server.origin.create_origin_app--source--__codelineno-0-80"></a>            <span class="k">yield</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-81"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-81" name="mc_server.origin.create_origin_app--source--__codelineno-0-81"></a>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-82"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-82" name="mc_server.origin.create_origin_app--source--__codelineno-0-82"></a>    <span class="n">origin</span> <span class="o">=</span> <span class="n">Starlette</span><span class="p">(</span><span class="n">routes</span><span class="o">=</span><span class="n">routes</span><span class="p">,</span> <span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-83"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-83" name="mc_server.origin.create_origin_app--source--__codelineno-0-83"></a>    <span class="c1"># Starlette builds a slash redirect's Location from the request's Host.</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-84"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-84" name="mc_server.origin.create_origin_app--source--__codelineno-0-84"></a>    <span class="n">origin</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">redirect_slashes</span> <span class="o">=</span> <span class="kc">False</span>
-</span><span id="mc_server.origin.create_origin_app--source--__span-0-85"><a id="mc_server.origin.create_origin_app--source--__codelineno-0-85" name="mc_server.origin.create_origin_app--source--__codelineno-0-85"></a>    <span class="k">return</span> <span class="n">origin</span>
+              <summary>Source code in <code>src/mc_server/well_known.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-36">36</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-37">37</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-38">38</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-39">39</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-40">40</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-41">41</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-42">42</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-43">43</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-44">44</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-45">45</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-46">46</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-47">47</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-48">48</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-49">49</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-50">50</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-51">51</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-52">52</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-53">53</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-54">54</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-55">55</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-56">56</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-57">57</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-58">58</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-59">59</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-63">63</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-64">64</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-65">65</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-66">66</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-67">67</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-68">68</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-69">69</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-70">70</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-71">71</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-72">72</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-73">73</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-74">74</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-75">75</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-76">76</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-77">77</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-78">78</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-79">79</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-80">80</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-81">81</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-82">82</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-83">83</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-84">84</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-85">85</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-86">86</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-87">87</a></span>
+<span class="normal"><a href="#mc_server.well_known.create_well_known_app--source--__codelineno-0-88">88</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="mc_server.well_known.create_well_known_app--source--__span-0-36"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-36" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-36"></a><span class="k">def</span><span class="w"> </span><span class="nf">create_well_known_app</span><span class="p">(</span><span class="n">apps</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">ServeApp</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">ServeApp</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-37"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-37" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-37"></a><span class="w">    </span><span class="sd">"""Combine applications that each answer fixed paths into one, to mount at ``/.well-known``.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-38"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-38" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-38"></a>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-39"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-39" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-39"></a><span class="sd">    Each application serves the paths of its own routes, relative to</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-40"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-40" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-40"></a><span class="sd">    ``/.well-known``, which must all be fixed paths, without parameters or</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-41"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-41" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-41"></a><span class="sd">    mounts, such as</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-42"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-42" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-42"></a><span class="sd">    [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-43"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-43" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-43"></a><span class="sd">    at ``/mc-tier1-version``. A request for one of them reaches that</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-44"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-44" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-44"></a><span class="sd">    application unchanged, with any method; any other path answers the plain</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-45"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-45" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-45"></a><span class="sd">    ``404``, and a trailing-slash variant is not redirected. Each application's</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-46"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-46" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-46"></a><span class="sd">    lifespan runs while the combined application's does, in the order given.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-47"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-47" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-47"></a>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-48"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-48" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-48"></a><span class="sd">    Mount the result as ``ASGIAppMount("/.well-known", create_well_known_app(...))``:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-49"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-49" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-49"></a><span class="sd">    the composition answers a decoded path holding a control character itself</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-50"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-50" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-50"></a><span class="sd">    before it reaches the combined application.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-51"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-51" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-51"></a>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-52"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-52" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-52"></a><span class="sd">    :param apps: The applications, each serving paths no other one serves.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-53"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-53" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-53"></a><span class="sd">    :return: The combined application.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-54"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-54" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-54"></a><span class="sd">    :raises TypeError: If an application is not a Starlette application.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-55"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-55" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-55"></a><span class="sd">    :raises ValueError: If an application has a route that is not a fixed path</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-56"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-56" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-56"></a><span class="sd">        or no route at all, or two applications serve the same path.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-57"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-57" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-57"></a><span class="sd">    """</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-58"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-58" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-58"></a>    <span class="n">children</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Starlette</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-59"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-59" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-59"></a>    <span class="n">routes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Route</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-60"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-60" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-60"></a>    <span class="n">served</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-61"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-61" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-61"></a>    <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="n">apps</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-62"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-62" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-62"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">Starlette</span><span class="p">):</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-63"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-63" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-63"></a>            <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"every application must be a Starlette application"</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-64"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-64" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-64"></a>        <span class="n">paths</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-65"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-65" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-65"></a>        <span class="k">for</span> <span class="n">route</span> <span class="ow">in</span> <span class="n">app</span><span class="o">.</span><span class="n">routes</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-66"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-66" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-66"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">route</span><span class="p">,</span> <span class="n">Route</span><span class="p">)</span> <span class="ow">or</span> <span class="n">route</span><span class="o">.</span><span class="n">param_convertors</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-67"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-67" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-67"></a>                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a well-known application may only serve fixed paths"</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-68"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-68" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-68"></a>            <span class="k">if</span> <span class="n">route</span><span class="o">.</span><span class="n">path</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-69"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-69" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-69"></a>                <span class="n">paths</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">route</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-70"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-70" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-70"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">paths</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-71"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-71" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-71"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a well-known application must serve at least one path"</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-72"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-72" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-72"></a>        <span class="k">if</span> <span class="n">served</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">paths</span><span class="p">):</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-73"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-73" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-73"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"two well-known applications serve the same path"</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-74"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-74" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-74"></a>        <span class="n">served</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-75"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-75" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-75"></a>        <span class="n">children</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-76"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-76" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-76"></a>        <span class="n">routes</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">Route</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">endpoint</span><span class="o">=</span><span class="n">_Unchanged</span><span class="p">(</span><span class="n">app</span><span class="p">))</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">paths</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-77"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-77" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-77"></a>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-78"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-78" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-78"></a>    <span class="nd">@asynccontextmanager</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-79"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-79" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-79"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lifespan</span><span class="p">(</span><span class="n">_app</span><span class="p">:</span> <span class="n">Starlette</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-80"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-80" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-80"></a>        <span class="k">async</span> <span class="k">with</span> <span class="n">AsyncExitStack</span><span class="p">()</span> <span class="k">as</span> <span class="n">stack</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-81"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-81" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-81"></a>            <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">children</span><span class="p">:</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-82"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-82" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-82"></a>                <span class="k">await</span> <span class="n">stack</span><span class="o">.</span><span class="n">enter_async_context</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">lifespan_context</span><span class="p">(</span><span class="n">child</span><span class="p">))</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-83"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-83" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-83"></a>            <span class="k">yield</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-84"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-84" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-84"></a>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-85"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-85" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-85"></a>    <span class="n">well_known</span> <span class="o">=</span> <span class="n">Starlette</span><span class="p">(</span><span class="n">routes</span><span class="o">=</span><span class="n">routes</span><span class="p">,</span> <span class="n">lifespan</span><span class="o">=</span><span class="n">lifespan</span><span class="p">)</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-86"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-86" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-86"></a>    <span class="c1"># Starlette builds a slash redirect's Location from the request's Host.</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-87"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-87" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-87"></a>    <span class="n">well_known</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">redirect_slashes</span> <span class="o">=</span> <span class="kc">False</span>
+</span><span id="mc_server.well_known.create_well_known_app--source--__span-0-88"><a id="mc_server.well_known.create_well_known_app--source--__codelineno-0-88" name="mc_server.well_known.create_well_known_app--source--__codelineno-0-88"></a>    <span class="k">return</span> <span class="n">well_known</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="mc_server.well_known.well_known_route" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">well_known_route</span>
+
+
+<a href="#mc_server.well_known.well_known_route" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">well_known_route</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return the route, below <code>/.well-known</code>, of a well-known document's origin path.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>path</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Origin path of the document, such as <code>/.well-known/mc-tier1-version</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The path below <code>/.well-known</code>, such as <code>/mc-tier1-version</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>ValueError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>path</code> is not one segment below <code>/.well-known</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>src/mc_server/well_known.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-91"> 91</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-92"> 92</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-93"> 93</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-94"> 94</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-95"> 95</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-96"> 96</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-97"> 97</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-98"> 98</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-99"> 99</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-100">100</a></span>
+<span class="normal"><a href="#mc_server.well_known.well_known_route--source--__codelineno-0-101">101</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="mc_server.well_known.well_known_route--source--__span-0-91"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-91" name="mc_server.well_known.well_known_route--source--__codelineno-0-91"></a><span class="k">def</span><span class="w"> </span><span class="nf">well_known_route</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-92"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-92" name="mc_server.well_known.well_known_route--source--__codelineno-0-92"></a><span class="w">    </span><span class="sd">"""Return the route, below ``/.well-known``, of a well-known document's origin path.</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-93"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-93" name="mc_server.well_known.well_known_route--source--__codelineno-0-93"></a>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-94"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-94" name="mc_server.well_known.well_known_route--source--__codelineno-0-94"></a><span class="sd">    :param path: Origin path of the document, such as ``/.well-known/mc-tier1-version``.</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-95"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-95" name="mc_server.well_known.well_known_route--source--__codelineno-0-95"></a><span class="sd">    :return: The path below ``/.well-known``, such as ``/mc-tier1-version``.</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-96"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-96" name="mc_server.well_known.well_known_route--source--__codelineno-0-96"></a><span class="sd">    :raises ValueError: If ``path`` is not one segment below ``/.well-known``.</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-97"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-97" name="mc_server.well_known.well_known_route--source--__codelineno-0-97"></a><span class="sd">    """</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-98"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-98" name="mc_server.well_known.well_known_route--source--__codelineno-0-98"></a>    <span class="n">name</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"/.well-known/"</span><span class="p">)</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-99"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-99" name="mc_server.well_known.well_known_route--source--__codelineno-0-99"></a>    <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="n">path</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">name</span> <span class="ow">or</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="n">name</span><span class="p">:</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-100"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-100" name="mc_server.well_known.well_known_route--source--__codelineno-0-100"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a well-known path must be one segment below /.well-known"</span><span class="p">)</span>
+</span><span id="mc_server.well_known.well_known_route--source--__span-0-101"><a id="mc_server.well_known.well_known_route--source--__codelineno-0-101" name="mc_server.well_known.well_known_route--source--__codelineno-0-101"></a>    <span class="k">return</span> <span class="s2">"/"</span> <span class="o">+</span> <span class="n">name</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
