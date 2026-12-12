@@ -354,7 +354,7 @@ class CatalogService:
 
         Its ``path`` is relative to the catalogue's mount. A Tier 1 catalogue
         serves no DSP version discovery itself; [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]
-        publishes this document at ``/.well-known/mc-tier1``, and a Tier 2
+        publishes this document at ``/.well-known/mc-tier1-version``, and a Tier 2
         provider builds its own from it.
 
         :return: Protocol-version document with the catalogue's single entry.

@@ -49,7 +49,8 @@ from mc_server.publications import MCDSP_PUBLICATION_DECLARATION
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import boundary_error_response as tier1_boundary_error_response
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
-from mc_server.tier2 import create_tier2_app, create_tier2_data_plane_app, create_tier2_discovery_app
+from mc_server.tier2 import create_tier2_app, create_tier2_discovery_app
+from mc_server.tier2.api import _dsp_app
 from mc_server.tier2.connector import service as service_module
 from mc_server.tier2.connector.service import ConnectorService
 
@@ -130,7 +131,8 @@ def test_limits_reach_the_provider_and_every_body_reading_application(monkeypatc
     small = {"request_body_bytes": 77}
     bounded = {
         "tier1": (create_tier1_app(app.state.store, limits=small), 77, tier1_boundary_error_response),
-        "dsp": (create_tier2_app(provider), DEFAULT_LIMITS["request_body_bytes"], tier1_boundary_error_response),
+        # The DSP endpoints of create_tier2_app; its data plane reads no body.
+        "dsp": (_dsp_app(provider, debug=False), DEFAULT_LIMITS["request_body_bytes"], tier1_boundary_error_response),
         "session": (create_anonymous_session_app(AnonymousSessions(), limits=small), 77, None),
     }
     for name, (application, limit, error_response) in bounded.items():
@@ -271,7 +273,13 @@ def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() 
             assert (document["providerPid"], document["consumerPid"]) == ("", "")
             assert response_headers["cache-control"] == "no-store"
     # Where no application reads a body, the request is refused without reading it.
-    for path in ("/data/dataset4.csv", "/files/dataset1.csv", "/.well-known/mc-dcat-ap", "/.well-known/mc-tier1", "/x"):
+    for path in (
+        "/dsp/data/dataset4.csv",
+        "/files/dataset1.csv",
+        "/.well-known/mc-dcat-ap-version",
+        "/.well-known/mc-tier1-version",
+        "/x",
+    ):
         status, _headers, _body = _response(_drive(app, _scope("POST", path, over), readable=False))
         assert status in (404, 405), path
     # The session endpoint answers in its own error style.
@@ -922,13 +930,13 @@ def test_the_contained_target_walk_is_iterative() -> None:
 
 
 _EVERY_APP_SLASH_PATHS = [
-    "/.well-known/mc-dcat-ap/",
+    "/.well-known/mc-dcat-ap-version/",
     "/files/dataset1.csv/",
-    "/data/dataset4.csv/",
+    "/dsp/data/dataset4.csv/",
     "/dsp/.well-known/dspace-version/",
     "/dsp/2025-1/catalog/request/",
     "/dsp/2025-1/negotiations/request/",
-    "/.well-known/mc-tier1/",
+    "/.well-known/mc-tier1-version/",
     "/mc-tier1/2025-1/catalog/request/",
     "/mc-anonymous-session/",
     "/dsp/",
@@ -936,7 +944,7 @@ _EVERY_APP_SLASH_PATHS = [
     "/files/",
 ]
 
-_BARE_MOUNT_PATHS = ["/files", "/data", "/dsp", "/mc-tier1", "/mc-dcat-ap/prototype"]
+_BARE_MOUNT_PATHS = ["/files", "/dsp", "/mc-tier1", "/mc-dcat-ap/prototype"]
 
 
 @pytest.mark.parametrize("root_path", ["", "/deploy"])
@@ -962,15 +970,17 @@ def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
     tier1_discovery = create_tier1_discovery_app(store)
     dsp_discovery = create_tier2_discovery_app(provider)
     return {
-        "dsp": (create_tier2_app(provider), ["/.well-known/dspace-version/", "/2025-1/catalog/request/"]),
+        "dsp": (
+            create_tier2_app(provider),
+            ["/.well-known/dspace-version/", "/2025-1/catalog/request/", "/data/x/"],
+        ),
         "tier1": (create_tier1_app(store), ["/2025-1/catalog/request/"]),
         "dcat": (create_tier0_app(store), ["/x/"]),
-        "discovery": (discovery, ["/.well-known/mc-dcat-ap/"]),
-        "tier1-discovery": (tier1_discovery, ["/.well-known/mc-tier1/"]),
+        "discovery": (discovery, ["/.well-known/mc-dcat-ap-version/"]),
+        "tier1-discovery": (tier1_discovery, ["/.well-known/mc-tier1-version/"]),
         "dsp-discovery": (dsp_discovery, ["/.well-known/dspace-version/"]),
         "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/", "/mc-anonymous-session/"]),
-        "data": (create_tier2_data_plane_app(provider, {}), ["/x/"]),
-        "origin": (create_origin_app([discovery, tier1_discovery]), ["/.well-known/mc-tier1/", "/x/"]),
+        "origin": (create_origin_app([discovery, tier1_discovery]), ["/.well-known/mc-tier1-version/", "/x/"]),
     }
 
 
@@ -980,6 +990,16 @@ def test_a_root_path_with_a_trailing_slash_never_yields_a_network_path_location(
         for path in _BARE_MOUNT_PATHS:
             response = client.get(path)
             assert (response.status_code, response.headers.get("location")) == (307, f"{prefix}{path}/")
+
+
+@pytest.mark.parametrize(("root_path", "prefix"), [("", ""), ("/deploy", "/deploy")])
+def test_the_data_plane_below_the_provider_redirects_its_bare_path(root_path: str, prefix: str) -> None:
+    """``/dsp/data`` is nested inside the provider's mount; the scope carries ``root_path`` in ``path``, per ASGI."""
+    app = create_prototype_app(BASE)
+    for method in ("GET", "POST"):
+        [start, *_] = _drive(app, _scope(method, f"{prefix}/dsp/data", [("Host", "evil.example")], root_path=root_path))
+        assert start["status"] == 307
+        assert dict(start["headers"])[b"location"] == f"{prefix}/dsp/data/".encode()
 
 
 def test_no_application_redirects_a_trailing_slash_or_builds_a_location_from_host() -> None:
@@ -1003,20 +1023,20 @@ def test_no_application_redirects_a_trailing_slash_or_builds_a_location_from_hos
 _CONTROL_PATHS = [
     "/%0A",
     "/x%00",
-    "/.well-known/mc-dcat-ap%0A",
+    "/.well-known/mc-dcat-ap-version%0A",
     "/mc-dcat-ap/prototype/%0A",
     "/mc-dcat-ap/prototype/%7F",
     "/files/dataset1.csv%0A",
     "/files/data%1Fset1.csv",
-    "/data/dataset4.csv%0A",
-    "/data%0A/dataset4.csv",
+    "/dsp/data/dataset4.csv%0A",
+    "/dsp/data%0A/dataset4.csv",
     "/mc-anonymous-session%0A",
     "/dsp/.well-known/dspace-version%0A",
     "/dsp/2025-1/catalog/request%0A",
     "/dsp/2025-1/negotiations/request%0A",
     "/dsp/2025-1/negotiations/x%0D/events",
     "/dsp/2025-1/transfers/request%09",
-    "/.well-known/mc-tier1%0A",
+    "/.well-known/mc-tier1-version%0A",
     "/mc-tier1/2025-1/catalog/request%00",
 ]
 
@@ -1030,7 +1050,8 @@ def test_control_characters_on_every_mount_answer_404_before_routing() -> None:
                 response = client.request(method, path, headers=_bearer(token))
                 assert response.status_code == 404, (method, path, response.text)
                 assert "www-authenticate" not in response.headers
-                if path.startswith(("/dsp", "/mc-tier1")):
+                # The data plane is no DSP endpoint: the composition answers for it.
+                if path.startswith(("/dsp", "/mc-tier1")) and not path.startswith("/dsp/data/"):
                     document = _validated_error(response)
                     assert document["code"] == "not-found"
                     expected = (

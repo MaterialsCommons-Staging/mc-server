@@ -147,7 +147,7 @@ def test_tier0_and_file_responses_never_echo_the_request(harness: Harness) -> No
     m = _Markers()
     c = harness.client
     evil = {"Host": f"{m('host')}.example"}
-    for root in ("/.well-known/mc-dcat-ap", "/mc-dcat-ap/prototype/", "/files/dataset1.csv"):
+    for root in ("/.well-known/mc-dcat-ap-version", "/mc-dcat-ap/prototype/", "/files/dataset1.csv"):
         _expect(c, m, 200, "GET", f"{root}?{m('qname')}={m('qvalue')}", headers=evil)
         _expect(c, m, 405, "POST", f"{root}?{m('qname')}={m('qvalue')}", content=m("body").encode())
         _expect(c, m, 404, "GET", f"{root}{m('suffix')}")
@@ -199,7 +199,7 @@ def test_catalogue_and_session_responses_never_echo_the_request(harness: Harness
     _expect(c, m, 404, "GET", f"{root}/2025-1/catalog/{m('nested')}%0A")
     _expect(c, m, 404, "POST", f"{catalogue}/", headers={"Host": f"{m('host')}.example"})
     _expect(c, m, 405, "GET", f"{catalogue}?{m('qname')}={m('qvalue')}")
-    discovery = "/dsp/.well-known/dspace-version" if root == "/dsp" else "/.well-known/mc-tier1"
+    discovery = "/dsp/.well-known/dspace-version" if root == "/dsp" else "/.well-known/mc-tier1-version"
     _expect(c, m, 200, "GET", f"{discovery}?{m('qname')}={m('qvalue')}")
     _expect(c, m, 400, "POST", catalogue, json=_message("CatalogRequestMessage", filter=[m("filter")]))
     _expect(c, m, 400, "POST", catalogue, json=_message("CatalogRequestMessage", filter=m("filterstring")))
@@ -577,7 +577,7 @@ def test_ambient_request_headers_are_never_echoed_by_any_application(harness: Ha
     token, other = harness.token(), harness.token()
     message = _message("CatalogRequestMessage")
     cases: list[tuple[int, str, str, dict[str, Any]]] = [
-        (200, "GET", "/.well-known/mc-dcat-ap", {}),
+        (200, "GET", "/.well-known/mc-dcat-ap-version", {}),
         (200, "GET", "/mc-dcat-ap/prototype/", {}),
         (404, "GET", "/mc-dcat-ap/prototype/x", {}),
         (200, "GET", "/files/dataset1.csv", {}),
@@ -633,10 +633,10 @@ def test_data_plane_responses_never_echo_the_request(harness: Harness) -> None:
     response = harness.transfer(token, agreement, "p1")
     assert response.status_code == 201, response.text
     credential = _credential(harness, "p1")
-    _expect(c, m, 401, "GET", f"/data/{m('file')}")
-    _expect(c, m, 401, "GET", f"/data/{m('file')}", headers={"Authorization": f"Bearer {m('credential')}"})
-    _expect(c, m, 401, "GET", f"/data/{m('file')}", headers={"Authorization": f"Bearer {credential}"})
-    _expect(c, m, 401, "GET", f"/data/{_encoded(m('fileenc'))}", headers={"Authorization": f"Bearer {credential}"})
+    _expect(c, m, 401, "GET", f"/dsp/data/{m('file')}")
+    _expect(c, m, 401, "GET", f"/dsp/data/{m('file')}", headers={"Authorization": f"Bearer {m('credential')}"})
+    _expect(c, m, 401, "GET", f"/dsp/data/{m('file')}", headers={"Authorization": f"Bearer {credential}"})
+    _expect(c, m, 401, "GET", f"/dsp/data/{_encoded(m('fileenc'))}", headers={"Authorization": f"Bearer {credential}"})
     _expect(c, m, 401, "GET", DATA_PATH, headers={"Authorization": f"Bearer {m('credential')}"})
     _expect(c, m, 401, "GET", DATA_PATH, headers={"Authorization": f"{m('scheme')} {m('credential')}"})
     _expect(c, m, 400, "GET", DATA_PATH, headers={"Authorization": "Bearer "})
@@ -649,7 +649,7 @@ def test_data_plane_responses_never_echo_the_request(harness: Harness) -> None:
         headers=[("Authorization", f"Bearer {m('one')}"), ("Authorization", f"Bearer {m('two')}")],
     )
     _expect(c, m, 405, "POST", f"{DATA_PATH}?{m('qname')}={m('qvalue')}", content=m("body").encode())
-    _expect(c, m, 404, "GET", f"/data%0A{m('newline')}")
+    _expect(c, m, 404, "GET", f"/dsp/data%0A{m('newline')}")
     _expect(c, m, 401, "GET", f"{DATA_PATH}/", headers={"Host": f"{m('host')}.example"})
     _expect(
         c,

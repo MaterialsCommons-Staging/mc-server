@@ -10,7 +10,7 @@ provider issues anonymous session tokens over a public endpoint.
   carries `"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
   "1"}`, as does the same entry at the origin root. The Tier 1 catalogue's
-  entry, in `/.well-known/mc-tier1`, carries no `auth`. A client that
+  entry, in `/.well-known/mc-tier1-version`, carries no `auth`. A client that
   implements the protocol then reads `/.well-known/mc-anonymous-session-version`
   at the origin, `{"protocolVersions": [{"version": "1", "path":
   "/mc-anonymous-session"}]}`, and selects the entry of the version named in
@@ -161,6 +161,6 @@ Deliberate departures and gaps, recorded for the specifications in
   than to a TTL are prototype choices made ahead of the Tier 2 specification,
   which only expects "data-plane credentials in `endpointProperties`". Tier 1
   Section 12.3, which forbids credentials there, does not apply: the dataset is
-  beyond Tier 1 and absent from the Tier 1 catalogue. The `/data` endpoint is
+  beyond Tier 1 and absent from the Tier 1 catalogue. The `/dsp/data` endpoint is
   neither a DSP endpoint nor a Tier 1 distribution, so it answers as an RFC
   6750 protected resource.

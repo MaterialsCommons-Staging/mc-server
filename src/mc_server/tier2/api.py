@@ -3,12 +3,15 @@
 import asyncio
 import logging
 import re
+from collections.abc import Mapping
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 
+from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import ServeApp, json_get_app
 from httk.serve.http.identifiers import is_json_encodable_text
 from httk.serve.http.openapi import (
@@ -43,6 +46,7 @@ from mc_server.tier1 import (
 )
 
 from .connector.service import AutomaticBatch
+from .data_plane import DATA_PLANE_PATH, data_plane_app
 from .provider import Tier2Provider
 from .validation import mcdsp_contract
 
@@ -298,8 +302,21 @@ def _party(consumer: object) -> _Party:
     return _Party(party, expires_at)
 
 
-def create_tier2_app(provider: Tier2Provider, *, debug: bool = False) -> ServeApp:
-    """Create a mountable serving application for one DSP provider.
+def create_tier2_app(
+    provider: Tier2Provider,
+    *,
+    data_files: Mapping[str, tuple[str, Path]] | None = None,
+    debug: bool = False,
+) -> ServeApp:
+    """Create a mountable serving application for one DSP provider, with its data plane.
+
+    The application serves the DSP endpoints and, at
+    [``DATA_PLANE_PATH``][mc_server.tier2.data_plane.DATA_PLANE_PATH]
+    (``/data``), the provider's own data plane (see
+    [``mc_server.tier2.data_plane``][mc_server.tier2.data_plane]), which
+    serves ``data_files`` to started transfers. A dataset obtained only through
+    the provider therefore has its access URL below ``<mount>/data``. The data
+    plane answers in its own RFC 6750 style; nothing below describes it.
 
     Routes, methods, body schemas, status codes, and media types are loaded from
     the packaged OpenAPI 3.1 contract. Request and response validation resolves
@@ -362,15 +379,30 @@ def create_tier2_app(provider: Tier2Provider, *, debug: bool = False) -> ServeAp
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     :param provider: In-memory provider whose business operations are exposed.
+    :param data_files: Request paths relative to ``/data`` (such as
+        ``/dataset4.csv``), each mapped to the dataset identifier it belongs
+        to and the file served; by default none.
     :param debug: Whether Starlette debug responses are enabled for unexpected
         failures. Starlette's debug page renders request data, so this is for
         development only.
     :return: Mountable serving application with the provider on ``app.state``.
-    :raises TypeError: If ``provider`` is not a [``Tier2Provider``][mc_server.tier2.provider.Tier2Provider].
+    :raises TypeError: If ``provider`` is not a [``Tier2Provider``][mc_server.tier2.provider.Tier2Provider],
+        or an entry of ``data_files`` is malformed.
+    :raises ValueError: If a ``data_files`` path is not a single absolute path.
     :raises RuntimeError: If the packaged contract uses an unsupported construct.
     """
     if not isinstance(provider, Tier2Provider):
         raise TypeError("provider must be a Tier2Provider")
+    data_plane = data_plane_app(provider, data_files or {})
+    app = compose_asgi_apps(
+        [ASGIAppMount(DATA_PLANE_PATH, data_plane)], root=ASGIAppMount("/", _dsp_app(provider, debug=debug))
+    )
+    app.state.dsp_provider = provider
+    return app
+
+
+def _dsp_app(provider: Tier2Provider, *, debug: bool) -> ServeApp:
+    """Create the DSP endpoints of [``create_tier2_app``][mc_server.tier2.api.create_tier2_app], without the data plane."""
 
     @asynccontextmanager
     async def lifespan(_app: ServeApp):
@@ -413,7 +445,6 @@ def create_tier2_app(provider: Tier2Provider, *, debug: bool = False) -> ServeAp
         request_body_bytes=provider.limits["request_body_bytes"],
         error_response=boundary_error_response,
     )
-    app.state.dsp_provider = provider
     return app
 
 

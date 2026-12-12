@@ -382,13 +382,13 @@ def test_root_relative_distribution_urls_resolve_at_the_protocol_boundary() -> N
         "/files/dataset1.csv",
         "/files/dataset2.json",
         "https://partner.example/dsp/2025-1",
-        "/data/dataset4.csv",
+        "/dsp/data/dataset4.csv",
     }
     assert {dataset.distribution.access_url for dataset in provider.catalog.profile.datasets} == {
         "https://provider.example/files/dataset1.csv",
         "https://provider.example/files/dataset2.json",
         "https://partner.example/dsp/2025-1",
-        "https://provider.example/data/dataset4.csv",
+        "https://provider.example/dsp/data/dataset4.csv",
     }
 
 

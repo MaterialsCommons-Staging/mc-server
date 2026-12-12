@@ -25,7 +25,8 @@ from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError
 from mc_server.limits import Limits
 from mc_server.profiles import DCAT_AP_MEDIA_TYPE
 from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_data_plane_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app
+from mc_server.tier2.api import _dsp_app
 from mc_server.tier2.connector.service import HTTP_ENDPOINT_TYPE
 from mc_server.tier2.validation import mcdsp_contract
 
@@ -838,7 +839,7 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
             assert response.status_code == 200, response.text
             assert "cache-control" not in response.headers
         # The origin's discovery documents are public and briefly cacheable.
-        for path in ("/.well-known/mc-tier1", "/.well-known/dspace-version"):
+        for path in ("/.well-known/mc-tier1-version", "/.well-known/dspace-version"):
             discovery = harness.client.get(path, headers=garbage)
             assert discovery.status_code == 200
             assert discovery.headers["cache-control"] == "public, max-age=60"
@@ -855,7 +856,7 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
 def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry_only() -> None:
     with Harness() as harness:
         provider = harness.client.get("/dsp/.well-known/dspace-version").json()
-        tier1 = harness.client.get("/.well-known/mc-tier1").json()
+        tier1 = harness.client.get("/.well-known/mc-tier1-version").json()
     schema = "https://w3id.org/dspace/2025/1/common/protocol-version-schema.json"
     mcdsp_contract().validate(schema, provider)
     mcdsp_contract().validate(schema, tier1)
@@ -868,7 +869,7 @@ def test_version_discovery_advertises_the_session_protocol_on_the_provider_entry
 def test_the_origin_root_lists_only_the_dsp_provider_with_an_origin_relative_path() -> None:
     """RFC 8615 places well-known URIs at the origin root; the entry's ``<base>`` is the same as from ``/dsp``.
 
-    The Tier 1 catalogue makes no DSP conformance claim, so it is listed only at ``/.well-known/mc-tier1``.
+    The Tier 1 catalogue makes no DSP conformance claim, so it is listed only at ``/.well-known/mc-tier1-version``.
     """
     with Harness() as harness:
         connector_root = harness.client.get("/dsp/.well-known/dspace-version").json()
@@ -894,7 +895,7 @@ def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> No
         token = harness.token()
         pid = harness.negotiate(token)
         gated = harness.client.get(f"/dsp/2025-1/negotiations/{pid}", headers=_bearer(harness.token()))
-    app = create_tier2_app(harness.provider)
+    app = _dsp_app(harness.provider, debug=False)  # the DSP endpoints of create_tier2_app
     app.user_middleware.clear()
     with TestClient(app) as client:
         bare = client.get(f"/2025-1/negotiations/{pid}")
@@ -1520,7 +1521,7 @@ OFFER4: dict[str, JsonValue] = {
     "target": DATASET4,
     "permission": [{"action": "use"}],
 }
-DATA_PATH = "/data/dataset4.csv"
+DATA_PATH = "/dsp/data/dataset4.csv"
 _DATA_REALM = 'Bearer realm="tag:materialscommons.eu,2026:dsp/prototype-data-plane"'
 _DENIED = (
     401,
@@ -1631,9 +1632,9 @@ def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
                 ),
             ),
             ("GET", DATA_PATH, [("Authorization", f"Bearer {credential}x")], _DENIED),
-            ("GET", "/data/unknown.csv", [("Authorization", f"Bearer {credential}")], _DENIED),
-            ("GET", "/data/", [("Authorization", f"Bearer {credential}")], _DENIED),
-            ("GET", "/data/unknown.csv", [], required),
+            ("GET", "/dsp/data/unknown.csv", [("Authorization", f"Bearer {credential}")], _DENIED),
+            ("GET", "/dsp/data/", [("Authorization", f"Bearer {credential}")], _DENIED),
+            ("GET", "/dsp/data/unknown.csv", [], required),
         ]
         for method, path, headers, (status, challenge) in cases:
             response = harness.client.request(method, path, headers=headers)
@@ -1642,12 +1643,12 @@ def test_the_data_plane_answers_as_an_rfc6750_protected_resource() -> None:
             assert response.headers["x-content-type-options"] == "nosniff"
             assert response.json()["error"]
         # A path holding a control character never reaches the data plane: the request boundary answers it.
-        stopped = harness.client.get("/data/dataset4.csv%0A", headers=_bearer(credential))
+        stopped = harness.client.get("/dsp/data/dataset4.csv%0A", headers=_bearer(credential))
         assert (stopped.status_code, stopped.text, stopped.headers.get("www-authenticate")) == (404, "Not Found", None)
         # A credential that grants nothing here looks the same on a known and an unknown path.
-        assert _wire(_pull(harness, "x" * 43)) == _wire(_pull(harness, "x" * 43, "/data/unknown.csv"))
-        assert _wire(_pull(harness, credential, "/data/unknown.csv")) == _wire(_pull(harness, "x" * 43))
-        for path in (DATA_PATH, "/data/unknown.csv"):
+        assert _wire(_pull(harness, "x" * 43)) == _wire(_pull(harness, "x" * 43, "/dsp/data/unknown.csv"))
+        assert _wire(_pull(harness, credential, "/dsp/data/unknown.csv")) == _wire(_pull(harness, "x" * 43))
+        for path in (DATA_PATH, "/dsp/data/unknown.csv"):
             refused = harness.client.post(path, headers=_bearer(credential))
             assert refused.status_code == 405 and refused.headers["allow"] == "GET, HEAD"
             assert refused.headers["cache-control"] == "no-store"
@@ -1757,7 +1758,7 @@ def test_the_credential_ends_with_the_session_or_the_datasets_publication(change
                     distribution = (
                         DatasetDistribution(access_url="/files/dataset4.csv")
                         if change == "downloadable"
-                        else DatasetDistribution(access_url="/data/dataset4.json")
+                        else DatasetDistribution(access_url="/dsp/data/dataset4.json")
                     )
                     item = MCDSPPublicationRecord(
                         dataset=MCDSPDatasetPublication(
@@ -1881,7 +1882,7 @@ def test_a_credential_grants_only_its_own_agreements_dataset() -> None:
                         "A second negotiated-access dataset.",
                         f"{BASE}/participants/example",
                         "Materials Commons prototype publisher",
-                        (DatasetDistribution(access_url="/data/other.csv"),),
+                        (DatasetDistribution(access_url="/dsp/data/other.csv"),),
                     ),
                     license="http://creativecommons.org/licenses/by/4.0/",
                     access_service_id=provider.config.service_id,
@@ -1892,9 +1893,9 @@ def test_a_credential_grants_only_its_own_agreements_dataset() -> None:
         _negotiated_transfer(harness, token)
         credential = _credential(harness, "p1")
         files = {"/dataset4.csv": (DATASET4, DATASET4_FILE), "/other.csv": (other, DATASET4_FILE)}
-        with TestClient(create_tier2_data_plane_app(provider, files)) as client:
-            own = client.get("/dataset4.csv", headers=_bearer(credential))
-            foreign = client.get("/other.csv", headers=_bearer(credential))
+        with TestClient(create_tier2_app(provider, data_files=files)) as client:
+            own = client.get("/data/dataset4.csv", headers=_bearer(credential))
+            foreign = client.get("/data/other.csv", headers=_bearer(credential))
         assert own.status_code == 200
         assert _denied(foreign)
 
@@ -1945,6 +1946,6 @@ def test_the_data_plane_closes_websockets_and_resolves_paths_under_a_root_path()
         _negotiated_transfer(harness, token)
         credential = _credential(harness, "p1")
         assert client.get(DATA_PATH, headers=_bearer(credential)).content == DATASET4_FILE.read_bytes()
-        assert _denied(client.get("/data/unknown.csv", headers=_bearer(credential)))
+        assert _denied(client.get("/dsp/data/unknown.csv", headers=_bearer(credential)))
         with pytest.raises(WebSocketDisconnect), client.websocket_connect(DATA_PATH) as socket:
             socket.receive_text()

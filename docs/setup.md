@@ -60,7 +60,7 @@ show each kind of publication:
   with a service record for that connector. It appears only in the Tier 2
   catalogue.
 - `dataset4`: a dataset served only to a started transfer by this provider's
-  data plane under `/data` (see [Negotiated-access dataset](data-plane.md)). It
+  data plane under `/dsp/data` (see [Negotiated-access dataset](data-plane.md)). It
   appears only in the Tier 2 catalogue.
 
 To publish a file of your own for download:
@@ -94,8 +94,8 @@ To publish a file of your own for download:
 
 To publish a dataset obtained only through this provider's connector, publish
 it with `access_service_id=f"{base_url}/services/dsp"` and an access URL under
-`/data`, and map that path to the dataset and its file in `data_plane_files`
-in `prototype_app`, as for `dataset4`.
+`/dsp/data`, and map that path, relative to `/dsp/data`, to the dataset and its
+file in `data_plane_files` in `prototype_app`, as for `dataset4`.
 
 The tests and the TCK fixture expect the four examples, so keep them when you
 run `make test` or `make validate`.
@@ -180,12 +180,11 @@ finds exactly one of each:
 | Tier | Reads from the store | Build | Mount |
 | --- | --- | --- | --- |
 | 1 | The catalogue whose access service claims the Tier 1 profile, of the datasets with no access service | [`create_tier1_app`][mc_server.tier1.api.create_tier1_app] | The path of the service's endpoint URL without `/2025-1`, such as `/mc-tier1` |
-| | | [`create_tier1_discovery_app`][mc_server.tier1.api.create_tier1_discovery_app] | `/.well-known/mc-tier1`, in the origin application |
+| | | [`create_tier1_discovery_app`][mc_server.tier1.api.create_tier1_discovery_app] | `/.well-known/mc-tier1-version`, in the origin application |
 | 0 | The same Tier 1 catalogue, and the DCAT-AP companion service, which claims the Tier 0 profile and DCAT-AP 3.0.1 | [`create_tier0_app`][mc_server.tier0.app.create_tier0_app] | The path of the companion's endpoint URL |
-| | | [`create_tier0_discovery_app`][mc_server.tier0.app.create_tier0_discovery_app] | `/.well-known/mc-dcat-ap`, in the origin application |
-| 2 | The catalogue whose access service claims DSP, of every dataset | A [`Tier2Provider`][mc_server.tier2.provider.Tier2Provider]; [`create_tier2_app`][mc_server.tier2.api.create_tier2_app] | The path of the service's endpoint URL without `/2025-1`, such as `/dsp` |
+| | | [`create_tier0_discovery_app`][mc_server.tier0.app.create_tier0_discovery_app] | `/.well-known/mc-dcat-ap-version`, in the origin application |
+| 2 | The catalogue whose access service claims DSP, of every dataset | A [`Tier2Provider`][mc_server.tier2.provider.Tier2Provider]; [`create_tier2_app`][mc_server.tier2.api.create_tier2_app], which also serves the provider's data plane at `/data`, for datasets obtained only through the provider | The path of the service's endpoint URL without `/2025-1`, such as `/dsp` |
 | | | [`create_tier2_discovery_app`][mc_server.tier2.api.create_tier2_discovery_app] | `/.well-known/dspace-version`, in the origin application |
-| | | [`create_tier2_data_plane_app`][mc_server.tier2.data_plane.create_tier2_data_plane_app], if a dataset is obtained only through the provider | The path its distributions' access URLs name, such as `/data` |
 
 The store holds
 [`MCDSPPublicationRecord`][mc_server.publications.MCDSPPublicationRecord]s,

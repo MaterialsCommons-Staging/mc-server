@@ -37,7 +37,7 @@ def create_origin_app(apps: Iterable[ServeApp]) -> ServeApp:
     Each application serves the paths of its own routes, which must all be
     fixed paths, without parameters or mounts, such as
     [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]
-    at ``/.well-known/mc-tier1``. A request for one of them reaches that
+    at ``/.well-known/mc-tier1-version``. A request for one of them reaches that
     application unchanged, with any method; any other path answers the plain
     ``404``, and a trailing-slash variant is not redirected. Each application's
     lifespan runs while the combined application's does, in the order given.

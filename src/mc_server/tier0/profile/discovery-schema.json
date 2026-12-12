@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0/schema/discovery",
   "title": "Materials Commons DCAT-AP Tier 0 well-known discovery document",
-  "description": "The /.well-known/mc-dcat-ap document (Tier 0 Section 6.2). Unknown members are allowed and ignored by clients.",
+  "description": "The /.well-known/mc-dcat-ap-version document (Tier 0 Section 6.2). Unknown members are allowed and ignored by clients.",
   "type": "object",
   "required": ["services"],
   "properties": {

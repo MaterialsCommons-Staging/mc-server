@@ -34,7 +34,7 @@ from mc_server.limits import Limits, resolve_limits
 
 from .validation import tier1_contract
 
-TIER1_DISCOVERY_PATH = "/.well-known/mc-tier1"
+TIER1_DISCOVERY_PATH = "/.well-known/mc-tier1-version"
 """The origin path of Tier 1 version discovery."""
 
 type OwnProcess = Callable[[], tuple[str, str]]
@@ -270,7 +270,7 @@ def create_tier1_app(
     packaged two-operation Tier 1 contract; there are no negotiation or
     transfer routes, and no version discovery: Tier 1 makes no DSP conformance
     claim, so [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]
-    publishes the catalogue's version document at ``/.well-known/mc-tier1``
+    publishes the catalogue's version document at ``/.well-known/mc-tier1-version``
     instead. Requests that reach no operation answer with DSP JSON error
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
@@ -350,7 +350,7 @@ def origin_version_document(document: Mapping[str, JsonValue], mount: str) -> di
 
 
 def create_tier1_discovery_app(store: EntryStore) -> ServeApp:
-    """Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1``.
+    """Create the application answering Tier 1 version discovery of a store at ``/.well-known/mc-tier1-version``.
 
     The document lists the store's Tier 1 catalogue (see
     [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]), its

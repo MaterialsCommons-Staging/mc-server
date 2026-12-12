@@ -43,7 +43,7 @@ serves answers `404` without reading one. A body nesting
 deeper than `json_depth`, or holding a non-finite number or a lone surrogate,
 answers `400`. No application redirects a trailing slash, so no response
 builds a `Location` from the request's `Host`. The one redirect is a bare
-mount path (`/dsp`, `/mc-tier1`, `/files`, `/data`, `/mc-dcat-ap/prototype`):
+mount path (`/dsp`, `/mc-tier1`, `/files`, `/dsp/data`, `/mc-dcat-ap/prototype`):
 it answers `307` to the same path with `/`, a relative target made of the
 deployment's `root_path` and the configured mount path only, without the
 request's query. In the session application these

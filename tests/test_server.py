@@ -166,7 +166,7 @@ def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls(
 
 def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
     with TestClient(create_prototype_app("https://provider.example")) as client:
-        version = client.get("/.well-known/mc-tier1")
+        version = client.get("/.well-known/mc-tier1-version")
         dsp = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request())
         alternate = client.post(
             "/mc-tier1/2025-1/catalog/request",
@@ -179,7 +179,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         assert {key: value for key, value in dsp.json().items() if key != "@context"} == {
             key: value for key, value in dcat.json().items() if key != "@context"
         }
-        discovery = client.get("/.well-known/mc-dcat-ap")
+        discovery = client.get("/.well-known/mc-dcat-ap-version")
         assert discovery.status_code == 200
         [entry] = discovery.json()["services"]
         companion = next(service for service in dcat.json()["service"] if service["@id"] == entry["serviceId"])
@@ -235,7 +235,7 @@ def test_split_catalogue_serves_tier1_at_its_own_root() -> None:
                 },
             ]
         }
-        assert client.get("/.well-known/mc-tier1").json() == {
+        assert client.get("/.well-known/mc-tier1-version").json() == {
             "protocolVersions": [
                 {
                     "version": "2025-1",
@@ -245,7 +245,7 @@ def test_split_catalogue_serves_tier1_at_its_own_root() -> None:
                 }
             ]
         }
-        for nowhere_else in ("/mc-tier1/.well-known/dspace-version", "/mc-tier1/.well-known/mc-tier1"):
+        for nowhere_else in ("/mc-tier1/.well-known/dspace-version", "/mc-tier1/.well-known/mc-tier1-version"):
             assert client.get(nowhere_else).status_code == 404
         tier2 = client.post("/dsp/2025-1/catalog/request", json=_catalog_request())
         tier1 = client.post("/mc-tier1/2025-1/catalog/request", json=_catalog_request())
@@ -278,7 +278,7 @@ def test_split_catalogue_serves_tier1_at_its_own_root() -> None:
         assert "dcat:downloadURL" in dataset["distribution"][0]
     # dataset4 is held here but obtained only through this connector: its access URL is the data plane.
     [distribution] = catalogue["dataset"][3]["distribution"]
-    assert distribution["dcat:accessURL"] == {"@id": f"{base}/data/dataset4.csv"}
+    assert distribution["dcat:accessURL"] == {"@id": f"{base}/dsp/data/dataset4.csv"}
     assert "dcat:downloadURL" not in distribution
     assert distribution["accessService"] == own
 

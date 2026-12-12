@@ -80,7 +80,7 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
         root=ASGIAppMount("/", create_origin_app([create_tier1_discovery_app(store)])),
     )
     with TestClient(app, base_url=BASE) as client:
-        version = client.get("/.well-known/mc-tier1").json()
+        version = client.get("/.well-known/mc-tier1-version").json()
         catalogue_response = client.post("/mc-tier1/2025-1/catalog/request", json=REQUEST)
         # No DSP conformance claim without Tier 2: no DSP version discovery anywhere.
         for path in (
@@ -91,9 +91,9 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
             assert client.get(path).status_code == 404, path
         assert client.get("/files/d1.csv").content == DATASET1.read_bytes()
         assert client.post("/mc-anonymous-session").status_code == 404
-        assert client.get("/.well-known/mc-dcat-ap").status_code == 404
+        assert client.get("/.well-known/mc-dcat-ap-version").status_code == 404
         unrouted = client.get("/mc-tier1/2025-1/negotiations/x")
-        wrong_method = client.post("/.well-known/mc-tier1")
+        wrong_method = client.post("/.well-known/mc-tier1-version")
         assert wrong_method.status_code == 405
         assert set(wrong_method.headers["allow"].split(", ")) == {"GET", "HEAD"}
     assert version == {
@@ -116,9 +116,9 @@ def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_compani
     )
     with TestClient(app, base_url=BASE, follow_redirects=False) as client:
         dcat = client.get("/dcat-ap/")
-        discovery = client.get("/.well-known/mc-dcat-ap").json()
+        discovery = client.get("/.well-known/mc-dcat-ap-version").json()
         bare = client.get("/dcat-ap")
-        assert client.get("/.well-known/mc-tier1").status_code == 404
+        assert client.get("/.well-known/mc-tier1-version").status_code == 404
     assert dcat.status_code == 200
     # Tier 0 is the Tier 1 catalogue, even with Tier 1 not served.
     assert dcat.json()["@id"] == f"{BASE}/catalogues/c1"
@@ -198,8 +198,9 @@ def test_tier2_alone_serves_the_provider_with_whatever_authenticator_it_is_given
         assert client.post("/dsp/2025-1/catalog/request", json=REQUEST).status_code == 200
         # Nothing issues credentials unless the startup serves it, and Tier 1 only if built.
         assert client.post("/mc-anonymous-session").status_code == 404
-        assert client.get("/.well-known/mc-tier1").status_code == 404
-        assert client.get("/data/anything").status_code == 404
+        assert client.get("/.well-known/mc-tier1-version").status_code == 404
+        # The provider serves its data plane below its own mount.
+        assert client.get("/dsp/data/anything").status_code == 401
         assert client.get("/dsp/2025-1/negotiations/x").status_code == 401
     assert entry["path"] == "/dsp/2025-1"
     assert entry["auth"] == sessions.auth
@@ -341,4 +342,4 @@ def test_tier0_discovery_declares_only_a_companion_the_catalogue_lists_for_every
     )
     discovery = create_origin_app([create_tier0_discovery_app(store)])
     with TestClient(discovery, raise_server_exceptions=False) as client:
-        assert client.get("/.well-known/mc-dcat-ap").status_code == 500
+        assert client.get("/.well-known/mc-dcat-ap-version").status_code == 500

@@ -222,7 +222,7 @@ def create_tier0_app(store: EntryStore) -> ServeApp:
 
 
 def create_tier0_discovery_app(store: EntryStore) -> ServeApp:
-    """Create the application answering Tier 0 discovery of a store at ``/.well-known/mc-dcat-ap``.
+    """Create the application answering Tier 0 discovery of a store at ``/.well-known/mc-dcat-ap-version``.
 
     The document declares the catalogue of
     [``create_tier0_app``][mc_server.tier0.app.create_tier0_app] at its
@@ -242,7 +242,7 @@ def create_tier0_discovery_app(store: EntryStore) -> ServeApp:
 def create_discovery_app(
     service: DcatAPDiscoveryService | DcatAPDiscoveryServiceFactory,
 ) -> ServeApp:
-    """Serve the Tier 0 ``discovery`` operation, ``/.well-known/mc-dcat-ap``, for one catalogue.
+    """Serve the Tier 0 ``discovery`` operation, ``/.well-known/mc-dcat-ap-version``, for one catalogue.
 
     The answers follow [``create_dcat_ap_get_app``][mc_server.tier0.app.create_dcat_ap_get_app],
     with ``application/json`` and no profile ``Link``.

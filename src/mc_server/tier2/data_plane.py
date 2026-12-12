@@ -8,6 +8,32 @@ file to a request presenting that credential as ``Authorization: Bearer
 [``authorize_data_access``][mc_server.tier2.connector.service.ConnectorService.authorize_data_access]).
 It is neither a DSP endpoint nor a Tier 1 distribution: failures answer as an
 RFC 6750 protected resource.
+
+[``create_tier2_app``][mc_server.tier2.api.create_tier2_app] serves the data
+plane at [``DATA_PLANE_PATH``][mc_server.tier2.data_plane.DATA_PLANE_PATH],
+``/data`` below the provider's mount, beside the DSP endpoints. Requests are
+answered by exact path, relative to ``/data``; there is no directory listing
+and no path resolution. ``GET`` and ``HEAD`` need exactly one
+``Authorization: Bearer <credential>`` that the connector accepts for the
+requested dataset; a WebSocket connection is closed at once. Every response
+carries ``Cache-Control: no-store`` and ``X-Content-Type-Options: nosniff``,
+and failures answer as an RFC 6750 protected resource with a ``Bearer``
+challenge whose realm is
+[``DATA_PLANE_REALM``][mc_server.tier2.data_plane.DATA_PLANE_REALM]:
+
+- other methods: ``405`` with ``Allow: GET, HEAD``, on every path below
+  ``/data``;
+- no ``Authorization``, or another scheme: ``401``, no error code;
+- more than one ``Authorization``, or ``Bearer`` without a credential:
+  ``400`` ``invalid_request``;
+- a credential the connector does not accept for the path, for any reason,
+  including an unknown path: ``401`` ``invalid_token``, always the same
+  answer, so it reveals neither why nor which files exist;
+- an accepted request whose file cannot be read: ``500`` ``server_error``,
+  logged server-side.
+
+No response carries a value taken from the request: every error text and
+challenge is fixed server text.
 """
 
 import asyncio
@@ -27,6 +53,9 @@ from mc_server.publications import IANA_MEDIA_TYPE_CSV, IANA_MEDIA_TYPE_JSON
 from .provider import Tier2Provider
 
 _LOGGER = logging.getLogger(__name__)
+
+DATA_PLANE_PATH = "/data"
+"""Where the data plane is served, relative to the provider's mount."""
 
 DATA_PLANE_REALM = "tag:materialscommons.eu,2026:dsp/prototype-data-plane"
 """The ``realm`` of every data-plane challenge, distinct from the session realm."""
@@ -60,7 +89,7 @@ def _rfc6750(status_code: int, error: str, description: str) -> Response:
 
 
 class _DataPlane:
-    """Answer every request below the mount point; see [``create_tier2_data_plane_app``][mc_server.tier2.data_plane.create_tier2_data_plane_app]."""
+    """Answer every request below ``/data``; see [``mc_server.tier2.data_plane``][mc_server.tier2.data_plane]."""
 
     def __init__(self, provider: Tier2Provider, files: Mapping[str, tuple[str, Path]]) -> None:
         self.provider = provider
@@ -121,36 +150,13 @@ class _DataPlane:
         return response
 
 
-def create_tier2_data_plane_app(provider: Tier2Provider, files: Mapping[str, tuple[str, Path]]) -> ServeApp:
-    """Create the data plane serving files of datasets obtainable only through ``provider``.
-
-    Requests are answered by exact path, relative to the mount point; there is
-    no directory listing and no path resolution. ``GET`` and ``HEAD`` need
-    exactly one ``Authorization: Bearer <credential>`` that the connector
-    accepts for the requested dataset; a WebSocket connection is closed at
-    once. Every response carries ``Cache-Control: no-store`` and
-    ``X-Content-Type-Options: nosniff``, and failures answer as an RFC 6750 protected resource with a
-    ``Bearer`` challenge whose realm is
-    [``DATA_PLANE_REALM``][mc_server.tier2.data_plane.DATA_PLANE_REALM]:
-
-    - other methods: ``405`` with ``Allow: GET, HEAD``, on every path below
-      the mount point;
-    - no ``Authorization``, or another scheme: ``401``, no error code;
-    - more than one ``Authorization``, or ``Bearer`` without a credential:
-      ``400`` ``invalid_request``;
-    - a credential the connector does not accept for the path, for any reason,
-      including an unknown path: ``401`` ``invalid_token``, always the same
-      answer, so it reveals neither why nor which files exist;
-    - an accepted request whose file cannot be read: ``500`` ``server_error``,
-      logged server-side.
-
-    No response carries a value taken from the request: every error text and
-    challenge is fixed server text.
+def data_plane_app(provider: Tier2Provider, files: Mapping[str, tuple[str, Path]]) -> ServeApp:
+    """Create the data plane that [``create_tier2_app``][mc_server.tier2.api.create_tier2_app] serves at ``/data``.
 
     :param provider: Provider whose connector issues and checks the credentials.
-    :param files: Mount-relative request paths (such as ``/dataset4.csv``),
+    :param files: Request paths relative to ``/data`` (such as ``/dataset4.csv``),
         each mapped to the dataset identifier it belongs to and the file served.
-    :return: Mountable serving application.
+    :return: The data-plane application.
     :raises TypeError: If ``provider`` is not a [``Tier2Provider``][mc_server.tier2.provider.Tier2Provider] or an
         entry of ``files`` is malformed.
     :raises ValueError: If a path is not a single absolute path.
@@ -170,4 +176,4 @@ def create_tier2_data_plane_app(provider: Tier2Provider, files: Mapping[str, tup
     return app
 
 
-__all__ = ["DATA_PLANE_REALM", "create_tier2_data_plane_app"]
+__all__ = ["DATA_PLANE_PATH", "DATA_PLANE_REALM", "data_plane_app"]

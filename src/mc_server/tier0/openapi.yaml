@@ -11,7 +11,7 @@ info:
     served as a static file: nothing in it depends on the request beyond
     conditional and content negotiation headers.
 paths:
-  /.well-known/mc-dcat-ap:
+  /.well-known/mc-dcat-ap-version:
     get:
       operationId: discovery
       summary: Tier 0 well-known discovery (Section 6).

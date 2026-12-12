@@ -56,7 +56,8 @@ from mc_server.publications import (
 )
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
-from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_data_plane_app, create_tier2_discovery_app
+from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_discovery_app
+from mc_server.tier2.data_plane import DATA_PLANE_PATH
 
 # The example data files, in the datasets/ directory next to this file.
 DATASETS = Path(__file__).resolve().parent / "datasets"
@@ -78,7 +79,6 @@ TIER0_PATH = "/mc-dcat-ap/prototype"
 TIER1_PATH = "/mc-tier1"
 TIER2_PATH = "/dsp"
 FILES_PATH = "/files"
-DATA_PLANE_PATH = "/data"
 
 
 def file_distribution(access_url: str, path: Path) -> DatasetDistribution:
@@ -154,7 +154,8 @@ def prototype_store(base_url: str) -> EntryStore:
     )
 
     # dataset4: obtained only through this provider's own DSP connector. After
-    # a transfer starts, this provider's data plane serves the file from /data.
+    # a transfer starts, the provider's data plane serves the file, below the
+    # provider's mount at TIER2_PATH.
     dataset4 = Dataset(
         id=f"{base_url}/datasets/dataset4",
         title="Negotiated-access example",
@@ -164,7 +165,7 @@ def prototype_store(base_url: str) -> EntryStore:
         ),
         publisher_id=participant_id,
         publisher_name=PUBLISHER_NAME,
-        distributions=(file_distribution(f"{DATA_PLANE_PATH}/dataset4.csv", DATASET4),),
+        distributions=(file_distribution(f"{TIER2_PATH}{DATA_PLANE_PATH}/dataset4.csv", DATASET4),),
     )
     store.save(
         MCDSPPublicationRecord(
@@ -298,8 +299,7 @@ def prototype_app(
     mounts = [
         ASGIAppMount(TIER0_PATH, create_tier0_app(store)),
         ASGIAppMount(TIER1_PATH, create_tier1_app(store, limits=limits)),
-        ASGIAppMount(TIER2_PATH, create_tier2_app(provider)),
-        ASGIAppMount(DATA_PLANE_PATH, create_tier2_data_plane_app(provider, data_plane_files)),
+        ASGIAppMount(TIER2_PATH, create_tier2_app(provider, data_files=data_plane_files)),
         ASGIAppMount(FILES_PATH, create_file_map_app(public_files)),
     ]
 
@@ -307,8 +307,8 @@ def prototype_app(
     # and the anonymous-session protocol.
     origin = create_origin_app(
         [
-            create_tier0_discovery_app(store),  # Tier 0: /.well-known/mc-dcat-ap
-            create_tier1_discovery_app(store),  # Tier 1: /.well-known/mc-tier1
+            create_tier0_discovery_app(store),  # Tier 0: /.well-known/mc-dcat-ap-version
+            create_tier1_discovery_app(store),  # Tier 1: /.well-known/mc-tier1-version
             create_tier2_discovery_app(provider),  # Tier 2: /.well-known/dspace-version
             # /.well-known/mc-anonymous-session-version, and the token endpoint /mc-anonymous-session
             create_anonymous_session_app(sessions, limits=limits),
