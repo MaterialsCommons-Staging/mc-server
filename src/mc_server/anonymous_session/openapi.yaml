@@ -1,21 +1,43 @@
 openapi: 3.1.0
 info:
-  title: Materials Commons prototype anonymous-session endpoint
+  title: Materials Commons prototype anonymous-session protocol
   version: "1"
   description: >-
     Issues bearer tokens of the anonymous-session protocol
-    tag:materialscommons.eu,2026:dsp/prototype-anonymous-session, version 1,
-    which a DSP version-discovery entry advertises in its auth member. The
-    path is relative to that DSP version-discovery root: a client finds the
-    endpoint at <root>/session, outside the versioned DSP paths. The token
-    is sent as "Authorization: Bearer <access_token>" on the DSP negotiation
-    and transfer requests of the provider. The field names are those of an
-    OAuth 2.0 token response, but this is not an OAuth 2.0 token endpoint.
-    Any method but POST answers 405 with "Allow: POST", and an unknown path
-    404, both with the error object. Every response carries
-    "Cache-Control: no-store".
+    tag:materialscommons.eu,2026:dsp/prototype-anonymous-session, which a DSP
+    version-discovery entry advertises in its auth member, naming the version.
+    Paths are relative to the provider's origin. A client finds the token
+    endpoint through the well-known document
+    /.well-known/mc-anonymous-session-version: it selects the entry of the
+    advertised version and sends POST to the origin followed by that entry's
+    path. This implementation serves version 1 at /mc-anonymous-session. The
+    token is sent as "Authorization: Bearer <access_token>" on the DSP
+    negotiation and transfer requests of the provider. The field names are
+    those of an OAuth 2.0 token response, but this is not an OAuth 2.0 token
+    endpoint. A method a path does not offer answers 405 with Allow, and an
+    unknown path 404, both with the error object.
 paths:
-  /session:
+  /.well-known/mc-anonymous-session-version:
+    get:
+      operationId: version_discovery
+      summary: List the protocol versions served and where each token endpoint is.
+      responses:
+        '200':
+          description: The served versions, each with its token endpoint's path.
+          headers:
+            Cache-Control:
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                $ref: tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/version
+        '500':
+          description: An unexpected server failure, without detail.
+          content:
+            application/json:
+              schema:
+                $ref: tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error
+  /mc-anonymous-session:
     post:
       operationId: issue_session
       summary: Issue an anonymous-session bearer token.

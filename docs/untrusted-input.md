@@ -148,7 +148,7 @@ sessions with one waiting callback each, every one to a different host that
 never answers) a callback waits about `32 × 40` seconds, some 21 minutes.
 Callbacks to a host other sessions also use wait for that host's slots as
 well. Sessions are free to open, so a deployment should rate-limit
-`POST /dsp/session` per client at its reverse proxy, which alone knows the
+`POST /mc-anonymous-session` per client at its reverse proxy, which alone knows the
 client's address.
 
 ## Retention and eviction

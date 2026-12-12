@@ -11,6 +11,7 @@ from starlette.types import ASGIApp
 from startup_prototype import prototype_deployment
 
 from mc_server import create_app
+from mc_server.anonymous_session import AnonymousSessions
 from mc_server.tier1 import DSP_CONTEXT
 
 BASE = "https://localhost:8000"
@@ -47,10 +48,13 @@ async def prepare_app(directory: Path) -> ASGIApp:
         return await transport(url, document)
 
     # The TCK's callback listener is https://localhost:8443, a loopback address.
-    app = create_app(prototype_deployment(BASE), callback_sender=sender, allow_private_callback_addresses=True)
+    sessions = AnonymousSessions()
+    app = create_app(
+        prototype_deployment(BASE, sessions), callback_sender=sender, allow_private_callback_addresses=True
+    )
     connector = app.state.provider.connector
-    authorization = f"Bearer {app.state.sessions.issue()}"
-    identity = app.state.sessions.authenticate(authorization)
+    authorization = f"Bearer {sessions.issue()}"
+    identity = sessions.authenticate(authorization)
     assert identity is not None
     consumer = identity.party
     dataset = BASE + "/datasets/dataset1"

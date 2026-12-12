@@ -6,7 +6,9 @@ holds everything that is specific to the prototype, in three steps:
 1. ``prototype_store`` puts the example datasets, and the services they refer
    to, into an in-memory httk store.
 2. ``prototype_deployment`` describes what to serve: that store, its
-   catalogues, the tiers and the data files.
+   catalogues, the tiers and the data files, and how the Tier 2 provider
+   authenticates consumers: with anonymous sessions, whose endpoints it serves
+   alongside.
 3. ``main`` hands the description to ``mc_server.serve``, which does the rest.
 
 To serve other datasets, edit the store here, or copy this file and build a
@@ -28,7 +30,14 @@ from pathlib import Path
 from httk.core import Dataset, DatasetDistribution, Service
 from httk.store import EntryStore
 
-from mc_server import CatalogueDescription, Deployment, serve
+from mc_server import CatalogueDescription, Deployment, Endpoint, Tier2Description, serve
+from mc_server.anonymous_session import (
+    SESSION_DISCOVERY_PATH,
+    SESSION_ENDPOINT_PATH,
+    AnonymousSessions,
+    create_anonymous_session_app,
+    session_error_response,
+)
 from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     IANA_MEDIA_TYPE_CSV,
@@ -159,10 +168,12 @@ def prototype_store(base_url: str) -> EntryStore:
     return store
 
 
-def prototype_deployment(base_url: str) -> Deployment:
-    """Describe the prototype server: its store, catalogues, tiers and data files.
+def prototype_deployment(base_url: str, sessions: AnonymousSessions | None = None) -> Deployment:
+    """Describe the prototype server: its store, catalogues, tiers, data files and sessions.
 
     :param base_url: Public HTTPS origin of the server.
+    :param sessions: The anonymous-session issuer; by default a new one with a
+        random key. Tests pass their own, to issue tokens themselves.
     :return: The description to hand to ``serve`` or ``create_app``.
     """
     base_url = base_url.rstrip("/")
@@ -202,15 +213,33 @@ def prototype_deployment(base_url: str) -> Deployment:
         "/dataset4.csv": (f"{base_url}/datasets/dataset4", DATASET4),
     }
 
+    # Consumers authenticate with anonymous sessions: a client discovers the
+    # token endpoint at /.well-known/mc-anonymous-session-version and gets a
+    # token from /mc-anonymous-session. The same issuer checks the tokens for
+    # the Tier 2 provider.
+    if sessions is None:
+        sessions = AnonymousSessions()
+    session_app = create_anonymous_session_app(sessions)
+    session_endpoints = [
+        Endpoint(SESSION_DISCOVERY_PATH, session_app, error_response=session_error_response),
+        Endpoint(SESSION_ENDPOINT_PATH, session_app, error_response=session_error_response),
+    ]
+
+    tier2 = Tier2Description(
+        catalogue=tier2_catalogue,
+        authenticator=sessions,
+        data_plane_files=data_plane_files,
+    )
+
     return Deployment(
         store=prototype_store(base_url),
         public_base_url=base_url,
         participant_id=f"{base_url}/participants/example",
         tiers={0, 1, 2},
         tier1=tier1_catalogue,
-        tier2=tier2_catalogue,
+        tier2=tier2,
         files=files,
-        data_plane_files=data_plane_files,
+        endpoints=session_endpoints,
     )
 
 

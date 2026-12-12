@@ -5,8 +5,10 @@ info:
   description: >-
     Provider-side DSP 2025-1 control plane, the Tier 1 catalogue endpoint plus contract negotiation and
     transfer. Every contract negotiation and transfer operation requires exactly one Authorization header
-    carrying an anonymous-session bearer token (Bearer scheme, issued by POST on the session endpoint, which is
-    the version-discovery root followed by /session). A missing, malformed, unrecognised or expired token
+    carrying a bearer token (Bearer scheme) of the authentication protocol that the provider's
+    version-discovery entry names in its auth member; this prototype's anonymous-session protocol announces
+    its token endpoint at /.well-known/mc-anonymous-session-version. A missing, malformed, unrecognised or
+    expired token
     answers 401 (more than one Authorization header, or a Bearer credential without a token, 400) with an RFC
     6750 WWW-Authenticate Bearer challenge and the operation's error document; an authenticated session
     addressing a process or agreement of another session, or an unknown one, gets 404 with the operation's error

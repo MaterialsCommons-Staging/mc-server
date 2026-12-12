@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/version",
+  "title": "Anonymous-session protocol versions",
+  "description": "The /.well-known/mc-anonymous-session-version document: each served version of the protocol, with the origin-relative path of its token endpoint.",
+  "type": "object",
+  "required": ["protocolVersions"],
+  "properties": {
+    "protocolVersions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["version", "path"],
+        "properties": {
+          "version": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "pattern": "^/[^?#]*$"}
+        }
+      }
+    }
+  }
+}

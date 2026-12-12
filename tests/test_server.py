@@ -194,7 +194,7 @@ def test_dsp_dcat_get_discovery_files_and_transfer_validation() -> None:
         assert "dspVersionDiscovery" not in entry
         assert client.get("/files/dataset1.csv").status_code == 200
         assert client.get("/files/dataset2.json").status_code == 200
-        token = client.post("/dsp/session").json()["access_token"]
+        token = client.post("/mc-anonymous-session").json()["access_token"]
         invalid_transfer = client.post(
             "/dsp/2025-1/transfers/request",
             json={
@@ -381,7 +381,7 @@ def test_tier0_service_without_explicit_datasets_follows_the_own_access_service(
 def test_offer_of_a_dataset_held_at_another_connector_is_refused() -> None:
     dataset = "https://provider.example/datasets/dataset3"
     with TestClient(create_prototype_app("https://provider.example")) as client:
-        token = client.post("/dsp/session").json()["access_token"]
+        token = client.post("/mc-anonymous-session").json()["access_token"]
         response = client.post(
             "/dsp/2025-1/negotiations/request",
             json={

@@ -280,13 +280,13 @@ def test_catalogue_and_session_responses_never_echo_the_request(harness: Harness
         m,
         200,
         "POST",
-        f"/dsp/session?{m('qname')}={m('qvalue')}",
+        f"/mc-anonymous-session?{m('qname')}={m('qvalue')}",
         json={m("sessionkey"): m("sessionvalue")},
         headers={"Authorization": f"Bearer {m('authorization')}", "Host": f"{m('host')}.example"},
     )
-    _expect(c, m, 405, "GET", f"/dsp/session?{m('qname')}={m('qvalue')}")
-    _expect(c, m, 404, "POST", f"/dsp/session/{m('sessionpath')}")
-    _expect(c, m, 404, "POST", f"/dsp/session%0A{m('sessionnl')}")
+    _expect(c, m, 405, "GET", f"/mc-anonymous-session?{m('qname')}={m('qvalue')}")
+    _expect(c, m, 404, "POST", f"/mc-anonymous-session/{m('sessionpath')}")
+    _expect(c, m, 404, "POST", f"/mc-anonymous-session%0A{m('sessionnl')}")
 
 
 def test_process_responses_never_echo_the_request_but_the_owners_own_consumer_pid(harness: Harness) -> None:
@@ -589,8 +589,8 @@ def test_ambient_request_headers_are_never_echoed_by_any_application(harness: Ha
         (405, "GET", "/mc-tier1/2025-1/catalog/request", {}),
         (200, "GET", f"/dsp/2025-1/catalog/datasets/{DATASET}", {}),
         (404, "GET", "/dsp/2025-1/nothing", {}),
-        (200, "POST", "/dsp/session", {}),
-        (405, "GET", "/dsp/session", {}),
+        (200, "POST", "/mc-anonymous-session", {}),
+        (405, "GET", "/mc-anonymous-session", {}),
         (401, "GET", "/dsp/2025-1/negotiations/x", {}),
         (404, "GET", "/dsp/2025-1/negotiations/x", {"headers": _bearer(token)}),
         (401, "GET", DATA_PATH, {}),

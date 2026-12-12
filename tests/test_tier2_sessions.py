@@ -108,7 +108,7 @@ class Harness:
         self.client.__exit__(*exc_info)
 
     def token(self) -> str:
-        response = self.client.post("/dsp/session")
+        response = self.client.post("/mc-anonymous-session")
         assert response.status_code == 200
         return response.json()["access_token"]
 
@@ -1262,9 +1262,8 @@ def test_control_characters_in_dsp_paths_answer_404_before_routing() -> None:
                 assert document["consumerPid"] == ""
                 assert response.headers["cache-control"] == "no-store"
         assert len(harness.provider.connector._state._negotiations) == negotiations
-        session = harness.client.post("/dsp/session%0A")
+        session = harness.client.post("/mc-anonymous-session%0A")
         assert session.status_code == 404
-        assert session.headers["content-type"] == "application/json"
         assert "access_token" not in session.text
 
 
@@ -1489,11 +1488,11 @@ def test_session_and_control_character_paths_are_route_relative_under_a_root_pat
         await harness.app(scope, receive, send)
 
     with TestClient(mounted, follow_redirects=False) as client:
-        issued = client.post("/dsp/session")
+        issued = client.post("/mc-anonymous-session")
         assert issued.status_code == 200, issued.text
         token = issued.json()["access_token"]
         assert harness.sessions.authenticate(f"Bearer {token}") is not None
-        assert client.post("/dsp/session%0A").status_code == 404
+        assert client.post("/mc-anonymous-session%0A").status_code == 404
         gated = client.get(f"/dsp/2025-1/negotiations/{MISSING}%0A", headers=_bearer(token))
         assert gated.status_code == 404
         assert gated.headers["cache-control"] == "no-store"

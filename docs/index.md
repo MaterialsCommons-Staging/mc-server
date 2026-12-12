@@ -39,13 +39,16 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   `dcat:downloadURL`, and the Tier 0 companion of the Tier 1 catalogue is not
   listed.
 - `mc_server.anonymous_session`: stateless anonymous-session bearer tokens and
-  the endpoint that issues them (`AnonymousSessions`,
-  `create_anonymous_session_app`). It knows nothing about DSP; the composed
-  server hands it to the provider as its authenticator.
+  the endpoints that announce and issue them (`AnonymousSessions`,
+  `create_anonymous_session_app`). It knows nothing about DSP, and the
+  composed server knows nothing about it: `startup_prototype.py` gives the
+  issuer to the Tier 2 provider as its authenticator and serves its endpoints
+  alongside.
 
 Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
-`tier2` and `anonymous_session` never import each other.
+`tier2` and `anonymous_session` never import each other, and `mc_server.server`
+imports no `anonymous_session`.
 
 [`mc_server.create_app`][mc_server.server.create_app] composes the tiers you
 select over the publications of an httk store (see
@@ -73,7 +76,8 @@ with its own `serviceId`:
   `{"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS",
   "serviceId": ...}`, its path relative to the origin and with no `auth`.
 
-The anonymous-session endpoint is at `/dsp/session`, and the complete Tier 1
+The anonymous-session token endpoint is at `/mc-anonymous-session`, announced
+by `/.well-known/mc-anonymous-session-version`, and the complete Tier 1
 catalogue under the DCAT-AP context is at `/mc-dcat-ap/prototype/` as the
 Tier 0 companion, announced by Tier 0 discovery at `/.well-known/mc-dcat-ap`.
 
@@ -81,9 +85,8 @@ DSP fixes only paths relative to a root that the deployment chooses: the version
 discovery `<root>/.well-known/dspace-version`, and each service's endpoints
 below `<root>` plus its version `path`. The Tier 1 specification likewise
 prescribes no path. `/dsp` is this server's DSP connector, which a future Tier
-3 would extend in place rather than add beside it. The session endpoint
-`<root>/session` lies outside these paths and is a convention of this
-prototype.
+3 would extend in place rather than add beside it. The anonymous-session
+protocol is this prototype's own, outside DSP, and its paths are its own.
 
 ### Departures from the tier specifications
 

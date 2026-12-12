@@ -93,8 +93,8 @@ To publish a file of your own for download:
 
 To publish a dataset obtained only through this provider's connector, publish
 it with `access_service_id=f"{base_url}/services/dsp"` and an access URL under
-`/data`, and map that path to the dataset and its file in `data_plane_files`,
-as for `dataset4`.
+`/data`, and map that path to the dataset and its file in the
+`data_plane_files` of the Tier 2 description, as for `dataset4`.
 
 The tests and the TCK fixture expect the four examples, so keep them when you
 run `make test` or `make validate`.
@@ -154,11 +154,33 @@ same application without running it, for tests or another ASGI server.
 | --- | --- |
 | `{1}` | The Tier 1 catalogue, its endpoints at `/mc-tier1/2025-1` and its discovery at `/.well-known/mc-tier1` |
 | `{0, 1}` | As `{1}`, plus the Tier 0 DCAT-AP catalogue and its well-known discovery at the origin root |
-| `{1, 2}` | The Tier 2 provider at `/dsp/2025-1`, with its catalogue of every dataset, contract negotiation, transfer, the anonymous-session endpoint `/dsp/session` and, given `data_plane_files`, the data plane under `/data`; and the Tier 1 catalogue of the Tier 1-conforming datasets at `/mc-tier1/2025-1` |
+| `{1, 2}` | The Tier 2 provider at `/dsp/2025-1`, with its catalogue of every dataset, contract negotiation, transfer and, given `data_plane_files`, the data plane under `/data`; and the Tier 1 catalogue of the Tier 1-conforming datasets at `/mc-tier1/2025-1` |
 | `{0, 1, 2}` | All of the above, as the prototype serves |
 
-With Tier 2, `tier2` describes the provider's own catalogue, and `tier1` the
-separate Tier 1 catalogue. Tier 0 needs exactly one DCAT-AP companion service
+With Tier 2, `tier2` is a [`Tier2Description`][mc_server.server.Tier2Description]:
+the provider's own catalogue (`tier1` describes the separate Tier 1
+catalogue), its data plane files, and a required `authenticator`, which turns
+each negotiation or transfer request's `Authorization` header into a consumer
+party (see [`ConsumerAuthenticator`][mc_server.tier2.authentication.ConsumerAuthenticator]).
+The server serves no way to obtain credentials itself. Whatever issues them
+goes in `endpoints`, a list of [`Endpoint`][mc_server.server.Endpoint]s, each
+an ASGI application at one exact origin-relative path, optionally with its own
+error format for the request boundary. `startup_prototype.py` connects the
+two with anonymous sessions:
+
+```python
+sessions = AnonymousSessions()
+session_app = create_anonymous_session_app(sessions)
+tier2 = Tier2Description(catalogue=tier2_catalogue, authenticator=sessions)
+endpoints = [
+    Endpoint(SESSION_DISCOVERY_PATH, session_app, error_response=session_error_response),
+    Endpoint(SESSION_ENDPOINT_PATH, session_app, error_response=session_error_response),
+]
+```
+
+`create_app` and `serve` take `utc_clock`, the provider's clock for agreement
+timestamps and authentication expiry; give it the authenticator's clock when
+that is not the system clock. Tier 0 needs exactly one DCAT-AP companion service
 record in the store (a `Service` conforming to both the Materials Commons Tier
 0 profile and DCAT-AP 3.0.1, as the prototype's): the Tier 0 catalogue is
 served at the path of its endpoint URL, which must lie on the public origin.

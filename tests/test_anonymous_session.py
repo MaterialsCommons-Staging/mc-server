@@ -14,6 +14,8 @@ from starlette.testclient import TestClient
 from mc_server.anonymous_session import (
     ANONYMOUS_SESSION_PROTOCOL,
     ANONYMOUS_SESSION_VERSION,
+    SESSION_DISCOVERY_PATH,
+    SESSION_ENDPOINT_PATH,
     AnonymousSessions,
     SessionChallenge,
     SessionIdentity,
@@ -230,7 +232,7 @@ def test_session_endpoint_issues_tokens_through_the_composed_app() -> None:
     app = create_prototype_app("https://provider.example", sessions=sessions)
     assert app.state.sessions is sessions
     with TestClient(app, follow_redirects=False) as client:
-        response = client.post("/dsp/session", content=b"ignored, not parsed")
+        response = client.post("/mc-anonymous-session", content=b"ignored, not parsed")
         assert response.status_code == 200
         assert response.headers["content-type"] == "application/json"
         assert response.headers["cache-control"] == "no-store"
@@ -241,36 +243,29 @@ def test_session_endpoint_issues_tokens_through_the_composed_app() -> None:
         assert document["expires_in"] == 86400
         assert sessions.authenticate(f"Bearer {document['access_token']}") is not None
         for method in ("GET", "PUT", "DELETE"):
-            refused = client.request(method, "/dsp/session")
+            refused = client.request(method, "/mc-anonymous-session")
             assert refused.status_code == 405
             assert refused.headers["content-type"] == "application/json"
             assert refused.headers["allow"] == "POST"
             assert refused.headers["cache-control"] == "no-store"
             assert refused.json() == {"error": "method_not_allowed"}
-        trailing = client.post("/dsp/session/")
+        trailing = client.post("/mc-anonymous-session/")
         assert trailing.status_code != 200
         assert "access_token" not in trailing.text
-        # A route pattern's "$" also matches before a final newline.
-        newline = client.post("/dsp/session%0A")
+        # A route pattern's "$" also matches before a final newline; the boundary refuses it before routing.
+        newline = client.post("/mc-anonymous-session%0A")
         assert newline.status_code == 404
-        assert newline.headers["content-type"] == "application/json"
         assert "access_token" not in newline.text
-
-
-def test_session_endpoint_guard_serves_only_the_exact_path() -> None:
-    """The placing route admits ``/dsp/session`` plus a final newline; the guard refuses it."""
-    from mc_server.server import _SessionEndpoint
-
-    async def unexpected(_scope: object, _receive: object, _send: object) -> None:
-        raise AssertionError("the session application must not be reached")
-
-    # The guard is only ever placed as a route endpoint, so it sees no lifespan scope.
-    client = TestClient(_SessionEndpoint(unexpected))  # type: ignore[arg-type]
-    for path in ("/dsp/session%0A", "/dsp/sessions", "/"):
-        response = client.post(path)
-        assert response.status_code == 404
-        assert response.headers["cache-control"] == "no-store"
-        assert response.json() == {"error": "not_found"}
+        discovery = client.get("/.well-known/mc-anonymous-session-version")
+        assert discovery.json() == {"protocolVersions": [{"version": "1", "path": "/mc-anonymous-session"}]}
+        assert discovery.headers["cache-control"] == "public, max-age=60"
+        not_get = client.post("/.well-known/mc-anonymous-session-version")
+        assert not_get.status_code == 405
+        assert set(not_get.headers["allow"].split(", ")) == {"GET", "HEAD"}
+        assert not_get.json() == {"error": "method_not_allowed"}
+        # The DSP provider's entry names the protocol and version the well-known document serves.
+        [provider] = client.get("/.well-known/dspace-version").json()["protocolVersions"]
+        assert provider["auth"] == {"protocol": ANONYMOUS_SESSION_PROTOCOL, "version": "1"}
 
 
 def test_session_app_answers_unexpected_failures_with_a_json_internal_error() -> None:
@@ -278,30 +273,30 @@ def test_session_app_answers_unexpected_failures_with_a_json_internal_error() ->
     app = create_anonymous_session_app(_sessions(clock))
     clock.now = START.replace(tzinfo=None)
     with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.post("/session")
+        response = client.post("/mc-anonymous-session")
         assert response.status_code == 500
         assert response.headers["content-type"] == "application/json"
         assert response.headers["cache-control"] == "no-store"
         assert response.json() == {"error": "internal_error"}
 
 
-def test_standalone_session_app_serves_its_contract_path_and_rejects_other_issuers() -> None:
-    """Standalone, the application answers ``/session`` below its ``root_path``, and nothing else."""
+def test_standalone_session_app_serves_its_contract_paths_and_rejects_other_issuers() -> None:
+    """Standalone, the application answers its two origin-relative paths, and nothing else."""
     with TestClient(create_anonymous_session_app(_sessions())) as client:
-        assert client.post("/session").status_code == 200
-        wrong_method = client.get("/session")
+        assert client.post(SESSION_ENDPOINT_PATH).status_code == 200
+        assert client.get(SESSION_DISCOVERY_PATH).status_code == 200
+        assert client.head(SESSION_DISCOVERY_PATH).content == b""
+        wrong_method = client.get(SESSION_ENDPOINT_PATH)
         assert wrong_method.status_code == 405
         assert wrong_method.headers["allow"] == "POST"
         assert wrong_method.json() == {"error": "method_not_allowed"}
-        for path in ("/", "/session/"):
+        for path in ("/", "/mc-anonymous-session/", "/session", "/dsp/session"):
             unrouted = client.post(path)
             assert unrouted.status_code == 404, path
             assert unrouted.headers["cache-control"] == "no-store"
             assert unrouted.json() == {"error": "not_found"}
         # httk-serve's guard answers a control character before routing; composed, the boundary answers first.
         assert client.post("/a%0Ab").status_code == 404
-    with TestClient(create_anonymous_session_app(_sessions()), root_path="/dsp") as client:
-        assert client.post("/dsp/session").status_code == 200
     with pytest.raises(TypeError):
         create_anonymous_session_app(object())  # type: ignore[arg-type]
 
@@ -309,14 +304,19 @@ def test_standalone_session_app_serves_its_contract_path_and_rejects_other_issue
 def test_the_contract_declares_the_endpoint_and_its_schemas() -> None:
     contract = session_contract()
     document = contract.document()
-    assert list(document["paths"]) == ["/session"]
-    assert list(document["paths"]["/session"]) == ["post"]
-    operation = document["paths"]["/session"]["post"]
+    assert list(document["paths"]) == [SESSION_DISCOVERY_PATH, SESSION_ENDPOINT_PATH]
+    assert list(document["paths"][SESSION_DISCOVERY_PATH]) == ["get"]
+    assert list(document["paths"][SESSION_ENDPOINT_PATH]) == ["post"]
+    operation = document["paths"][SESSION_ENDPOINT_PATH]["post"]
     assert "requestBody" not in operation
     assert set(operation["responses"]) == {"200", "400", "413", "500"}
     with TestClient(create_anonymous_session_app(_sessions())) as client:
-        issued = client.post("/session").json()
-        refused = client.get("/session").json()
+        issued = client.post(SESSION_ENDPOINT_PATH).json()
+        refused = client.get(SESSION_ENDPOINT_PATH).json()
+        versions = client.get(SESSION_DISCOVERY_PATH).json()
+    contract.validate("tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/version", versions)
+    # The well-known document points at the token endpoint the contract declares.
+    assert [entry["path"] for entry in versions["protocolVersions"]] == [SESSION_ENDPOINT_PATH]
     token_schema = "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/token-response"
     error_schema = "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session/schema/error"
     contract.validate(token_schema, issued)
@@ -334,7 +334,7 @@ def test_a_token_response_breaking_its_schema_is_never_sent() -> None:
             return "not base64url!"
 
     with TestClient(create_anonymous_session_app(Broken(key=KEY)), raise_server_exceptions=False) as client:
-        response = client.post("/session")
+        response = client.post(SESSION_ENDPOINT_PATH)
     assert response.status_code == 500
     assert response.json() == {"error": "internal_error"}
     assert "not base64url" not in response.text
@@ -361,3 +361,10 @@ def test_session_package_and_tier2_never_import_each_other() -> None:
     tier2 = _loaded_after_import("mc_server.tier2")
     assert "mc_server.tier2.provider" in tier2
     assert not {name for name in tier2 if name.startswith(("mc_server.anonymous_session", "mc_server.server"))}
+
+
+def test_the_server_composition_never_imports_the_session_package() -> None:
+    """The server serves Tier 2 with whatever authenticator the deployment brings; only a startup file connects them."""
+    server = _loaded_after_import("mc_server.server")
+    assert "mc_server.server" in server
+    assert not {name for name in server if name.startswith("mc_server.anonymous_session")}

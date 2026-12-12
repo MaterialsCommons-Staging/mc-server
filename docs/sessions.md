@@ -6,24 +6,27 @@ an agreement is the party that negotiated it, by a mechanism outside DSP
 of these public datasets have no prior relationship with the provider, so the
 provider issues anonymous session tokens over a public endpoint.
 
-- **Obtaining a token.** `POST /dsp/session`, with no authorization and any (or
-  no) body, returns `200` with `application/json`
-  `{"access_token": "...", "token_type": "Bearer", "expires_in": 86400}`,
-  `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The field names are borrowed from OAuth 2.0, but
-  this is not an OAuth 2.0 token endpoint. Clients find it by convention: it is
-  `<root>/session` for the version-discovery root `<root>` (here `/dsp`), outside
-  the versioned DSP paths. Other methods answer `405` with `Allow: POST`. The
-  endpoint is declared by an OpenAPI contract with JSON Schemas for its
-  responses; see [The session endpoint contract](#the-session-endpoint-contract).
 - **Discovery.** The provider's entry in `/dsp/.well-known/dspace-version`
   carries `"auth": {"protocol":
   "tag:materialscommons.eu,2026:dsp/prototype-anonymous-session", "version":
   "1"}`, as does the same entry at the origin root. The Tier 1 catalogue's
-  entry, in `/.well-known/mc-tier1`, carries no `auth`.
+  entry, in `/.well-known/mc-tier1`, carries no `auth`. A client that
+  implements the protocol then reads `/.well-known/mc-anonymous-session-version`
+  at the origin, `{"protocolVersions": [{"version": "1", "path":
+  "/mc-anonymous-session"}]}`, and selects the entry of the version named in
+  `auth`; its `path` is relative to the origin.
+- **Obtaining a token.** `POST /mc-anonymous-session`, with no authorization
+  and any (or no) body, returns `200` with `application/json`
+  `{"access_token": "...", "token_type": "Bearer", "expires_in": 86400}`,
+  `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The field
+  names are borrowed from OAuth 2.0, but this is not an OAuth 2.0 token
+  endpoint. Other methods answer `405` with `Allow: POST`. Both paths are
+  declared by an OpenAPI contract with JSON Schemas for their responses; see
+  [The session protocol contract](#the-session-protocol-contract).
 - **Using it.** Every request to a contract negotiation or transfer endpoint
   (`/dsp/2025-1/negotiations/...`, `/dsp/2025-1/transfers/...`) must carry exactly
   one `Authorization: Bearer <token>` field. Version discovery, the catalogue,
-  the dataset request and the session endpoint need none.
+  the dataset request and the session protocol's paths need none.
 - **Failures.** A request that authenticates no session gets an RFC 6750
   answer with a `WWW-Authenticate` challenge and the operation's DSP error
   document:
@@ -98,16 +101,21 @@ provider issues anonymous session tokens over a public endpoint.
   This mirrors how the Eclipse Dataspace Components connector ends a process
   whose termination message cannot be delivered.
 
-## The session endpoint contract
+## The session protocol contract
 
-The session endpoint is served from this OpenAPI contract, which ships with
-the `mc_server.anonymous_session` package (`session_contract()` loads it). Its
-path is relative to the DSP version-discovery root, so `/session` is served at
-`/dsp/session`. Every token response is checked against its schema before it is
-sent.
+The session discovery document and token endpoint are served from this
+OpenAPI contract, which ships with the `mc_server.anonymous_session` package
+(`session_contract()` loads it). Its paths are relative to the origin. Every
+response is checked against its schema before it is sent.
 
 ```yaml title="src/mc_server/anonymous_session/openapi.yaml"
 --8<-- "src/mc_server/anonymous_session/openapi.yaml"
+```
+
+The version document:
+
+```json title="src/mc_server/anonymous_session/schemas/version-schema.json"
+--8<-- "src/mc_server/anonymous_session/schemas/version-schema.json"
 ```
 
 The token response:

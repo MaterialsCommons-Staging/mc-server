@@ -33,7 +33,12 @@ from test_tier2_sessions import (
     _validated_error,
 )
 
-from mc_server.anonymous_session import AnonymousSessions, SessionIdentity, create_anonymous_session_app
+from mc_server.anonymous_session import (
+    AnonymousSessions,
+    SessionIdentity,
+    create_anonymous_session_app,
+    session_error_response,
+)
 from mc_server.boundary import RequestBoundary
 from mc_server.limits import DEFAULT_LIMITS, resolve_limits
 from mc_server.tier0 import create_dcat_ap_get_app, create_discovery_app
@@ -120,7 +125,10 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
     assert boundary.kwargs == {
         "request_body_bytes": DEFAULT_LIMITS["request_body_bytes"],
         "dsp_roots": ("/dsp", "/mc-tier1"),
-        "json_error_paths": ("/dsp/session",),
+        "error_responses": {
+            "/.well-known/mc-anonymous-session-version": session_error_response,
+            "/mc-anonymous-session": session_error_response,
+        },
     }
     create_prototype_app(BASE, allow_private_callback_addresses=True)
     assert posters[-1] == {"max_concurrency": 32, "max_concurrency_per_host": 4, "allow_private_addresses": True}
@@ -262,13 +270,15 @@ def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() 
         (over, 413, "content_too_large"),
         ([_JSON, ("Content-Length", "1x")], 400, "invalid_request"),
     ):
-        answer = _response(_drive(app, _scope("POST", "/dsp/session", headers), readable=False))
+        answer = _response(_drive(app, _scope("POST", "/mc-anonymous-session", headers), readable=False))
         assert answer[0] == status
         assert answer[1]["content-type"] == "application/json"
         assert answer[1]["cache-control"] == "no-store"
         assert json.loads(answer[2]) == {"error": error}
     # A streamed body is counted only as it is read; the session endpoint ignores its body.
-    streamed = _drive(app, _scope("POST", "/dsp/session", [("Transfer-Encoding", "chunked")]), [b"x" * 60, b"x" * 60])
+    streamed = _drive(
+        app, _scope("POST", "/mc-anonymous-session", [("Transfer-Encoding", "chunked")]), [b"x" * 60, b"x" * 60]
+    )
     assert _response(streamed)[0] == 200
     # At the limit the request goes through.
     body = json.dumps(_message("CatalogRequestMessage")).encode()
@@ -379,7 +389,9 @@ def test_the_boundary_drops_what_the_application_sends_after_the_limit() -> None
     with pytest.raises(ValueError):
         RequestBoundary(failing, request_body_bytes=1, dsp_roots=("/dsp/",))
     with pytest.raises(ValueError):
-        RequestBoundary(failing, request_body_bytes=1, json_error_paths=("dsp/session",))
+        RequestBoundary(failing, request_body_bytes=1, error_responses={"mc-anonymous-session": session_error_response})
+    with pytest.raises(TypeError):
+        RequestBoundary(failing, request_body_bytes=1, error_responses={"/x": "not callable"})  # type: ignore[dict-item]
 
 
 def _disconnecting(app: Any, scope: Scope) -> list[Message]:
@@ -897,7 +909,7 @@ _EVERY_APP_SLASH_PATHS = [
     "/dsp/2025-1/negotiations/request/",
     "/.well-known/mc-tier1/",
     "/mc-tier1/2025-1/catalog/request/",
-    "/dsp/session/",
+    "/mc-anonymous-session/",
     "/dsp/",
     "/mc-tier1/",
     "/files/",
@@ -976,7 +988,7 @@ _CONTROL_PATHS = [
     "/files/data%1Fset1.csv",
     "/data/dataset4.csv%0A",
     "/data%0A/dataset4.csv",
-    "/dsp/session%0A",
+    "/mc-anonymous-session%0A",
     "/dsp/.well-known/dspace-version%0A",
     "/dsp/2025-1/catalog/request%0A",
     "/dsp/2025-1/negotiations/request%0A",

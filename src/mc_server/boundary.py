@@ -4,13 +4,13 @@
 middleware that wraps the whole composed application, so it holds whatever the
 *httk-serve* release underneath does. Every answer it gives itself is fixed
 server text: a DSP error document of the path's area under the DSP roots, the
-``{"error"}`` object of a JSON endpoint such as the anonymous-session endpoint,
-and a plain-text response elsewhere.
+answer of an endpoint's own error format at its exact path, and a plain-text
+response elsewhere.
 """
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -32,15 +32,6 @@ _PLAIN = {
     413: "Content Too Large",
 }
 """The fixed plain-text bodies of the boundary's answers outside the DSP roots."""
-
-_JSON_ERRORS = {
-    400: "invalid_request",
-    404: "not_found",
-    413: "content_too_large",
-}
-"""The fixed ``error`` values of the boundary's answers at a JSON endpoint path."""
-
-_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,9 +68,9 @@ class RequestBoundary:
       application sends from then on is dropped, and whatever it raises is
       dropped too, logged at ``DEBUG`` only.
 
-    At a JSON endpoint path (``json_error_paths``, exact paths) the answer is
-    that endpoint's ``{"error": <fixed code>}`` object with
-    ``Cache-Control: no-store``. Under a DSP root (``dsp_roots``, the mount paths of DSP applications) the
+    At an endpoint path with an error format of its own (``error_responses``,
+    exact paths) the answer is that endpoint's response for the status. Under
+    a DSP root (``dsp_roots``, the mount paths of DSP applications) the
     answer is the DSP error document of the path's area: the uniform not-found
     document for a ``404``, and otherwise an ``invalid-message`` error, with
     empty process identifiers and ``Cache-Control: no-store`` in the
@@ -92,10 +83,11 @@ class RequestBoundary:
         ``request_body_bytes`` limit).
     :param dsp_roots: Mount paths of the DSP applications, such as ``/dsp`` and
         ``/mc-tier1``; a path belongs to the longest root it lies under.
-    :param json_error_paths: Exact paths of endpoints whose errors are
-        ``{"error"}`` objects, such as the anonymous-session endpoint
-        ``/dsp/session``; they take precedence over the DSP roots.
-    :raises TypeError: If ``request_body_bytes`` is not an ``int``.
+    :param error_responses: Exact paths of endpoints with an error format of
+        their own, each with a function building its fixed answer to a status
+        (``400``, ``404`` or ``413``); they take precedence over the DSP roots.
+    :raises TypeError: If ``request_body_bytes`` is not an ``int``, or an
+        ``error_responses`` value is not callable.
     :raises ValueError: If ``request_body_bytes`` is not positive, or a root or
         path is not a canonical absolute path.
     """
@@ -106,7 +98,7 @@ class RequestBoundary:
         *,
         request_body_bytes: int,
         dsp_roots: Sequence[str] = (),
-        json_error_paths: Sequence[str] = (),
+        error_responses: Mapping[str, Callable[[int], Response]] | None = None,
     ) -> None:
         if type(request_body_bytes) is not int:
             raise TypeError("request_body_bytes must be an int")
@@ -117,13 +109,16 @@ class RequestBoundary:
             not isinstance(root, str) or not root.startswith("/") or root == "/" or root.endswith("/") for root in roots
         ):
             raise ValueError("dsp_roots must be canonical absolute mount paths")
-        paths = tuple(json_error_paths)
+        endpoints = dict(error_responses or {})
         if any(
-            not isinstance(path, str) or not path.startswith("/") or path == "/" or path.endswith("/") for path in paths
+            not isinstance(path, str) or not path.startswith("/") or path == "/" or path.endswith("/")
+            for path in endpoints
         ):
-            raise ValueError("json_error_paths must be canonical absolute paths")
+            raise ValueError("error_responses must be keyed by canonical absolute paths")
+        if not all(callable(response) for response in endpoints.values()):
+            raise TypeError("error_responses must map paths to callables")
         self.app = app
-        self.json_error_paths = frozenset(paths)
+        self.error_responses = endpoints
         self.request_body_bytes = request_body_bytes
         self.dsp_roots = tuple(sorted(roots, key=len, reverse=True))
 
@@ -198,8 +193,9 @@ class RequestBoundary:
         ``path`` is the request path relative to the boundary's mount point; it
         selects the answer's style only and is never carried in it.
         """
-        if path in self.json_error_paths:
-            return JSONResponse({"error": _JSON_ERRORS[status]}, status_code=status, headers=_NO_STORE)
+        endpoint_error = self.error_responses.get(path)
+        if endpoint_error is not None:
+            return endpoint_error(status)
         for root in self.dsp_roots:
             if path == root or path.startswith(root + "/"):
                 document, headers = route_error_document(classify_route(path, root), status, code, reason)

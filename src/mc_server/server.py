@@ -13,8 +13,8 @@ served is a parameter; every tier builds on Tier 1:
   DSP ``/.well-known/dspace-version``.
 - With Tier 2: the DSP connector root ``/dsp``, with the Tier 2 provider at
   ``/dsp/2025-1``, whose catalogue holds every dataset of the store and which
-  adds contract negotiation and transfer bound to anonymous-session bearer
-  tokens issued by ``POST /dsp/session``. The provider's own data plane, if
+  adds contract negotiation and transfer, bound to the parties that the
+  deployment's authenticator identifies. The provider's own data plane, if
   given files, is at ``/data``.
 - With Tier 0: the Tier 0 DCAT-AP catalogue, a static-capable ``GET`` of the
   complete Tier 1 catalogue under the DCAT-AP context, at the path of the
@@ -26,14 +26,14 @@ origin root also answers DSP version discovery with the provider's entry, its
 path relative to the origin, as RFC 8615 places well-known URIs at the origin
 root.
 
-The session endpoint is ``<root>/session`` for the version-discovery root
-``<root>`` (``/dsp``); it lies outside the versioned DSP paths and needs no
-authorization.
+Further services, such as the endpoints of the protocol that issues the
+authenticator's credentials, are served as [``Endpoint``][mc_server.server.Endpoint]s
+at exact paths of their own; the server knows nothing about them beyond that.
 
 Every request first passes the [``RequestBoundary``][mc_server.boundary.RequestBoundary]:
 a decoded path containing a control character never reaches routing, and a
 request body over the ``request_body_bytes`` limit is refused, both answered
-at the session endpoint with its ``{"error"}`` object, otherwise under ``/dsp``
+at an endpoint in its own error format, under ``/dsp`` and ``/mc-tier1``
 with the DSP error document of the path's area, and elsewhere with fixed plain
 text. No response carries a value taken from the request;
 the single exception is a consumer's own ``consumerPid`` in the documents of its
@@ -45,6 +45,7 @@ request's ``Host``.
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -57,7 +58,6 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from mc_server.anonymous_session import AnonymousSessions, create_anonymous_session_app
 from mc_server.boundary import RequestBoundary
 from mc_server.limits import Limits, resolve_limits
 from mc_server.tier0 import (
@@ -71,15 +71,15 @@ from mc_server.tier1 import Tier1Config, create_tier1_app
 from mc_server.tier1.catalogue import CatalogService
 from mc_server.tier1.models import DcatDataServiceProfile
 from mc_server.tier2 import MCDSPProvider, create_data_plane_app, create_dsp_app
+from mc_server.tier2.authentication import ConsumerAuthenticator
 
 _DSP_MOUNT = "/dsp"
 _TIER1_MOUNT = "/mc-tier1"
-_SESSION_PATH = "/dsp/session"
 _FILES_MOUNT = "/files"
 _DATA_MOUNT = "/data"
-_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _VERSION_DISCOVERY_PATH = "/.well-known/dspace-version"
 _TIER1_DISCOVERY_PATH = "/.well-known/mc-tier1"
+_TIER0_DISCOVERY_PATH = "/.well-known/mc-dcat-ap"
 _TIERS = frozenset({0, 1, 2})
 
 
@@ -123,34 +123,18 @@ class CatalogueDescription:
         )
 
 
-def _route_path(scope: Scope) -> str:
-    """Return the request path relative to the application's mount point, as routing sees it."""
-    path: str = scope["path"]
-    root_path: str = scope.get("root_path", "")
-    if root_path and (path == root_path or path.startswith(root_path + "/")):
-        return path[len(root_path) :]
-    return path
+class _ExactEndpoint:
+    """Pass a request to an endpoint's ASGI application unchanged.
 
-
-class _SessionEndpoint:
-    """Serve the session application at exactly ``/dsp/session`` below the mount point.
-
-    The session application serves ``/session`` relative to its ``root_path``,
-    so it receives the DSP connector root ``/dsp`` added to the ``root_path``,
-    as a mount at ``/dsp`` would give it. The placing route also matches the
-    path followed by a newline, which a regular expression ``$`` admits; that
-    and any other path answer ``404``.
+    A route given a plain function takes it for a request handler, restricted
+    to ``GET``; given this object, it passes every method through as ASGI.
     """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if _route_path(scope) == _SESSION_PATH:
-            root_path = str(scope.get("root_path", "")) + _DSP_MOUNT
-            await self.app({**scope, "root_path": root_path}, receive, send)
-            return
-        await JSONResponse({"error": "not_found"}, status_code=404, headers=_NO_STORE)(scope, receive, send)
+        await self.app(scope, receive, send)
 
 
 class _OriginVersionDiscovery:
@@ -237,6 +221,58 @@ def _tier0_mount(catalogue: CatalogService, public_base_url: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class Tier2Description:
+    """Describe the Tier 2 DSP provider: its catalogue, how it authenticates consumers, and its data plane.
+
+    :param catalogue: The provider's own catalogue, which lists every dataset
+        of the store.
+    :param authenticator: Identifies the consumer party behind each
+        negotiation and transfer request from its ``Authorization`` header, and
+        supplies the ``auth`` object of the provider's version-discovery entry
+        (see [``ConsumerAuthenticator``][mc_server.tier2.authentication.ConsumerAuthenticator]).
+        Whatever issues its credentials is served separately, for example as
+        [``Endpoint``][mc_server.server.Endpoint]s of the deployment.
+    :param data_plane_files: Files of datasets obtained only through the
+        provider, served under ``/data`` to a started transfer's credential, by
+        path below it, each with its dataset identifier (see
+        [``create_data_plane_app``][mc_server.tier2.data_plane.create_data_plane_app]).
+    """
+
+    catalogue: CatalogueDescription
+    authenticator: ConsumerAuthenticator
+    data_plane_files: Mapping[str, tuple[str, str | Path]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Endpoint:
+    """An application served at one exact origin-relative path, ahead of the tiers.
+
+    The application receives the request unchanged, so it routes on the full
+    path. Use one entry per path of an application that serves several.
+
+    :param path: The exact path, such as ``/mc-anonymous-session``.
+    :param app: The ASGI application answering it, with every method.
+    :param error_response: Builds the request boundary's answer at this path
+        to a status (``400``, ``404`` or ``413``), in the endpoint's own error
+        format; by default the boundary answers in plain text.
+    :raises ValueError: If ``path`` is not a canonical absolute path.
+    """
+
+    path: str
+    app: ASGIApp
+    error_response: Callable[[int], Response] | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.path, str)
+            or not self.path.startswith("/")
+            or self.path == "/"
+            or self.path.endswith("/")
+        ):
+            raise ValueError("an endpoint path must be a canonical absolute path")
+
+
+@dataclass(frozen=True, slots=True)
 class Deployment:
     """Describe what one server serves: a publication store, its catalogues, the tiers and the files.
 
@@ -244,8 +280,7 @@ class Deployment:
 
     - ``{1}``: the Tier 1 catalogue of the store's Tier 1-conforming datasets
       at ``/mc-tier1``;
-    - with 2: the Tier 2 DSP provider at ``/dsp``, described by ``tier2``,
-      whose catalogue lists every dataset of the store;
+    - with 2: the Tier 2 DSP provider at ``/dsp``, described by ``tier2``;
     - with 0: the Tier 0 DCAT-AP catalogue, at the path of the DCAT-AP
       companion service the store declares, and its well-known discovery.
 
@@ -255,29 +290,26 @@ class Deployment:
     :param public_base_url: Public HTTPS origin, in visible ASCII.
     :param participant_id: Absolute IRI of the providing participant.
     :param tier1: The Tier 1 catalogue.
-    :param tier2: The Tier 2 provider's catalogue, which lists every dataset of
-        the store; given exactly when ``tiers`` holds 2.
+    :param tier2: The Tier 2 provider; given exactly when ``tiers`` holds 2.
     :param tiers: The tiers to serve: 1, and optionally 0 and 2.
     :param files: Public files served under ``/files``, by path below it, such
         as ``{"/dataset1.csv": path}``; a distribution's download URL names them.
-    :param data_plane_files: Files of datasets obtained only through the Tier 2
-        provider, served under ``/data`` to a started transfer's credential, by
-        path below it, each with its dataset identifier (see
-        [``create_data_plane_app``][mc_server.tier2.data_plane.create_data_plane_app]).
-        Tier 2 only.
-    :raises ValueError: If ``tiers`` lacks 1 or names another tier, or
-        ``tier2`` or ``data_plane_files`` is given without Tier 2, or ``tier2``
-        is missing with it.
+    :param endpoints: Further applications at exact paths, served ahead of the
+        tiers, such as the endpoints issuing the Tier 2 authenticator's
+        credentials.
+    :raises ValueError: If ``tiers`` lacks 1 or names another tier, ``tier2``
+        is given without Tier 2 or missing with it, or two endpoints, or an
+        endpoint and one of the server's well-known documents, share a path.
     """
 
     store: EntryStore
     public_base_url: str
     participant_id: str
     tier1: CatalogueDescription
-    tier2: CatalogueDescription | None = None
+    tier2: Tier2Description | None = None
     tiers: Collection[int] = frozenset({0, 1, 2})
     files: Mapping[str, str | Path] = field(default_factory=dict)
-    data_plane_files: Mapping[str, tuple[str, str | Path]] = field(default_factory=dict)
+    endpoints: Sequence[Endpoint] = ()
 
     def __post_init__(self) -> None:
         tiers = frozenset(self.tiers)
@@ -285,9 +317,13 @@ class Deployment:
         if not tiers <= _TIERS or 1 not in tiers:
             raise ValueError("tiers must hold 1, and optionally 0 and 2")
         if (2 in tiers) != (self.tier2 is not None):
-            raise ValueError("tier2 describes the Tier 2 catalogue: give it exactly when tiers holds 2")
-        if self.data_plane_files and 2 not in tiers:
-            raise ValueError("data_plane_files are served only by the Tier 2 provider")
+            raise ValueError("tier2 describes the Tier 2 provider: give it exactly when tiers holds 2")
+        endpoints = tuple(self.endpoints)
+        object.__setattr__(self, "endpoints", endpoints)
+        paths = [endpoint.path for endpoint in endpoints]
+        own = {_VERSION_DISCOVERY_PATH, _TIER1_DISCOVERY_PATH, _TIER0_DISCOVERY_PATH}
+        if len(set(paths)) != len(paths) or own & set(paths):
+            raise ValueError("every endpoint needs a path of its own, apart from the server's well-known documents")
 
 
 def create_app(
@@ -296,7 +332,7 @@ def create_app(
     limits: Limits | None = None,
     allow_private_callback_addresses: bool = False,
     callback_sender: WebhookSender | None = None,
-    sessions: AnonymousSessions | None = None,
+    utc_clock: Callable[[], datetime] | None = None,
 ) -> ServeApp:
     """Compose the Materials Commons tiers that ``deployment`` describes, without running them.
 
@@ -314,19 +350,20 @@ def create_app(
         [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider]). Tier 2 only.
     :param callback_sender: Optional callback transport for controlled
         deployments or tests. Tier 2 only.
-    :param sessions: Optional anonymous-session issuer, for example with a fixed key
-        and clock in tests; by default one with a random per-process key. The
-        Tier 2 connector shares its clock, for agreement timestamps and to
-        decide which sessions have expired. Tier 2 only.
+    :param utc_clock: Optional source of the current aware UTC time, for
+        agreement timestamps and to decide which consumers' authentication has
+        expired; by default the system clock. Give the clock of the
+        authenticator, such as a fixed one in tests. Tier 2 only.
     :return: Composed ASGI application, exposing ``app.state.store``,
         ``app.state.catalogue`` (the Tier 1 catalogue), and with Tier 2
-        ``app.state.provider`` and ``app.state.sessions`` (otherwise ``None``).
+        ``app.state.provider`` (otherwise ``None``).
     :raises TypeError: If ``deployment`` is not a
         [``Deployment``][mc_server.server.Deployment], or a limit is not an ``int``.
     :raises ValueError: If Tier 0 is served without exactly one DCAT-AP
         companion service in the store or the store declares one without Tier
-        0, ``limits`` names an unknown limit or a non-positive value, or
-        ``public_base_url`` is not a visible-ASCII HTTPS origin.
+        0, ``limits`` names an unknown limit or a non-positive value,
+        ``public_base_url`` is not a visible-ASCII HTTPS origin, or an
+        endpoint's path lies at or below a path the tiers or files serve.
     """
     if not isinstance(deployment, Deployment):
         raise TypeError("deployment must be a Deployment")
@@ -336,39 +373,29 @@ def create_app(
     tier2 = deployment.tier2
     served = deployment.tiers
     files = deployment.files
-    data_plane_files = deployment.data_plane_files
     resolved_limits = resolve_limits(limits)
     base = deployment.public_base_url.rstrip("/")
     provider: MCDSPProvider | None = None
     mounts: list[ASGIAppMount] = []
     if tier2 is not None:
-        if sessions is None:
-            sessions = AnonymousSessions()
         provider = MCDSPProvider(
-            tier2.config(base, participant_id, _DSP_MOUNT),
+            tier2.catalogue.config(base, participant_id, _DSP_MOUNT),
             tier1_config=tier1.config(base, participant_id, _TIER1_MOUNT),
-            authenticator=sessions,
+            authenticator=tier2.authenticator,
             store=store,
             callback_sender=callback_sender,
-            utc_clock=sessions.clock,
+            utc_clock=utc_clock,
             limits=resolved_limits,
             allow_private_callback_addresses=allow_private_callback_addresses,
         )
         catalogue = provider.tier1_catalog
         mounts.append(ASGIAppMount(_DSP_MOUNT, create_dsp_app(provider)))
         mounts.append(ASGIAppMount(_TIER1_MOUNT, create_tier1_app(catalogue, limits=resolved_limits)))
-        if data_plane_files:
-            mounts.append(
-                ASGIAppMount(
-                    _DATA_MOUNT,
-                    create_data_plane_app(
-                        provider, {path: (dataset, Path(file)) for path, (dataset, file) in data_plane_files.items()}
-                    ),
-                )
-            )
+        if tier2.data_plane_files:
+            data_plane_files = {path: (dataset, Path(file)) for path, (dataset, file) in tier2.data_plane_files.items()}
+            mounts.append(ASGIAppMount(_DATA_MOUNT, create_data_plane_app(provider, data_plane_files)))
         dsp_roots: tuple[str, ...] = (_DSP_MOUNT, _TIER1_MOUNT)
     else:
-        sessions = None
         catalogue = CatalogService(tier1.config(base, participant_id, _TIER1_MOUNT), store=store)
         mounts.append(ASGIAppMount(_TIER1_MOUNT, create_tier1_app(catalogue, limits=resolved_limits)))
         dsp_roots = (_TIER1_MOUNT,)
@@ -381,28 +408,32 @@ def create_app(
         root = ASGIAppMount("/", create_discovery_app(lambda: _dcat_ap_discovery(catalogue)))
     elif _companion(catalogue) is not None:
         raise ValueError("the store declares a DCAT-AP companion service, but Tier 0 is not served")
+    for endpoint in deployment.endpoints:
+        if any(endpoint.path == mount.path or endpoint.path.startswith(mount.path + "/") for mount in mounts):
+            raise ValueError("an endpoint path must lie outside the paths the tiers and files serve")
     app = compose_asgi_apps(mounts, root=root)
-    # Exact-path routes ahead of the mounts: Mount("/dsp") would otherwise take the
-    # session request, and a Mount("/dsp/session") never matches the bare path. The
-    # root mount would otherwise answer 404 for the origin's well-known documents.
+    # Exact-path routes ahead of the mounts, which would otherwise take them: the
+    # root mount answers 404 for any path the other mounts leave.
+    exact_routes = [Route(endpoint.path, endpoint=_ExactEndpoint(endpoint.app)) for endpoint in deployment.endpoints]
     tier1_discovery = _OriginVersionDiscovery([(catalogue.version_document, _TIER1_MOUNT)])
-    app.router.routes.insert(0, Route(_TIER1_DISCOVERY_PATH, endpoint=tier1_discovery))
-    if provider is not None and sessions is not None:
-        app.router.routes.insert(
-            0, Route(_SESSION_PATH, endpoint=_SessionEndpoint(create_anonymous_session_app(sessions)))
-        )
+    exact_routes.append(Route(_TIER1_DISCOVERY_PATH, endpoint=tier1_discovery))
+    if provider is not None:
         dsp_discovery = _OriginVersionDiscovery([(provider.version_document, _DSP_MOUNT)])
-        app.router.routes.insert(0, Route(_VERSION_DISCOVERY_PATH, endpoint=dsp_discovery))
+        exact_routes.append(Route(_VERSION_DISCOVERY_PATH, endpoint=dsp_discovery))
+    app.router.routes[:0] = exact_routes
     app.add_middleware(
         RequestBoundary,
         request_body_bytes=resolved_limits["request_body_bytes"],
         dsp_roots=dsp_roots,
-        json_error_paths=(_SESSION_PATH,) if sessions is not None else (),
+        error_responses={
+            endpoint.path: endpoint.error_response
+            for endpoint in deployment.endpoints
+            if endpoint.error_response is not None
+        },
     )
     app.state.store = store
     app.state.catalogue = catalogue
     app.state.provider = provider
-    app.state.sessions = sessions
     return app
 
 
@@ -413,6 +444,7 @@ def serve(
     port: int = 8000,
     limits: Limits | None = None,
     allow_private_callback_addresses: bool = False,
+    utc_clock: Callable[[], datetime] | None = None,
 ) -> None:
     """Serve what ``deployment`` describes with uvicorn until interrupted.
 
@@ -425,11 +457,18 @@ def serve(
     :param limits: Partial [``Limits``][mc_server.limits.Limits].
     :param allow_private_callback_addresses: Admit private consumer callback
         addresses; for tests and closed networks only.
+    :param utc_clock: Optional clock of the Tier 2 provider (see
+        [``create_app``][mc_server.server.create_app]).
     """
     import uvicorn
 
-    app = create_app(deployment, limits=limits, allow_private_callback_addresses=allow_private_callback_addresses)
+    app = create_app(
+        deployment,
+        limits=limits,
+        allow_private_callback_addresses=allow_private_callback_addresses,
+        utc_clock=utc_clock,
+    )
     uvicorn.run(app, host=host, port=port)
 
 
-__all__ = ["CatalogueDescription", "Deployment", "create_app", "serve"]
+__all__ = ["CatalogueDescription", "Deployment", "Endpoint", "Tier2Description", "create_app", "serve"]
