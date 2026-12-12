@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import TypedDict
 
+from httk.serve.http.limits import resolve_limits as resolve_http_limits
+
 
 class Limits(TypedDict, total=False):
     """Limits of the composed server, its Tier 1 catalogue and its Tier 2 provider.
@@ -120,7 +122,8 @@ expired parties.
 def resolve_limits(limits: Mapping[str, object] | None) -> Mapping[str, int]:
     """Merge caller-supplied limits onto [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS].
 
-    An already resolved mapping resolves to an equal one, so passing the result
+    The merge is *httk-serve*'s ``httk.serve.http.limits.resolve_limits``. An
+    already resolved mapping resolves to an equal one, so passing the result
     on to another constructor is harmless.
 
     :param limits: Partial limits such as a [``Limits``][mc_server.limits.Limits],
@@ -130,20 +133,7 @@ def resolve_limits(limits: Mapping[str, object] | None) -> Mapping[str, int]:
         ``int`` (``bool`` included).
     :raises ValueError: If ``limits`` names an unknown key, or a value is not positive.
     """
-    resolved = dict(DEFAULT_LIMITS)
-    if limits is None:
-        return MappingProxyType(resolved)
-    if not isinstance(limits, Mapping):
-        raise TypeError("limits must be a mapping of limit names to integers")
-    for key, value in limits.items():
-        if key not in DEFAULT_LIMITS:
-            raise ValueError(f"unknown limit {key!r}; known limits are {sorted(DEFAULT_LIMITS)}")
-        if type(value) is not int:
-            raise TypeError(f"limit {key!r} must be an int")
-        if value <= 0:
-            raise ValueError(f"limit {key!r} must be positive")
-        resolved[key] = value
-    return MappingProxyType(resolved)
+    return resolve_http_limits(limits, DEFAULT_LIMITS)
 
 
 __all__ = ["DEFAULT_LIMITS", "Limits", "resolve_limits"]
