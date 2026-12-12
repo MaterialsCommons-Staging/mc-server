@@ -4,7 +4,7 @@ The reference is generated from the docstrings of the `mc_server` package.
 
 | Package | Contents |
 |---|---|
-| [`mc_server`](mc_server.md) | The composed server (`create_app`), the shared publication records and the vendored DSP schemas |
+| [`mc_server`](mc_server.md) | The origin application, the limits, the request boundary, the shared publication records and the vendored DSP schemas |
 | [`mc_server.tier0`](tier0.md) | The static-capable DCAT-AP `GET` catalogue and well-known discovery |
 | [`mc_server.tier1`](tier1.md) | The catalogue endpoint |
 | [`mc_server.tier2`](tier2.md) | The DSP provider: negotiation, transfer and the data plane |

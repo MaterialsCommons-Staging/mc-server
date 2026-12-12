@@ -170,7 +170,8 @@ def test_tier0_and_file_responses_never_echo_the_request(harness: Harness) -> No
     _expect(c, m, 404, "GET", f"/files/{m('file')}")
     _expect(c, m, 404, "GET", f"/files/{_encoded(m('fileenc'))}")
     _expect(c, m, 404, "GET", f"/mc-dcat-ap/prototype/{m('nested')}/", headers=evil)
-    _expect(c, m, 413, "POST", "/files/dataset1.csv", content=b"x" * (1024 * 1024 + 1) + m("big").encode())
+    # The file application reads no body: an oversized one is refused by method, unread.
+    _expect(c, m, 405, "POST", "/files/dataset1.csv", content=b"x" * (1024 * 1024 + 1) + m("big").encode())
     # Range and If-Range forms on a static file: satisfiable, malformed, unsatisfiable and validator mismatch.
     files = "/files/dataset1.csv"
     _expect(c, m, 206, "GET", files, headers={"Range": "bytes=0-3"} | evil)
@@ -183,7 +184,9 @@ def test_tier0_and_file_responses_never_echo_the_request(harness: Harness) -> No
     _expect(c, m, 416, "GET", files, headers={"Range": "bytes=999999-", "X-Note": m("unsatisfiable")})
     _expect(c, m, 200, "GET", files, headers={"Range": "bytes=0-3", "If-Range": f'"{m("ifrange")}"'})
     _expect(c, m, 200, "GET", files, headers={"Range": "bytes=0-3", "If-Range": f'W/"{m("ifrangeweak")}"'})
-    _expect(c, m, 400, "POST", f"/{m('length')}", content=b"", headers={"Content-Length": f"1{m('clen')}"})
+    # A path no application serves is refused unread; a body-reading application's boundary refuses the length.
+    _expect(c, m, 404, "POST", f"/{m('length')}", content=b"", headers={"Content-Length": f"1{m('clen')}"})
+    _expect(c, m, 400, "POST", "/mc-anonymous-session", content=b"", headers={"Content-Length": f"1{m('clen2')}"})
 
 
 @pytest.mark.parametrize("root", ["/dsp", "/mc-tier1"])

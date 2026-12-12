@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 
-from httk.serve.http import ServeApp
+from httk.serve.http import ServeApp, json_get_app
 from httk.serve.http.identifiers import is_json_encodable_text
 from httk.serve.http.openapi import (
     OpenAPIRequest,
@@ -23,10 +23,13 @@ from httk.serve.http.openapi import (
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from mc_server.boundary import RequestBoundary
 from mc_server.tier1 import (
     adapt_protocol_error,
+    boundary_error_response,
     catalogue_operations,
     install_route_error_handlers,
+    origin_version_document,
     request_error,
     route_error_document,
 )
@@ -42,6 +45,9 @@ from mc_server.tier1.messages import is_visible_ascii_identifier
 from .connector.service import AutomaticBatch
 from .provider import MCDSPProvider
 from .validation import mcdsp_contract
+
+DSP_DISCOVERY_PATH = "/.well-known/dspace-version"
+"""The origin path of DSP version discovery."""
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -332,9 +338,13 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     [``limits``][mc_server.tier2.provider.MCDSPProvider.limits] (``413``
     beyond it) and parses it as strict JSON within their ``json_depth``: a
     body nested deeper, or holding a non-finite number or a lone surrogate,
-    answers ``400``. The composing server's request boundary (see
-    [``RequestBoundary``][mc_server.boundary.RequestBoundary]) also enforces
-    ``request_body_bytes`` for every application. A
+    answers ``400``. The application's request boundary (see
+    [``RequestBoundary``][mc_server.boundary.RequestBoundary]) refuses a path
+    holding a control character, a malformed ``Content-Length`` and a body over
+    ``request_body_bytes`` before anything else, with the DSP error document of
+    the path's area (see
+    [``boundary_error_response``][mc_server.tier1.api.boundary_error_response]).
+    Mount it at the provider configuration's ``dsp_mount``. A
     request that the connector's process or pending-callback limits refuse
     answers ``429`` with ``Retry-After: 30`` (see
     [``request_negotiation``][mc_server.tier2.connector.service.ConnectorService.request_negotiation]);
@@ -397,8 +407,37 @@ def create_dsp_app(provider: MCDSPProvider, *, debug: bool = False) -> ServeApp:
     )
     install_route_error_handlers(app, _own_process)
     app.add_middleware(_ConsumerGate, provider=provider)
+    app.add_middleware(
+        RequestBoundary,
+        request_body_bytes=provider.limits["request_body_bytes"],
+        error_response=boundary_error_response,
+    )
     app.state.dsp_provider = provider
     return app
 
 
-__all__ = ["create_dsp_app"]
+def create_dsp_discovery_app(provider: MCDSPProvider) -> ServeApp:
+    """Create the application answering DSP version discovery at the origin, ``/.well-known/dspace-version``.
+
+    The document is the provider's
+    [``version_document``][mc_server.tier2.provider.MCDSPProvider.version_document],
+    with its authenticator's ``auth``, and its ``path`` relative to the origin:
+    prefixed with the provider configuration's ``dsp_mount``, where the caller
+    mounts the provider's [``create_dsp_app``][mc_server.tier2.api.create_dsp_app],
+    which also answers version discovery below that root. RFC 8615 places
+    well-known URIs at the origin root. ``GET`` and ``HEAD`` only; serve it
+    there, for example with [``create_origin_app``][mc_server.origin.create_origin_app].
+
+    :param provider: The Tier 2 provider.
+    :return: Application serving the discovery document, read live.
+    :raises TypeError: If ``provider`` is not a [``MCDSPProvider``][mc_server.tier2.provider.MCDSPProvider].
+    """
+    if not isinstance(provider, MCDSPProvider):
+        raise TypeError("provider must be a MCDSPProvider")
+    return json_get_app(
+        lambda: origin_version_document(provider.version_document(), provider.config.dsp_mount),
+        path=DSP_DISCOVERY_PATH,
+    )
+
+
+__all__ = ["DSP_DISCOVERY_PATH", "create_dsp_app", "create_dsp_discovery_app"]

@@ -39,12 +39,12 @@ itself.
 The server serves the datasets of an httk store at the tiers you select. The
 code is split in two:
 
-- the `mc_server` package is generic: `mc_server.serve` serves any httk store
-  holding dataset publications, with Tier 1 alone or together with Tier 0
-  and Tier 2;
+- the `mc_server` package is generic: each tier's package builds that tier's
+  applications over any httk store holding dataset publications;
 - [`startup_prototype.py`](startup_prototype.py) is the prototype deployment:
-  it builds a store with the example datasets in [`datasets/`](datasets/) and
-  hands it to `serve`.
+  it builds a store with the example datasets in [`datasets/`](datasets/),
+  builds each tier's applications with separate calls into `mc_server`, and
+  mounts each at a path it chooses. Which tiers are served is decided there.
 
 The prototype serves all three tiers:
 
@@ -87,10 +87,11 @@ loses it.
 The prototype publishes four example datasets. You can add your own, or
 replace the examples, by editing [`startup_prototype.py`](startup_prototype.py):
 put the file in `datasets/`, describe it as a `Dataset` and publish it with
-`publish_dataset` in `prototype_store`, and add it to the `files` map in
-`prototype_deployment`, which is served under `/files`. To serve another store,
-or other tiers, write a startup file of your own that describes a
-`mc_server.Deployment` and hands it to `mc_server.serve`. See [Setting up a server](docs/setup.md) for
+`publish_dataset` in `prototype_store`, and add it to the `public_files` map in
+`prototype_app`, which is served under `/files`. To serve another store, or
+other tiers, write a startup file of your own that builds the applications of
+the tiers you want with `mc_server`'s per-tier functions and mounts them with
+*httk-serve*'s `compose_asgi_apps`. See [Setting up a server](docs/setup.md) for
 the steps, the other kinds of publication, and the configurable limits.
 
 ## Validating with the Eclipse DSP TCK

@@ -10,7 +10,7 @@ Common tasks are driven through `make`:
 
 - `make lint` / `make format-check` — ruff (lint + format) and pydoclint.
 - `make typecheck` / `make typecheck_pyright` — mypy and pyright.
-- `make test` — the test suite for all tiers and the composed server.
+- `make test` — the test suite for all tiers and the prototype composition.
 - `make check` — the full local gate (format-check, typecheck, test).
 - `make docs` — check `zensical.toml`, build the documentation site, and fail
   on docstring warnings or unresolved cross-references.

@@ -20,6 +20,7 @@ from httk.serve.http.webhook import (
 )
 from httk.serve.jsondata import JsonValue
 from prototype_app import create_prototype_app
+from starlette.responses import PlainTextResponse, Response
 from starlette.testclient import TestClient
 from starlette.types import Message, Scope
 from test_tier2_sessions import (
@@ -37,14 +38,15 @@ from mc_server.anonymous_session import (
     AnonymousSessions,
     SessionIdentity,
     create_anonymous_session_app,
-    session_error_response,
 )
 from mc_server.boundary import RequestBoundary
 from mc_server.limits import DEFAULT_LIMITS, resolve_limits
+from mc_server.origin import create_origin_app
 from mc_server.tier0 import create_dcat_ap_get_app, create_discovery_app
-from mc_server.tier1 import Tier1Config, create_tier1_app
+from mc_server.tier1 import Tier1Config, create_tier1_app, create_tier1_discovery_app
+from mc_server.tier1 import boundary_error_response as tier1_boundary_error_response
 from mc_server.tier1.errors import DspProtocolError
-from mc_server.tier2 import create_data_plane_app, create_dsp_app
+from mc_server.tier2 import create_data_plane_app, create_dsp_app, create_dsp_discovery_app
 from mc_server.tier2.connector import service as service_module
 from mc_server.tier2.connector.service import ConnectorService
 
@@ -108,7 +110,7 @@ def test_limits_reject_unknown_keys_and_non_positive_or_non_int_values(limits: o
         create_prototype_app(BASE, limits=limits)  # type: ignore[arg-type]
 
 
-def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_limits_reach_the_provider_and_every_body_reading_application(monkeypatch: pytest.MonkeyPatch) -> None:
     posters: list[dict[str, object]] = []
 
     class Poster:
@@ -121,15 +123,20 @@ def test_create_app_resolves_limits_once_and_passes_them_down(monkeypatch: pytes
     assert dict(provider.limits) == {**DEFAULT_LIMITS, "callback_concurrency": 7, "identifier_length": 9}
     assert provider.connector.limits == provider.limits
     assert posters == [{"max_concurrency": 7, "max_concurrency_per_host": 4, "allow_private_addresses": False}]
-    [boundary] = [middleware for middleware in app.user_middleware if middleware.cls is RequestBoundary]
-    assert boundary.kwargs == {
-        "request_body_bytes": DEFAULT_LIMITS["request_body_bytes"],
-        "dsp_roots": ("/dsp", "/mc-tier1"),
-        "error_responses": {
-            "/.well-known/mc-anonymous-session-version": session_error_response,
-            "/mc-anonymous-session": session_error_response,
-        },
+    # Each application that reads request bodies bounds them itself, in its own error format.
+    small = {"request_body_bytes": 77}
+    bounded = {
+        "tier1": (create_tier1_app(app.state.catalogue, limits=small), 77, tier1_boundary_error_response),
+        "dsp": (create_dsp_app(provider), DEFAULT_LIMITS["request_body_bytes"], tier1_boundary_error_response),
+        "session": (create_anonymous_session_app(AnonymousSessions(), limits=small), 77, None),
     }
+    for name, (application, limit, error_response) in bounded.items():
+        [boundary] = [middleware for middleware in application.user_middleware if middleware.cls is RequestBoundary]
+        assert boundary.kwargs["request_body_bytes"] == limit, name
+        if error_response is not None:
+            assert boundary.kwargs["error_response"] is error_response, name
+    # The composition itself installs none: no application reads a body it does not route.
+    assert not [middleware for middleware in app.user_middleware if middleware.cls is RequestBoundary]
     create_prototype_app(BASE, allow_private_callback_addresses=True)
     assert posters[-1] == {"max_concurrency": 32, "max_concurrency_per_host": 4, "allow_private_addresses": True}
     # A caller-supplied sender is used as given.
@@ -247,17 +254,10 @@ def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() 
         (TIER1_CATALOGUE, over, "CatalogError"),
         (NEGOTIATIONS, [*over, ("Authorization", f"Bearer {token}")], "ContractNegotiationError"),
         (TRANSFERS, over, "TransferError"),  # before authentication: nothing about processes is revealed
-        ("/data/dataset4.csv", over, None),
-        ("/files/dataset1.csv", over, None),
-        ("/.well-known/mc-dcat-ap", over, None),
-        ("/elsewhere", over, None),
     ]
     for path, headers, type_name in cases:
         status, response_headers, body = _response(_drive(app, _scope("POST", path, headers), readable=False))
         assert status == 413, path
-        if type_name is None:
-            assert (response_headers["content-type"].split(";")[0], body) == ("text/plain", b"Content Too Large")
-            continue
         document = _dsp_error(status, response_headers, body)
         assert document["@type"] == type_name
         assert document["code"] == "invalid-message"
@@ -265,6 +265,10 @@ def test_a_declared_length_over_the_limit_answers_413_before_anything_is_read() 
         if type_name != "CatalogError":
             assert (document["providerPid"], document["consumerPid"]) == ("", "")
             assert response_headers["cache-control"] == "no-store"
+    # Where no application reads a body, the request is refused without reading it.
+    for path in ("/data/dataset4.csv", "/files/dataset1.csv", "/.well-known/mc-dcat-ap", "/.well-known/mc-tier1", "/x"):
+        status, _headers, _body = _response(_drive(app, _scope("POST", path, over), readable=False))
+        assert status in (404, 405), path
     # The session endpoint answers in its own error style.
     for headers, status, error in (
         (over, 413, "content_too_large"),
@@ -300,10 +304,11 @@ def test_a_malformed_content_length_answers_400(value: str) -> None:
         if not value.isascii():
             scope["headers"].append((b"content-length", value.encode("utf-8")))
         status, response_headers, body = _response(_drive(app, scope))
-        assert status == 400, (value, path)
         if type_name is None:
-            assert body == b"Bad Request"
+            # No application serves the path, so none looks at the request.
+            assert (status, body) == (404, b"Not Found"), (value, path)
         else:
+            assert status == 400, (value, path)
             document = _dsp_error(status, response_headers, body)
             assert document["@type"] == type_name
             assert document["reason"] == ["Content-Length must be a decimal byte count"]
@@ -386,12 +391,23 @@ def test_the_boundary_drops_what_the_application_sends_after_the_limit() -> None
         RequestBoundary(failing, request_body_bytes=True)
     with pytest.raises(ValueError):
         RequestBoundary(failing, request_body_bytes=0)
-    with pytest.raises(ValueError):
-        RequestBoundary(failing, request_body_bytes=1, dsp_roots=("/dsp/",))
-    with pytest.raises(ValueError):
-        RequestBoundary(failing, request_body_bytes=1, error_responses={"mc-anonymous-session": session_error_response})
     with pytest.raises(TypeError):
-        RequestBoundary(failing, request_body_bytes=1, error_responses={"/x": "not callable"})  # type: ignore[dict-item]
+        RequestBoundary(failing, request_body_bytes=1, error_response="not callable")  # type: ignore[arg-type]
+
+    # An error format gets the path relative to the application's mount point, never echoed.
+    seen: list[tuple[str, int, str]] = []
+
+    def recorded(path: str, status: int, reason: str) -> Response:
+        seen.append((path, status, reason))
+        return PlainTextResponse("own", status_code=status)
+
+    mounted = {**_scope("POST", "/dsp/a%0Ab"), "path": "/dsp/a\nb", "root_path": "/dsp"}
+    assert _response(_drive(RequestBoundary(failing, request_body_bytes=3, error_response=recorded), mounted)) == (
+        404,
+        {"content-type": "text/plain; charset=utf-8", "content-length": "3"},
+        b"own",
+    )
+    assert seen == [("/a\nb", 404, "not found")]
 
 
 def _disconnecting(app: Any, scope: Scope) -> list[Message]:
@@ -936,20 +952,21 @@ def test_a_bare_mount_path_redirects_to_a_location_built_from_configuration_only
 def _standalone_apps() -> dict[str, tuple[Any, list[str]]]:
     app = create_prototype_app(BASE)
     provider = app.state.provider
+    catalogue = app.state.catalogue
+    discovery = create_discovery_app(catalogue.dcat_ap_discovery)
+    tier1_discovery = create_tier1_discovery_app(catalogue)
+    dsp_discovery = create_dsp_discovery_app(provider)
     return {
         "dsp": (create_dsp_app(provider), ["/.well-known/dspace-version/", "/2025-1/catalog/request/"]),
-        "tier1": (create_tier1_app(provider.tier1_catalog), ["/2025-1/catalog/request/"]),
-        "dcat": (create_dcat_ap_get_app(provider.tier1_catalog.dcat_catalogue), ["/x/"]),
-        "discovery": (create_discovery_app(lambda: _discovery(app)), ["/.well-known/mc-dcat-ap/"]),
-        "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/"]),
+        "tier1": (create_tier1_app(catalogue), ["/2025-1/catalog/request/"]),
+        "dcat": (create_dcat_ap_get_app(catalogue.dcat_catalogue), ["/x/"]),
+        "discovery": (discovery, ["/.well-known/mc-dcat-ap/"]),
+        "tier1-discovery": (tier1_discovery, ["/.well-known/mc-tier1/"]),
+        "dsp-discovery": (dsp_discovery, ["/.well-known/dspace-version/"]),
+        "session": (create_anonymous_session_app(AnonymousSessions()), ["/x/", "/mc-anonymous-session/"]),
         "data": (create_data_plane_app(provider, {}), ["/x/"]),
+        "origin": (create_origin_app([discovery, tier1_discovery]), ["/.well-known/mc-tier1/", "/x/"]),
     }
-
-
-def _discovery(app: Any) -> Any:
-    from mc_server.server import _dcat_ap_discovery
-
-    return _dcat_ap_discovery(app.state.catalogue)
 
 
 @pytest.mark.parametrize(("root_path", "prefix"), [("/", ""), ("/deploy/", "/deploy")])

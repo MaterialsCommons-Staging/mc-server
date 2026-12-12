@@ -1,10 +1,10 @@
-"""Configurable limits of the composed server and its tiers.
+"""Configurable limits of the tiers' applications.
 
 One dict-type structure, [``Limits``][mc_server.limits.Limits], carries every
-limit. It is passed once, as ``create_app(..., limits=...)``, which resolves it
-against [``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS] and hands the
-result to the request boundary, the Tier 1 catalogue application and the Tier 2
-provider. Omitted keys keep their defaults, which are generous for DSP traffic:
+limit. The Tier 2 provider, the Tier 1 catalogue application and the
+anonymous-session application each take one and resolve it against
+[``DEFAULT_LIMITS``][mc_server.limits.DEFAULT_LIMITS]; a startup file passes
+the same to all of them. Omitted keys keep their defaults, which are generous for DSP traffic:
 DSP messages are a few kilobytes and fewer than ten levels deep. The keys and
 defaults are those of *httk-serve*'s DSP limits, kept as a separate copy here.
 """

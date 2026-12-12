@@ -31,18 +31,18 @@ class MCDSPProvider:
     transfer-process control plane and reads that catalogue snapshot as its
     one-way dependency.
 
-    The catalogue is always split (Tier 1 Section 6): [``catalog``][mc_server.tier2.provider.MCDSPProvider.catalog] admits
-    every dataset of the source, including datasets beyond Tier 1, and
-    [``tier1_catalog``][mc_server.tier2.provider.MCDSPProvider.tier1_catalog] serves the Tier 1-conforming subset of the same source
-    at its own root ``tier1_config.dsp_mount``, outside ``config.dsp_mount``,
-    since Tier 1 makes no DSP conformance claim. The caller mounts the Tier 1
-    catalogue there, for example with
-    [``create_tier1_app``][mc_server.tier1.api.create_tier1_app], and lists both
-    roots' version entries wherever it publishes them together. Either catalogue
-    offers the profiled DCAT-AP representation when its own configuration
-    enables it; in the provider's catalogue a distribution beyond Tier 1 has no
-    download URL. The Tier 0 companion of the Tier 1 catalogue is not listed in
-    the provider's catalogue, since it does not serve every dataset there.
+    The provider's [``catalog``][mc_server.tier2.provider.MCDSPProvider.catalog]
+    admits every dataset of the source, including datasets beyond Tier 1, in
+    which a distribution beyond Tier 1 has no download URL. It makes no Tier 1
+    claim: Tier 1 Section 6 forbids ``auth`` on a Tier 1 version entry, so a
+    deployment that also serves Tier 1 serves the Tier 1-conforming subset of
+    the same source as a separate
+    [``CatalogService``][mc_server.tier1.catalogue.CatalogService], with its
+    own service and catalogue identifiers and at its own root, outside the
+    provider's. The catalogue offers the profiled DCAT-AP representation when
+    its configuration enables it. A Tier 0 DCAT-AP companion service is not
+    listed in the provider's catalogue, since it does not serve every dataset
+    there.
 
     Every negotiation, agreement and transfer is bound to the consumer party that
     ``authenticator`` identifies from the request's ``Authorization`` header: an
@@ -63,9 +63,6 @@ class MCDSPProvider:
     [``ConnectorService``][mc_server.tier2.connector.service.ConnectorService]).
 
     :param config: Validated configuration of the provider's catalogue.
-    :param tier1_config: Configuration of the separate Tier 1 catalogue, mounted
-        at its own root outside ``config.dsp_mount`` on the same origin, with its
-        own service and catalogue identifiers.
     :param authenticator: Consumer authenticator binding requests to parties.
     :param store: Caller-owned entry store containing the DSP publication
         family. Exactly one of ``store`` and ``publications`` is required.
@@ -94,20 +91,17 @@ class MCDSPProvider:
         host is a private, loopback or other rejected address literal,
         ``localhost`` or a numeric IPv4 shorthand, and let the default callback
         sender dial private addresses; for tests and closed networks only.
-    :raises TypeError: If a configuration is not a ``Tier1Config``,
+    :raises TypeError: If ``config`` is not a ``Tier1Config``,
         ``authenticator`` lacks the authenticator interface,
         ``expiry_sweep_interval`` is not a timedelta, or a limit is not an ``int``.
-    :raises ValueError: If ``tier1_config`` is not on the provider's origin, its
-        mount is the provider's or lies below or above it, or it reuses the
-        provider's service or catalogue identifier, ``expiry_sweep_interval``
-        is not positive, or ``limits`` names an unknown limit or a non-positive value.
+    :raises ValueError: If ``expiry_sweep_interval`` is not positive, or
+        ``limits`` names an unknown limit or a non-positive value.
     """
 
     def __init__(
         self,
         config: Tier1Config,
         *,
-        tier1_config: Tier1Config,
         authenticator: ConsumerAuthenticator,
         store: EntryStore | None = None,
         publications: Iterable[MCDSPPublicationRecord] | None = None,
@@ -122,19 +116,10 @@ class MCDSPProvider:
         resolved_limits = resolve_limits(limits)
         if not isinstance(config, Tier1Config):
             raise TypeError("config must be a Tier1Config")
-        if not isinstance(tier1_config, Tier1Config):
-            raise TypeError("tier1_config must be a Tier1Config")
         if not callable(getattr(authenticator, "authenticate", None)) or not isinstance(
             getattr(authenticator, "auth", None), Mapping
         ):
             raise TypeError("authenticator must provide an auth mapping and an authenticate method")
-        if tier1_config.public_base_url != config.public_base_url:
-            raise ValueError("tier1_config must share the provider's public_base_url")
-        provider_mount, tier1_mount = f"{config.dsp_mount}/", f"{tier1_config.dsp_mount}/"
-        if provider_mount.startswith(tier1_mount) or tier1_mount.startswith(provider_mount):
-            raise ValueError("tier1_config.dsp_mount must lie outside the provider's dsp_mount")
-        if tier1_config.service_id == config.service_id or tier1_config.catalog_id == config.catalog_id:
-            raise ValueError("tier1_config must use its own service_id and catalog_id")
         if publications is not None:
             publications = tuple(publications)
         self.config = config
@@ -148,8 +133,6 @@ class MCDSPProvider:
             dsp_conformant=True,
         )
         """The provider's catalogue: every dataset of the source, including those beyond Tier 1."""
-        self.tier1_catalog = CatalogService(tier1_config, store=store, publications=publications)
-        """The Tier 1 catalogue: the Tier 1-conforming subset of the same source."""
         self.connector = ConnectorService(
             self.catalog,
             automatic_progression=automatic_progression,
@@ -170,9 +153,8 @@ class MCDSPProvider:
     def version_document(self) -> dict[str, JsonValue]:
         """Return the DSP version-discovery document at the provider's root.
 
-        :return: The provider catalogue's entry, advertising the authenticator's
-            ``auth`` object. The Tier 1 catalogue answers version discovery at
-            its own root.
+        :return: The provider catalogue's entry, its ``path`` relative to the
+            provider's root, advertising the authenticator's ``auth`` object.
         """
         document = self.catalog.version_document()
         versions = document["protocolVersions"]

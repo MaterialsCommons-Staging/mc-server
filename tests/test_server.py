@@ -35,13 +35,14 @@ def _catalog_request() -> dict[str, object]:
 
 
 def test_protocol_implementations_have_separate_public_packages() -> None:
-    """The generic composition composes, rather than owns, both protocols; the example data lives outside it."""
+    """Each tier is a package of its own; the example data and its composition live outside them."""
     assert create_dsp_app.__module__.startswith("mc_server.tier2.")
     assert create_tier1_app.__module__ == "mc_server.tier1.api"
     assert create_dcat_ap_get_app.__module__ == "mc_server.tier0.app"
     assert create_discovery_app.__module__ == "mc_server.tier0.app"
     package_files = {item.name for item in files("mc_server").iterdir() if item.is_file()}
-    assert {"__init__.py", "py.typed", "server.py"}.issubset(package_files)
+    assert {"__init__.py", "py.typed", "origin.py"}.issubset(package_files)
+    assert "server.py" not in package_files
     assert "tier1.py" not in package_files
     assert not any(name.startswith("_dsp_") for name in package_files)
     assert not any(name.endswith((".csv", ".json")) for name in package_files)
@@ -112,7 +113,7 @@ def _violations(data: Graph, profile: tuple[str, ...]) -> list[tuple[str, object
 def test_dcat_get_graph_passes_all_pinned_dcat_ap_profiles() -> None:
     """The profiled GET representation is known-valid before release."""
     app = create_prototype_app("https://provider.example")
-    document = app.state.provider.tier1_catalog.dcat_catalogue()
+    document = app.state.catalogue.dcat_catalogue()
     # Guard against a vacuous pass: a broken context would drop triples yet report no violations.
     graph = Graph().parse(data=json.dumps(document), format="json-ld")
     counts = {name: len(set(graph.subjects(RDF.type, _DCAT[name]))) for name in ("Catalog", "Dataset", "Distribution")}
@@ -134,8 +135,7 @@ def test_dcat_get_graph_passes_all_pinned_dcat_ap_profiles() -> None:
 def test_reconstructed_dsp_snapshot_fails_dcat_ap_only_on_literal_endpoint_urls() -> None:
     """Tier 1 section 7.6: the paged DSP snapshot differs from DCAT-AP only in endpointURL literals."""
     app = create_prototype_app("https://provider.example")
-    composed = app.state.provider
-    catalogue = CatalogService(replace(composed.tier1_catalog.config, page_size=1), store=app.state.store)
+    catalogue = CatalogService(replace(app.state.catalogue.config, page_size=1), store=app.state.store)
     root = catalogue.config.connector_root_url
     pages = []
     with TestClient(create_tier1_app(catalogue)) as client:
@@ -217,12 +217,10 @@ def test_console_factory_constructs_without_starting_server() -> None:
     assert configured.authenticator is app.state.sessions
     defaulted = MCDSPProvider(
         configured.config,
-        tier1_config=configured.tier1_catalog.config,
         authenticator=configured.authenticator,
         publications=configured.catalog._publications(),
     )
     assert defaulted.catalog.dcat_catalogue() == configured.catalog.dcat_catalogue()
-    assert defaulted.tier1_catalog.dcat_catalogue() == configured.tier1_catalog.dcat_catalogue()
 
 
 def test_split_catalogue_serves_tier1_at_its_own_root() -> None:

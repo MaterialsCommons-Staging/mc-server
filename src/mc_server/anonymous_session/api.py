@@ -1,5 +1,7 @@
 """Serve the anonymous-session token endpoint from its packaged OpenAPI contract."""
 
+from collections.abc import Mapping
+
 from httk.serve.http import ServeApp
 from httk.serve.http.openapi import (
     OpenAPIContract,
@@ -10,6 +12,9 @@ from httk.serve.http.openapi import (
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+from mc_server.boundary import RequestBoundary
+from mc_server.limits import Limits, resolve_limits
 
 from .tokens import ANONYMOUS_SESSION_VERSION, AnonymousSessions
 
@@ -48,8 +53,7 @@ def session_contract() -> OpenAPIContract:
 def session_error_response(status: int, headers: dict[str, str] | None = None) -> Response:
     """Return the fixed ``{"error"}`` object of a failure, never cached.
 
-    A composing server's request boundary uses it to answer the session paths
-    in the protocol's own error format.
+    The session application's request boundary answers in it too.
 
     :param status: ``400``, ``404``, ``405``, ``413`` or ``500``.
     :param headers: Further response headers, such as ``Allow``.
@@ -58,7 +62,9 @@ def session_error_response(status: int, headers: dict[str, str] | None = None) -
     return JSONResponse({"error": _ERROR_CODES[status]}, status_code=status, headers={**(headers or {}), **_NO_STORE})
 
 
-def create_anonymous_session_app(sessions: AnonymousSessions) -> ServeApp:
+def create_anonymous_session_app(
+    sessions: AnonymousSessions, *, limits: Limits | Mapping[str, int] | None = None
+) -> ServeApp:
     """Create the application serving the anonymous-session protocol.
 
     Routes, methods, statuses and the response schemas come from the packaged
@@ -78,16 +84,24 @@ def create_anonymous_session_app(sessions: AnonymousSessions) -> ServeApp:
     a never-cached JSON ``{"error"}`` object with a fixed code (see
     [``session_error_response``][mc_server.anonymous_session.api.session_error_response]),
     except that a decoded path holding a control character gets
-    *httk-serve*'s plain ``404`` before routing. Paths are relative to the
-    origin: mount the application at the origin root, or route each of its two
-    paths to it.
+    *httk-serve*'s plain ``404`` before routing. The application's request
+    boundary (see [``RequestBoundary``][mc_server.boundary.RequestBoundary])
+    answers a malformed ``Content-Length`` ``400`` and a body over
+    ``request_body_bytes`` ``413`` with the error object, although the body is
+    never read. Paths are relative to the origin: serve the application at the
+    origin root, for example with [``create_origin_app``][mc_server.origin.create_origin_app].
 
     :param sessions: Token issuer whose tokens are handed out.
+    :param limits: Partial [``Limits``][mc_server.limits.Limits]; only
+        ``request_body_bytes`` applies.
     :return: Application serving the token endpoint.
-    :raises TypeError: If ``sessions`` is not [``AnonymousSessions``][mc_server.anonymous_session.tokens.AnonymousSessions].
+    :raises TypeError: If ``sessions`` is not [``AnonymousSessions``][mc_server.anonymous_session.tokens.AnonymousSessions],
+        or a limit is not an ``int``.
+    :raises ValueError: If ``limits`` names an unknown limit or a non-positive value.
     """
     if not isinstance(sessions, AnonymousSessions):
         raise TypeError("sessions must be AnonymousSessions")
+    request_body_bytes = resolve_limits(limits)["request_body_bytes"]
 
     def version_discovery() -> OpenAPIResponse:
         entry = {"version": ANONYMOUS_SESSION_VERSION, "path": SESSION_ENDPOINT_PATH}
@@ -123,6 +137,11 @@ def create_anonymous_session_app(sessions: AnonymousSessions) -> ServeApp:
     app.add_exception_handler(404, not_found)
     app.add_exception_handler(405, method_not_allowed)
     app.add_exception_handler(Exception, internal_error)
+    app.add_middleware(
+        RequestBoundary,
+        request_body_bytes=request_body_bytes,
+        error_response=lambda _path, status, _reason: session_error_response(status),
+    )
     return app
 
 

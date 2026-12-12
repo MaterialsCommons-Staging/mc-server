@@ -228,7 +228,6 @@ def test_stateless_snapshot_pinned_pagination_through_tier2() -> None:
     composed, store = app.state.provider, app.state.store
     provider = MCDSPProvider(
         replace(composed.config, page_size=2, dcat_ap_content_negotiation=True),
-        tier1_config=composed.tier1_catalog.config,
         authenticator=composed.authenticator,
         store=store,
     )

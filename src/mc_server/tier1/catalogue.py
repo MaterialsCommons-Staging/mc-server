@@ -28,6 +28,7 @@ from mc_server.tier0 import (
     DCAT_AP_3_0_1_PROFILE,
     DCAT_AP_MEDIA_TYPE,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    DcatAPDiscoveryService,
 )
 
 from .config import (
@@ -361,9 +362,9 @@ class CatalogService:
         """Return the version-discovery document, in the DSP protocol-version shape.
 
         Its ``path`` is relative to the catalogue's mount. A Tier 1 catalogue
-        serves no DSP version discovery itself; the composing server publishes
-        this document at ``/.well-known/mc-tier1``, and a Tier 2 provider builds
-        its own from it.
+        serves no DSP version discovery itself; [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]
+        publishes this document at ``/.well-known/mc-tier1``, and a Tier 2
+        provider builds its own from it.
 
         :return: Protocol-version document with the catalogue's single entry.
         """
@@ -512,6 +513,32 @@ class CatalogService:
         if not isinstance(dataset_id, str) or dataset_id not in datasets_by_id:
             raise DspProtocolError("catalog", 404, "dataset was not found", code="not-found")
         return serialize_dsp_dataset_document(datasets_by_id[dataset_id])
+
+    def dcat_ap_discovery(self) -> DcatAPDiscoveryService:
+        """Declare this catalogue's Tier 0 DCAT-AP companion for Tier 0 discovery.
+
+        The companion is the one service of the catalogue that conforms to both
+        the Materials Commons Tier 0 profile and DCAT-AP 3.0.1. Its endpoint URL
+        is where the Tier 0 catalogue must be served. The declaration carries
+        no ``dspVersionDiscovery``: Tier 0 requires that URL to be a DSP
+        ``/.well-known/dspace-version``, and a Tier 1 catalogue, which makes no
+        DSP conformance claim, is discovered at ``/.well-known/mc-tier1``
+        instead.
+
+        :return: The companion's discovery declaration.
+        :raises ValueError: If the catalogue lists no companion, or more than one.
+        """
+        profile = self.profile
+        matching = [
+            service
+            for service in profile.dcat_data_services
+            if MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE in service.conforms_to
+            and DCAT_AP_3_0_1_PROFILE in service.conforms_to
+        ]
+        if len(matching) != 1:
+            raise ValueError("the catalogue must list exactly one DCAT-AP companion service")
+        [service] = matching
+        return DcatAPDiscoveryService(endpoint=service.endpoint_url, catalogue_id=profile.id, service_id=service.id)
 
     def dcat_catalogue(self) -> dict[str, JsonValue]:
         """Return the complete, unpaginated catalogue under the DCAT-AP context.

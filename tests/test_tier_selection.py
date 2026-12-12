@@ -1,37 +1,35 @@
-"""The generic composition: which tiers ``create_app`` serves, and what it refuses."""
+"""Choosing tiers: a startup file serves a tier by building its applications and mounting them."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
 from httk.core import Dataset, DatasetDistribution, Service
+from httk.serve import ASGIAppMount, compose_asgi_apps
+from httk.serve.http import ServeApp, create_file_map_app
 from httk.store import Backend, SqlStore
-from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
+from starlette.routing import Mount, Route
 from starlette.testclient import TestClient
-from startup_prototype import DATASET1, DATASET4, prototype_store
+from startup_prototype import DATASET1
 
-from mc_server import CatalogueDescription, Deployment, Endpoint, Tier2Description, create_app
 from mc_server.anonymous_session import AnonymousSessions
+from mc_server.origin import create_origin_app
 from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
-from mc_server.tier0 import DCAT_AP_3_0_1_PROFILE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
-from mc_server.tier1 import DSP_CONTEXT
+from mc_server.tier0 import (
+    DCAT_AP_3_0_1_PROFILE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    create_dcat_ap_get_app,
+    create_discovery_app,
+)
+from mc_server.tier1 import DSP_CONTEXT, CatalogService, Tier1Config, create_tier1_app, create_tier1_discovery_app
+from mc_server.tier2 import MCDSPProvider, create_dsp_app, create_dsp_discovery_app
 
 BASE = "https://provider.example"
 PARTICIPANT = f"{BASE}/participants/p"
-TIER1 = CatalogueDescription(
-    catalog_id=f"{BASE}/catalogues/c1",
-    catalog_title="Catalogue",
-    catalog_description="One public file.",
-    service_id=f"{BASE}/services/dsp-c1",
-    service_title="Catalogue service",
-)
-TIER2_CATALOGUE = CatalogueDescription(
-    catalog_id=f"{BASE}/catalogues/c2",
-    catalog_title="Provider catalogue",
-    catalog_description="Every dataset.",
-    service_id=f"{BASE}/services/dsp",
-    service_title="Provider service",
-)
-TIER2 = Tier2Description(catalogue=TIER2_CATALOGUE, authenticator=AnonymousSessions())
 COMPANION = Service(
     f"{BASE}/services/dcat-ap",
     "DCAT-AP catalogue",
@@ -62,20 +60,32 @@ def _store(*services: Service) -> SqlStore:
     return store
 
 
-def _deployment(store: SqlStore, **options: Any) -> Deployment:
-    return Deployment(store=store, public_base_url=BASE, participant_id=PARTICIPANT, tier1=TIER1, **options)
-
-
-def _app(store: SqlStore, **options: Any) -> Any:
-    return create_app(_deployment(store, **options))
+def _config(name: str, mount: str) -> Tier1Config:
+    return Tier1Config(
+        public_base_url=BASE,
+        service_id=f"{BASE}/services/{name}",
+        service_title=f"{name} service",
+        participant_id=PARTICIPANT,
+        catalog_id=f"{BASE}/catalogues/{name}",
+        catalog_title=f"{name} catalogue",
+        catalog_description="One public file.",
+        dsp_mount=mount,
+        dcat_ap_content_negotiation=True,
+    )
 
 
 def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None:
-    app = _app(_store(), tiers={1}, files={"/d1.csv": DATASET1})
-    assert app.state.provider is None
+    catalogue = CatalogService(_config("c1", "/mc-tier1"), store=_store())
+    app = compose_asgi_apps(
+        [
+            ASGIAppMount("/mc-tier1", create_tier1_app(catalogue)),
+            ASGIAppMount("/files", create_file_map_app({"/d1.csv": DATASET1})),
+        ],
+        root=ASGIAppMount("/", create_origin_app([create_tier1_discovery_app(catalogue)])),
+    )
     with TestClient(app, base_url=BASE) as client:
         version = client.get("/.well-known/mc-tier1").json()
-        catalogue = client.post("/mc-tier1/2025-1/catalog/request", json=REQUEST)
+        catalogue_response = client.post("/mc-tier1/2025-1/catalog/request", json=REQUEST)
         # No DSP conformance claim without Tier 2: no DSP version discovery anywhere.
         for path in (
             "/.well-known/dspace-version",
@@ -88,27 +98,36 @@ def test_tier1_alone_serves_the_catalogue_and_no_dsp_version_discovery() -> None
         assert client.get("/.well-known/mc-dcat-ap").status_code == 404
         unrouted = client.get("/mc-tier1/2025-1/negotiations/x")
         wrong_method = client.post("/.well-known/mc-tier1")
-        assert (wrong_method.status_code, wrong_method.headers["allow"]) == (405, "GET, HEAD")
+        assert wrong_method.status_code == 405
+        assert set(wrong_method.headers["allow"].split(", ")) == {"GET", "HEAD"}
     assert version == {
         "protocolVersions": [
-            {"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS", "serviceId": TIER1.service_id}
+            {"version": "2025-1", "path": "/mc-tier1/2025-1", "binding": "HTTPS", "serviceId": f"{BASE}/services/c1"}
         ]
     }
-    assert catalogue.status_code == 200
-    assert catalogue.json()["@id"] == TIER1.catalog_id
+    assert catalogue_response.status_code == 200
+    assert catalogue_response.json()["@id"] == f"{BASE}/catalogues/c1"
     # The Tier 1 catalogue has no negotiation: the path is unrouted, answered with a DSP error document.
     assert unrouted.status_code == 404
     assert unrouted.headers["content-type"] == "application/json"
 
 
-def test_tier0_is_mounted_where_the_store_declares_its_companion_service() -> None:
-    app = _app(_store(COMPANION), tiers={0, 1})
+def test_tier0_is_served_where_the_startup_mounts_it_and_declared_by_the_companion_service() -> None:
+    catalogue = CatalogService(_config("c1", "/mc-tier1"), store=_store(COMPANION))
+    app = compose_asgi_apps(
+        [
+            ASGIAppMount("/mc-tier1", create_tier1_app(catalogue)),
+            ASGIAppMount("/dcat-ap", create_dcat_ap_get_app(catalogue.dcat_catalogue)),
+        ],
+        root=ASGIAppMount("/", create_origin_app([create_discovery_app(catalogue.dcat_ap_discovery)])),
+    )
     with TestClient(app, base_url=BASE, follow_redirects=False) as client:
         dcat = client.get("/dcat-ap/")
         discovery = client.get("/.well-known/mc-dcat-ap").json()
         bare = client.get("/dcat-ap")
+        assert client.get("/.well-known/mc-tier1").status_code == 404
     assert dcat.status_code == 200
-    assert dcat.json()["@id"] == TIER1.catalog_id
+    assert dcat.json()["@id"] == f"{BASE}/catalogues/c1"
     [service] = discovery["services"]
     assert service["endpoint"] == f"{BASE}/dcat-ap/"
     assert "dspVersionDiscovery" not in service
@@ -116,131 +135,105 @@ def test_tier0_is_mounted_where_the_store_declares_its_companion_service() -> No
     assert bare.headers["location"] == "/dcat-ap/"
 
 
-def test_tier2_without_data_plane_files_mounts_no_data_plane() -> None:
-    app = _app(_store(), tiers={1, 2}, tier2=TIER2)
-    assert app.state.provider is not None
+def test_a_tier0_declaration_needs_exactly_one_companion_service() -> None:
+    with pytest.raises(ValueError, match="exactly one"):
+        CatalogService(_config("c1", "/mc-tier1"), store=_store()).dcat_ap_discovery()
+    second = Service(f"{BASE}/services/dcat-ap-2", COMPANION.title, f"{BASE}/dcat-ap-2/", COMPANION.conforms_to)
+    with pytest.raises(ValueError, match="at most one"):
+        CatalogService(_config("c1", "/mc-tier1"), store=_store(COMPANION, second)).dcat_ap_discovery()
+
+
+def test_tier2_alone_serves_the_provider_with_whatever_authenticator_it_is_given() -> None:
+    sessions = AnonymousSessions()
+    provider = MCDSPProvider(_config("dsp", "/dsp"), authenticator=sessions, store=_store())
+    app = compose_asgi_apps(
+        [ASGIAppMount("/dsp", create_dsp_app(provider))],
+        root=ASGIAppMount("/", create_origin_app([create_dsp_discovery_app(provider)])),
+    )
     with TestClient(app, base_url=BASE) as client:
-        # The authenticator's credentials are issued only by endpoints the deployment brings.
-        assert client.post("/mc-anonymous-session").status_code == 404
-        assert client.get("/.well-known/mc-anonymous-session-version").status_code == 404
         [entry] = client.get("/.well-known/dspace-version").json()["protocolVersions"]
-        assert entry["auth"] == TIER2.authenticator.auth
-        assert client.post("/mc-tier1/2025-1/catalog/request", json=REQUEST).status_code == 200
+        assert client.post("/dsp/2025-1/catalog/request", json=REQUEST).status_code == 200
+        # Nothing issues credentials unless the startup serves it, and Tier 1 only if built.
+        assert client.post("/mc-anonymous-session").status_code == 404
+        assert client.get("/.well-known/mc-tier1").status_code == 404
         assert client.get("/data/anything").status_code == 404
-        origin = client.get("/.well-known/dspace-version").json()
-        tier1 = client.get("/.well-known/mc-tier1").json()
-    assert [entry["path"] for entry in origin["protocolVersions"]] == ["/dsp/2025-1"]
-    assert [entry["path"] for entry in tier1["protocolVersions"]] == ["/mc-tier1/2025-1"]
+        assert client.get("/dsp/2025-1/negotiations/x").status_code == 401
+    assert entry["path"] == "/dsp/2025-1"
+    assert entry["auth"] == sessions.auth
 
 
-def test_create_app_takes_only_a_deployment() -> None:
-    with pytest.raises(TypeError, match="Deployment"):
-        create_app(_store())  # type: ignore[arg-type]
+def test_discovery_applications_take_only_their_tier() -> None:
+    with pytest.raises(TypeError, match="CatalogService"):
+        create_tier1_discovery_app(object())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="MCDSPProvider"):
+        create_dsp_discovery_app(object())  # type: ignore[arg-type]
+
+
+async def _echo_method(request: Request) -> Response:
+    return PlainTextResponse(f"{request.url.path} {request.method}")
+
+
+def _fixed(*paths: str, methods: list[str] | None = None) -> ServeApp:
+    return Starlette(routes=[Route(path, _echo_method, methods=methods or ["GET", "POST", "DELETE"]) for path in paths])
+
+
+def test_an_origin_application_passes_its_paths_unchanged_and_nothing_else() -> None:
+    origin = create_origin_app([_fixed("/a", "/b"), _fixed("/.well-known/c", methods=["GET"])])
+    with TestClient(origin, follow_redirects=False, base_url=BASE) as client:
+        assert client.delete("/a").text == "/a DELETE"
+        assert client.post("/b").text == "/b POST"
+        assert client.get("/.well-known/c").text == "/.well-known/c GET"
+        # The child answers a method it does not offer itself.
+        assert client.post("/.well-known/c").status_code == 405
+        for path in ("/a/", "/c", "/", "/.well-known/"):
+            response = client.get(path, headers={"Host": "evil.example"})
+            assert (response.status_code, "location" in response.headers) == (404, False), path
+
+
+def test_an_origin_application_runs_its_children_lifespans() -> None:
+    events: list[str] = []
+
+    def child(name: str) -> ServeApp:
+        @asynccontextmanager
+        async def lifespan(_app: Starlette) -> AsyncIterator[None]:
+            events.append(f"start {name}")
+            yield
+            events.append(f"stop {name}")
+
+        return Starlette(routes=[Route(f"/{name}", _echo_method)], lifespan=lifespan)
+
+    with TestClient(create_origin_app([child("a"), child("b")])) as client:
+        assert client.get("/b").status_code == 200
+    assert events == ["start a", "start b", "stop b", "stop a"]
 
 
 @pytest.mark.parametrize(
-    ("options", "message"),
+    ("apps", "error", "message"),
     [
-        ({"tiers": {2}, "tier2": TIER2}, "tiers must hold 1"),
-        ({"tiers": {0, 1, 3}}, "tiers must hold 1"),
-        ({"tiers": {1}, "tier2": TIER2}, "tier2 describes"),
-        ({"tiers": {1, 2}}, "tier2 describes"),
-        ({"tiers": {0, 1}}, "Tier 0 needs a DCAT-AP companion service"),
+        ([object()], TypeError, "Starlette"),
+        ([Starlette(routes=[Route("/x/{id}", _echo_method)])], ValueError, "fixed paths"),
+        ([Starlette(routes=[Mount("/x", app=_fixed("/y"))])], ValueError, "fixed paths"),
+        ([Starlette()], ValueError, "at least one path"),
+        ([_fixed("/a"), _fixed("/b", "/a")], ValueError, "same path"),
     ],
 )
-def test_inconsistent_tier_selections_are_refused(options: dict[str, Any], message: str) -> None:
-    with pytest.raises(ValueError, match=message):
-        _app(_store(), **options)
+def test_an_origin_application_refuses_what_it_cannot_serve_exactly(
+    apps: list[Any], error: type[Exception], message: str
+) -> None:
+    with pytest.raises(error, match=message):
+        create_origin_app(apps)
 
 
-def test_a_declared_companion_service_must_be_served_here() -> None:
-    with pytest.raises(ValueError, match="Tier 0 is not served"):
-        _app(_store(COMPANION), tiers={1})
-    elsewhere = Service(COMPANION.id, COMPANION.title, "https://elsewhere.example/dcat-ap/", COMPANION.conforms_to)
-    with pytest.raises(ValueError, match="below public_base_url"):
-        _app(_store(elsewhere), tiers={0, 1})
-    clashing = Service(COMPANION.id, COMPANION.title, f"{BASE}/files/dcat/", COMPANION.conforms_to)
-    with pytest.raises(ValueError, match="another mount"):
-        _app(_store(clashing), tiers={0, 1})
+def test_the_composition_refuses_control_characters_before_the_origin_application() -> None:
+    reached: list[str] = []
 
+    async def record(request: Request) -> Response:
+        reached.append(request.url.path)
+        return PlainTextResponse("reached")
 
-def test_the_prototype_store_serves_all_three_tiers_through_the_generic_composition() -> None:
-    store = prototype_store(BASE)
-    tier2 = Tier2Description(
-        catalogue=TIER2_CATALOGUE,
-        authenticator=AnonymousSessions(),
-        data_plane_files={"/dataset4.csv": (f"{BASE}/datasets/dataset4", DATASET4)},
-    )
-    app = create_app(_deployment(store, tier2=tier2))
-    assert app.state.store is store
-    with TestClient(app, base_url=BASE) as client:
-        assert client.get("/mc-dcat-ap/prototype/").status_code == 200
-        assert client.get("/data/dataset4.csv").status_code == 401
-
-
-def test_endpoints_are_served_at_their_exact_paths_with_their_own_boundary_errors() -> None:
-    calls: list[str] = []
-
-    async def echo_path(scope: Any, _receive: Any, send: Any) -> None:
-        calls.append(scope["path"])
-        await PlainTextResponse("served")(scope, _receive, send)
-
-    def teapot_errors(status: int) -> Response:
-        return JSONResponse({"refused": status}, status_code=status)
-
-    app = _app(
-        _store(),
-        tiers={1},
-        endpoints=[Endpoint("/extra", echo_path, error_response=teapot_errors), Endpoint("/plain", echo_path)],
-        files={"/d1.csv": DATASET1},
-    )
-    with TestClient(app, base_url=BASE) as client:
-        assert client.delete("/extra").text == "served"
-        assert client.get("/plain").text == "served"
-        assert client.get("/extra/").status_code == 404
-        assert calls == ["/extra", "/plain"]
-        # Refused before routing: the endpoint's own error format at its exact path, plain text elsewhere.
-        assert client.post("/extra", content=b"x" * 2_000_000).json() == {"refused": 413}
-        assert client.post("/plain", content=b"x" * 2_000_000).text == "Content Too Large"
-        assert client.get("/extra%0A").text == "Not Found"
-    assert calls == ["/extra", "/plain"]
-
-
-@pytest.mark.parametrize(
-    "paths",
-    [("/extra", "/extra"), ("/.well-known/dspace-version",), ("/.well-known/mc-tier1",), ("/.well-known/mc-dcat-ap",)],
-)
-def test_endpoints_need_paths_of_their_own(paths: tuple[str, ...]) -> None:
-    async def app(_scope: Any, _receive: Any, _send: Any) -> None:
-        raise AssertionError("never called")
-
-    with pytest.raises(ValueError, match="path of its own"):
-        _deployment(_store(), tiers={1}, endpoints=[Endpoint(path, app) for path in paths])
-
-
-@pytest.mark.parametrize("path", ["extra", "/", "/extra/", ""])
-def test_an_endpoint_path_is_canonical(path: str) -> None:
-    async def app(_scope: Any, _receive: Any, _send: Any) -> None:
-        raise AssertionError("never called")
-
-    with pytest.raises(ValueError, match="canonical"):
-        Endpoint(path, app)
-
-
-@pytest.mark.parametrize(
-    "path", ["/dsp", "/dsp/2025-1/catalog/request", "/mc-tier1/2025-1/x", "/files/d1.csv", "/data"]
-)
-def test_an_endpoint_never_shadows_what_the_tiers_serve(path: str) -> None:
-    async def app(_scope: Any, _receive: Any, _send: Any) -> None:
-        raise AssertionError("never called")
-
-    tier2 = Tier2Description(
-        catalogue=TIER2_CATALOGUE,
-        authenticator=AnonymousSessions(),
-        data_plane_files={"/d4.csv": (f"{BASE}/datasets/d4", DATASET4)},
-    )
-    with pytest.raises(ValueError, match="outside the paths"):
-        _app(_store(), tiers={1, 2}, tier2=tier2, files={"/d1.csv": DATASET1}, endpoints=[Endpoint(path, app)])
-    # Beside a mount, not below it, is free.
-    beside = "/" + path.split("/")[1] + "-extra"
-    _app(_store(), tiers={1, 2}, tier2=tier2, endpoints=[Endpoint(beside, app)])
+    child = Starlette(routes=[Route("/a", record)])
+    app = compose_asgi_apps([], root=ASGIAppMount("/", create_origin_app([child])))
+    with TestClient(app) as client:
+        assert client.get("/a%0A").status_code == 404
+        assert client.get("/a").text == "reached"
+    assert reached == ["/a"]

@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from functools import partial
 
-from httk.serve.http import HttpLimits, ServeApp
+from httk.serve.http import HttpLimits, ServeApp, json_get_app
 from httk.serve.http.openapi import (
     OpenAPIRequest,
     OpenAPIRequestError,
@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from mc_server.boundary import RequestBoundary
 from mc_server.limits import Limits, resolve_limits
 
 from .catalogue import CatalogService
@@ -31,6 +32,9 @@ from .errors import (
     schema_error,
 )
 from .validation import tier1_contract
+
+TIER1_DISCOVERY_PATH = "/.well-known/mc-tier1"
+"""The origin path of Tier 1 version discovery."""
 
 type OwnProcess = Callable[[], tuple[str, str]]
 """Return the stored ``providerPid`` and ``consumerPid`` of the authenticated party's own addressed process.
@@ -252,19 +256,22 @@ def create_tier1_app(
     Routes, methods, body schemas, status codes, and media types come from the
     packaged two-operation Tier 1 contract; there are no negotiation or
     transfer routes, and no version discovery: Tier 1 makes no DSP conformance
-    claim, so the composing server publishes the catalogue's
-    [``version_document``][mc_server.tier1.catalogue.CatalogService.version_document]
-    at ``/.well-known/mc-tier1`` instead. Requests that reach no operation answer with DSP JSON error
+    claim, so [``create_tier1_discovery_app``][mc_server.tier1.api.create_tier1_discovery_app]
+    publishes the catalogue's version document at ``/.well-known/mc-tier1``
+    instead. Requests that reach no operation answer with DSP JSON error
     documents (see [``install_route_error_handlers``][mc_server.tier1.api.install_route_error_handlers]).
 
     No response carries a value taken from the request: error reasons are
     fixed server text. The OpenAPI adapter reads a catalogue request body within
     the ``request_body_bytes`` limit (``413`` beyond it) and parses it as strict
     JSON within the ``json_depth`` limit: a body nested deeper, or holding a
-    non-finite number or a lone surrogate, answers ``400``. The composing
-    server's request boundary (see
-    [``RequestBoundary``][mc_server.boundary.RequestBoundary]) also enforces
-    ``request_body_bytes`` for every application.
+    non-finite number or a lone surrogate, answers ``400``. The application's
+    request boundary (see [``RequestBoundary``][mc_server.boundary.RequestBoundary])
+    refuses a path holding a control character, a malformed ``Content-Length``
+    and a body over ``request_body_bytes`` before routing, with the DSP error
+    document of the path's area (see
+    [``boundary_error_response``][mc_server.tier1.api.boundary_error_response]).
+    Mount it at the catalogue's ``dsp_mount``.
 
     :param catalogue: Catalogue service whose operations are exposed.
     :param debug: Whether Starlette debug responses are enabled for unexpected
@@ -291,15 +298,79 @@ def create_tier1_app(
         path_converters={"id": "path"},
     )
     install_route_error_handlers(app)
+    app.add_middleware(
+        RequestBoundary, request_body_bytes=resolved["request_body_bytes"], error_response=boundary_error_response
+    )
     return app
 
 
+def boundary_error_response(path: str, status: int, reason: str) -> Response:
+    """Answer a request that the request boundary refuses with the DSP error document of its area.
+
+    A ``404`` carries the code ``not-found``, a ``400`` or ``413`` the code
+    ``invalid-message``; see [``route_error_document``][mc_server.tier1.api.route_error_document].
+
+    :param path: The request path relative to the application's mount point.
+    :param status: ``400``, ``404`` or ``413``.
+    :param reason: The boundary's fixed reason text.
+    :return: The DSP error response.
+    """
+    code = "not-found" if status == 404 else "invalid-message"
+    document, headers = route_error_document(classify_route(path), status, code, reason)
+    return JSONResponse(document, status_code=status, headers=headers)
+
+
+def origin_version_document(document: Mapping[str, JsonValue], mount: str) -> dict[str, JsonValue]:
+    """Return a version-discovery document with every entry's ``path`` relative to the origin.
+
+    :param document: A version document whose entries' paths are relative to ``mount``.
+    :param mount: The root-relative path the entries' paths are relative to, such as ``/dsp``.
+    :return: A new document, each entry's ``path`` prefixed with ``mount``.
+    """
+    versions = document["protocolVersions"]
+    assert isinstance(versions, list)
+    entries: list[JsonValue] = []
+    for entry in versions:
+        assert isinstance(entry, dict)
+        entries.append({**entry, "path": f"{mount}{entry['path']}"})
+    return {"protocolVersions": entries}
+
+
+def create_tier1_discovery_app(catalogue: CatalogService) -> ServeApp:
+    """Create the application answering Tier 1 version discovery at ``/.well-known/mc-tier1``.
+
+    The document is the catalogue's
+    [``version_document``][mc_server.tier1.catalogue.CatalogService.version_document]
+    with its ``path`` relative to the origin: prefixed with the catalogue's
+    ``dsp_mount``, where the caller mounts the catalogue's
+    [``create_tier1_app``][mc_server.tier1.api.create_tier1_app]. Tier 1 makes
+    no DSP conformance claim, so this is never a DSP
+    ``/.well-known/dspace-version``. ``GET`` and ``HEAD`` only; serve it at
+    the origin root, for example with
+    [``create_origin_app``][mc_server.origin.create_origin_app].
+
+    :param catalogue: The Tier 1 catalogue.
+    :return: Application serving the discovery document, read live.
+    :raises TypeError: If ``catalogue`` is not a [``CatalogService``][mc_server.tier1.catalogue.CatalogService].
+    """
+    if not isinstance(catalogue, CatalogService):
+        raise TypeError("catalogue must be a CatalogService")
+    return json_get_app(
+        lambda: origin_version_document(catalogue.version_document(), catalogue.config.dsp_mount),
+        path=TIER1_DISCOVERY_PATH,
+    )
+
+
 __all__ = [
+    "TIER1_DISCOVERY_PATH",
     "OwnProcess",
     "adapt_protocol_error",
+    "boundary_error_response",
     "catalogue_operations",
     "create_tier1_app",
+    "create_tier1_discovery_app",
     "install_route_error_handlers",
+    "origin_version_document",
     "request_error",
     "route_error_document",
     "unrouted_error",

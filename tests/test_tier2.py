@@ -148,7 +148,6 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
 
         provider = MCDSPProvider(
             replace(original.config, dcat_ap_content_negotiation=False),
-            tier1_config=original.tier1_catalog.config,
             authenticator=AnonymousSessions(),
             publications=(MCDSPPublicationRecord(dataset=publication),),
             automatic_progression=False,
@@ -205,64 +204,33 @@ def test_full_negotiation_and_transfer_emit_the_declared_http_data_address() -> 
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize(
-    ("changes", "message"),
-    [
-        ({"dsp_mount": "/dsp"}, "outside the provider's dsp_mount"),
-        ({"dsp_mount": "/dsp/tier1"}, "outside the provider's dsp_mount"),
-        ({"dsp_mount": "/dsp/2025-1"}, "outside the provider's dsp_mount"),
-        ({"dsp_mount": "/dsp/.well-known"}, "outside the provider's dsp_mount"),
-        ({"public_base_url": "https://other.example"}, "public_base_url"),
-        ({"service_id": "https://provider.example/services/dsp"}, "own service_id"),
-        ({"catalog_id": "https://provider.example/catalogues/prototype"}, "own service_id and catalog_id"),
-    ],
-)
-def test_split_tier1_catalogue_must_lie_outside_the_provider_with_its_own_identifiers(
-    changes: dict[str, str], message: str
-) -> None:
-    composed = create_prototype_app("https://provider.example").state.provider
-    with pytest.raises(ValueError, match=message):
-        MCDSPProvider(
-            composed.config,
-            tier1_config=replace(composed.tier1_catalog.config, **changes),
-            authenticator=composed.authenticator,
-            publications=composed.catalog._publications(),
-        )
-
-
-def test_provider_requires_a_split_tier1_catalogue_and_an_authenticator() -> None:
-    """The Tier 1 catalogue is always separate, and a provider that cannot bind consumers is refused."""
+def test_provider_requires_an_authenticator() -> None:
+    """A provider that cannot bind consumers is refused."""
     composed = create_prototype_app("https://provider.example").state.provider
     publications = composed.catalog._publications()
     with pytest.raises(TypeError):
-        MCDSPProvider(composed.config, authenticator=composed.authenticator, publications=publications)  # type: ignore[call-arg]
-    with pytest.raises(TypeError):
-        MCDSPProvider(composed.config, tier1_config=composed.tier1_catalog.config, publications=publications)  # type: ignore[call-arg]
+        MCDSPProvider(composed.config, publications=publications)  # type: ignore[call-arg]
     with pytest.raises(TypeError, match="authenticator"):
         MCDSPProvider(
             composed.config,
-            tier1_config=composed.tier1_catalog.config,
             authenticator=object(),  # type: ignore[arg-type]
             publications=publications,
         )
-    provider = MCDSPProvider(
-        composed.config,
-        tier1_config=composed.tier1_catalog.config,
-        authenticator=composed.authenticator,
-        publications=publications,
-    )
-    assert provider.tier1_catalog is not provider.catalog
+    provider = MCDSPProvider(composed.config, authenticator=composed.authenticator, publications=publications)
+    assert provider.catalog is not composed.catalog
+    assert not hasattr(provider, "tier1_catalog")
 
 
 def test_provider_access_service_claims_dsp_and_the_tier1_service_does_not() -> None:
     """Tier 1 section 8.6: the provider meets DSP in full and may claim it; the Tier 1 catalogue never does."""
-    provider = create_prototype_app("https://provider.example").state.provider
+    app = create_prototype_app("https://provider.example")
+    provider = app.state.provider
     assert provider.catalog.profile.data_service.conforms_to == (
         DSP_SPECIFICATION_IRI,
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
         "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",
     )
-    assert provider.tier1_catalog.profile.data_service.conforms_to == (
+    assert app.state.catalogue.profile.data_service.conforms_to == (
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1",
         "tag:materialscommons.eu,2026:dsp/prototype-tier-1#dcat-ap-content-negotiation",
         "https://semiceu.github.io/DCAT-AP/releases/3.0.1/",

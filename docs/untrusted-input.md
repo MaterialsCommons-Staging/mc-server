@@ -1,19 +1,21 @@
 # Untrusted input
 
 Every request is untrusted. The rules below hold on every mount. mc-server
-enforces them in its own request boundary and DSP layer, and through
-*httk-serve*'s (2.1.6 or later) OpenAPI adapter, composition and callback
-poster.
+enforces them in the request boundary of each application that reads request
+bodies and in its DSP layer, and through *httk-serve*'s (2.1.6 or later)
+OpenAPI adapter, composition and callback poster.
 
 ## Limits
 
-`create_app(..., limits={...})` takes one optional dictionary;
-omitted keys keep their defaults, an unknown key or a value that is not a
-positive `int` is refused at construction.
+`MCDSPProvider`, `create_tier1_app` and `create_anonymous_session_app` each
+take `limits={...}`, one optional dictionary (`startup_prototype.py` passes
+its `prototype_app(limits=...)` to all three); omitted keys keep their
+defaults, an unknown key or a value that is not a positive `int` is refused at
+construction.
 
 | Key | Default | Bounds |
 | --- | --- | --- |
-| `request_body_bytes` | 1 MiB | every request body, declared or streamed |
+| `request_body_bytes` | 1 MiB | every request body an application reads, declared or streamed |
 | `json_depth` | 64 | nesting of a parsed request body |
 | `identifier_length` | 1024 | a consumer-supplied `consumerPid` or `agreementId` |
 | `url_length` | 2048 | a `callbackAddress` |
@@ -30,18 +32,23 @@ positive `int` is refused at construction.
 ## Request boundary
 
 A path holding a control character (U+0000 to U+001F or
-U+007F) answers `404` before routing. A `Content-Length` that is not one field
-of decimal digits answers `400`; a body over `request_body_bytes`, declared or
-streamed, answers `413` (declared in both OpenAPI contracts). A body nesting
+U+007F) answers `404` before routing. Each application that reads request
+bodies (Tier 1, Tier 2 and the anonymous sessions) installs its own
+[`RequestBoundary`][mc_server.boundary.RequestBoundary]: a `Content-Length`
+that is not one field of decimal digits answers `400`, and a body over
+`request_body_bytes`, declared or streamed, answers `413` (declared in the
+OpenAPI contracts). The other applications (Tier 0, the discovery documents,
+the files and the data plane) never read a body, and a path no application
+serves answers `404` without reading one. A body nesting
 deeper than `json_depth`, or holding a non-finite number or a lone surrogate,
 answers `400`. No application redirects a trailing slash, so no response
 builds a `Location` from the request's `Host`. The one redirect is a bare
 mount path (`/dsp`, `/mc-tier1`, `/files`, `/data`, `/mc-dcat-ap/prototype`):
 it answers `307` to the same path with `/`, a relative target made of the
 deployment's `root_path` and the configured mount path only, without the
-request's query. At the session endpoint these
-answers are its own `{"error"}` objects, under `/dsp` and `/mc-tier1` DSP
-error documents, and elsewhere fixed plain text. A streamed body is counted
+request's query. In the session application these
+answers are its own `{"error"}` objects, in the Tier 1 and Tier 2 applications
+DSP error documents, and elsewhere fixed plain text. A streamed body is counted
 only as an application reads it. A response that has already started, such as
 a streamed file, is truncated, not replaced, when an oversize body is detected
 afterwards; how the client sees that depends on the Starlette version. Once a
@@ -78,7 +85,7 @@ refused, as is a literal address in an explicit table of rejected networks
 multicast and reserved ranges, and the IPv6 forms embedding IPv4: mapped,
 compatible, NAT64, 6to4 and Teredo, whose embedded addresses are re-checked).
 A refused address answers `400` `invalid-callback` with a fixed reason and
-creates nothing. `create_app(..., allow_private_callback_addresses=True)`
+creates nothing. `MCDSPProvider(..., allow_private_callback_addresses=True)`
 admits private and loopback targets for test harnesses only; the TCK harness
 uses it. The offer a negotiation stores and sends back is the server's own
 offer, not the consumer's copy.

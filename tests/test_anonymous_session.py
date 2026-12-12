@@ -360,11 +360,12 @@ def test_session_package_and_tier2_never_import_each_other() -> None:
     assert not {name for name in sessions if name.startswith(("mc_server.tier1", "mc_server.tier2"))}
     tier2 = _loaded_after_import("mc_server.tier2")
     assert "mc_server.tier2.provider" in tier2
-    assert not {name for name in tier2 if name.startswith(("mc_server.anonymous_session", "mc_server.server"))}
+    assert not {name for name in tier2 if name.startswith("mc_server.anonymous_session")}
 
 
-def test_the_server_composition_never_imports_the_session_package() -> None:
-    """The server serves Tier 2 with whatever authenticator the deployment brings; only a startup file connects them."""
-    server = _loaded_after_import("mc_server.server")
-    assert "mc_server.server" in server
-    assert not {name for name in server if name.startswith("mc_server.anonymous_session")}
+@pytest.mark.parametrize("package", ["mc_server", "mc_server.origin", "mc_server.tier0", "mc_server.tier1"])
+def test_no_other_package_imports_the_session_package(package: str) -> None:
+    """Tier 2 takes whatever authenticator it is given; only a startup file connects the two."""
+    loaded = _loaded_after_import(package)
+    assert package in loaded
+    assert not {name for name in loaded if name.startswith("mc_server.anonymous_session")}

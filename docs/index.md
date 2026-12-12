@@ -20,38 +20,45 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   Tier 0 OpenAPI contract (see [The Tier 0 contract](tier0.md)).
 - `mc_server.tier1`: the catalogue endpoint: the paginated catalogue request
   and the dataset request in the DSP catalogue schema, with the DCAT-AP
-  representation selected by an `Accept` profile parameter. `create_tier1_app`
-  serves it standalone; Tier 1 makes no DSP conformance claim and has no
-  negotiation, transfer or DSP version-discovery routes.
+  representation selected by an `Accept` profile parameter
+  (`CatalogService`, `create_tier1_app`), and its discovery document
+  (`create_tier1_discovery_app`). Tier 1 makes no DSP conformance claim and
+  has no negotiation, transfer or DSP version-discovery routes.
 - `mc_server.tier2`: the DSP provider: a catalogue plus contract negotiation
-  and the transfer process (`MCDSPProvider`, `create_dsp_app`). Every
+  and the transfer process (`MCDSPProvider`, `create_dsp_app`), its DSP
+  version discovery at the origin (`create_dsp_discovery_app`) and its data
+  plane (`create_data_plane_app`). Every
   negotiation, agreement and transfer is bound to the consumer party that an
   authenticator (`mc_server.tier2.authentication.ConsumerAuthenticator`, a
   structural interface) identifies
   from the request's `Authorization` header, so the provider's own access
-  service claims DSP conformance (Tier 1 Section 8.6). The catalogue is always
-  split (Tier 1 Section 6): the provider's catalogue also holds datasets beyond
-  Tier 1 (here, one without a direct download, obtained through another DSP
-  connector), and the Tier 1-conforming subset is served as a separate Tier 1
-  catalogue listed under a second version entry with its own path; that Tier 1
-  catalogue makes no DSP claim. Both catalogues offer DCAT-AP by `Accept`
+  service claims DSP conformance (Tier 1 Section 8.6). The provider's
+  catalogue also holds datasets beyond Tier 1 (here, one without a direct
+  download, obtained through another DSP connector) and makes no Tier 1
+  claim: a deployment that also serves Tier 1 builds the Tier 1-conforming
+  subset as a separate Tier 1 catalogue (Tier 1 Section 6), which makes no DSP
+  claim and has its own discovery. Both catalogues offer DCAT-AP by `Accept`
   profile; in the provider's catalogue a distribution beyond Tier 1 has no
   `dcat:downloadURL`, and the Tier 0 companion of the Tier 1 catalogue is not
   listed.
 - `mc_server.anonymous_session`: stateless anonymous-session bearer tokens and
   the endpoints that announce and issue them (`AnonymousSessions`,
-  `create_anonymous_session_app`). It knows nothing about DSP, and the
-  composed server knows nothing about it: `startup_prototype.py` gives the
-  issuer to the Tier 2 provider as its authenticator and serves its endpoints
-  alongside.
+  `create_anonymous_session_app`). It knows nothing about DSP, and no tier
+  knows about it: `startup_prototype.py` gives the issuer to the Tier 2
+  provider as its authenticator and serves its endpoints alongside.
+- `mc_server.origin`: `create_origin_app`, which combines the applications
+  answering fixed paths of the origin, such as the tiers' well-known
+  discovery documents, into the root of a composition.
 
 Dependencies run one way: `tier2` → `tier1` → `tier0`. `tier1` never imports
 `tier2`, and `tier2` serves the `tier1` catalogue code itself rather than a copy.
-`tier2` and `anonymous_session` never import each other, and `mc_server.server`
-imports no `anonymous_session`.
+`tier2` and `anonymous_session` never import each other, and no other package
+imports `anonymous_session`.
 
-[`mc_server.create_app`][mc_server.server.create_app] composes the tiers you
-select over the publications of an httk store (see
+Each tier's package builds that tier's applications over the publications of
+an httk store; a startup file chooses which tiers to serve by which
+applications it builds, mounts each at a path of its choice, and composes
+them with *httk-serve*'s `compose_asgi_apps` (see
 [Setting up a server](setup.md)). The prototype deployment,
 `startup_prototype.py`, serves all three tiers over a store of four example
 datasets: the two public data files under

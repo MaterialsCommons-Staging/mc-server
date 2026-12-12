@@ -8,9 +8,8 @@ import uvicorn
 from httk.serve.http.webhook import PinnedHttpsJsonPoster
 from starlette.responses import Response
 from starlette.types import ASGIApp
-from startup_prototype import prototype_deployment
+from startup_prototype import prototype_app
 
-from mc_server import create_app
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.tier1 import DSP_CONTEXT
 
@@ -49,9 +48,7 @@ async def prepare_app(directory: Path) -> ASGIApp:
 
     # The TCK's callback listener is https://localhost:8443, a loopback address.
     sessions = AnonymousSessions()
-    app = create_app(
-        prototype_deployment(BASE, sessions), callback_sender=sender, allow_private_callback_addresses=True
-    )
+    app = prototype_app(BASE, sessions=sessions, callback_sender=sender, allow_private_callback_addresses=True)
     connector = app.state.provider.connector
     authorization = f"Bearer {sessions.issue()}"
     identity = sessions.authenticate(authorization)

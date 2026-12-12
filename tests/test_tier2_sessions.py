@@ -814,7 +814,6 @@ def test_consumer_expiry_and_sweep_interval_are_validated() -> None:
         with pytest.raises(error, match="expiry_sweep_interval"):
             MCDSPProvider(
                 provider.config,
-                tier1_config=provider.tier1_catalog.config,
                 authenticator=provider.authenticator,
                 publications=(),
                 expiry_sweep_interval=interval,  # type: ignore[arg-type]
@@ -830,13 +829,18 @@ def test_lowercase_scheme_and_garbage_on_open_endpoints() -> None:
         garbage = {"Authorization": "Bearer !!! garbage"}
         for response in (
             harness.client.get("/dsp/.well-known/dspace-version", headers=garbage),
-            harness.client.get("/.well-known/mc-tier1", headers=garbage),
             harness.client.post("/dsp/2025-1/catalog/request", json=_message("CatalogRequestMessage"), headers=garbage),
             harness.client.get(f"/dsp/2025-1/catalog/datasets/{DATASET}", headers=garbage),
             harness.client.post("/mc-tier1/2025-1/catalog/request", json=_message("CatalogRequestMessage")),
         ):
             assert response.status_code == 200, response.text
             assert "cache-control" not in response.headers
+        # The origin's discovery documents are public and briefly cacheable.
+        for path in ("/.well-known/mc-tier1", "/.well-known/dspace-version"):
+            discovery = harness.client.get(path, headers=garbage)
+            assert discovery.status_code == 200
+            assert discovery.headers["cache-control"] == "public, max-age=60"
+            assert discovery.headers["access-control-allow-origin"] == "*"
         profiled = harness.client.post(
             "/dsp/2025-1/catalog/request",
             json=_message("CatalogRequestMessage"),
@@ -879,7 +883,7 @@ def test_the_origin_root_lists_only_the_dsp_provider_with_an_origin_relative_pat
     ]
     assert head.status_code == 200
     assert post.status_code == 405
-    assert post.headers["allow"] == "GET, HEAD"
+    assert set(post.headers["allow"].split(", ")) == {"GET", "HEAD"}
 
 
 def test_scope_rejects_unauthenticated_process_requests_without_the_gate() -> None:

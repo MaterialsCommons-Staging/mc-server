@@ -209,11 +209,6 @@ def test_success_status_is_declared_and_enforced_at_http_level() -> None:
     sessions = AnonymousSessions()
     provider = MCDSPProvider(
         _config(),
-        tier1_config=_config(
-            dsp_mount="/tier1",
-            service_id="https://provider.example/services/tier1",
-            catalog_id="https://provider.example/catalog-tier1",
-        ),
         authenticator=sessions,
         publications=(MCDSPPublicationRecord(dataset=publication),),
     )
