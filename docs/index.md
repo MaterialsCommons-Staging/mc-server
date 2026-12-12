@@ -19,12 +19,13 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   (`MCDSPPublicationRecord`): datasets, services, and the catalogues served.
   A dataset with no access service is public. A
   catalogue names the service it is served through, whose `conforms_to`
-  (the IRIs of `mc_server.profiles`) says which tier's catalogue it is and
+  (IRIs of `mc_server.publications`, or DSP's of `mc_server.dsp`) says which tier's catalogue it is and
   whose endpoint URL says where it is served.
 - `mc_server.catalogue`: a catalogue of a store, read live
   (`CatalogService`), as a DSP catalogue or in DCAT-AP form; every tier serves
-  its catalogue through it. `mc_server.dsp` holds the DSP error documents and
-  message checks the DSP tiers share.
+  its catalogue through it. `mc_server.dsp` holds DSP's version and
+  specification IRI, and the DSP error documents and message checks the DSP
+  tiers share.
 - `mc_server.tier0`: the DCAT-AP `GET` catalogue, the store's Tier 1 catalogue
   in DCAT-AP form (`create_tier0_app`), and the `/.well-known/mc-dcat-ap-version`
   discovery document (`create_tier0_discovery_app`), both served from the
@@ -62,7 +63,7 @@ repository; this server follows the branch `docs/tier-model-after-2026-11-06`.
   applications answering well-known documents, such as the tiers' discovery
   documents, under one `/.well-known` mount.
 
-Every tier builds on `catalogue`, `publications` and `profiles`, and no tier
+Every tier builds on `catalogue` and `publications`, and no tier
 imports another, except that `tier2` reuses `tier1`'s catalogue request
 handling rather than a copy. `tier2` and `anonymous_session` never import each
 other, and no other package imports `anonymous_session`.

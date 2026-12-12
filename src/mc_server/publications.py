@@ -1,4 +1,13 @@
-"""Shared durable publication model for the Materials Commons tier implementations."""
+"""Shared durable publication model for the Materials Commons tier implementations.
+
+A service publication's ``conforms_to`` names what it is, and each tier finds
+its own publications by these claims: the access service of a Tier 1
+catalogue claims [``MATERIALS_COMMONS_DSP_TIER1_PROFILE``][mc_server.publications.MATERIALS_COMMONS_DSP_TIER1_PROFILE],
+that of a Tier 2 DSP provider [``DSP_SPECIFICATION_IRI``][mc_server.dsp.DSP_SPECIFICATION_IRI],
+and a Tier 0 DCAT-AP companion catalogue both
+[``MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE``][mc_server.publications.MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE]
+and [``DCAT_AP_3_0_1_PROFILE``][mc_server.publications.DCAT_AP_3_0_1_PROFILE].
+"""
 
 from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, fields
@@ -53,6 +62,26 @@ EU_FILE_TYPE_CSV = "http://publications.europa.eu/resource/authority/file-type/C
 EU_FILE_TYPE_JSON = "http://publications.europa.eu/resource/authority/file-type/JSON"
 IANA_MEDIA_TYPE_CSV = "https://www.iana.org/assignments/media-types/text/csv"
 IANA_MEDIA_TYPE_JSON = "https://www.iana.org/assignments/media-types/application/json"
+
+# The conformance claims of a publication (see the module docstring).
+# Provisional prototype identifiers: RFC 4151 tag URIs, pending the DSP/DCAT-AP
+# working-group decision; see the mc-dsp-tiers specs (materials-commons-dsp-tier1.md and
+# materials-commons-dcat-ap-get-protocol-tier-0.md).
+
+MATERIALS_COMMONS_DSP_TIER1_PROFILE = "tag:materialscommons.eu,2026:dsp/prototype-tier-1"
+"""The Tier 1 profile, claimed by the access service of a Tier 1 catalogue."""
+
+MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION = f"{MATERIALS_COMMONS_DSP_TIER1_PROFILE}#dcat-ap-content-negotiation"
+"""Claimed by a DSP catalogue access service that offers DCAT-AP through ``Accept`` profile selection."""
+
+MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE = "tag:materialscommons.eu,2026:mc-dcat-ap/prototype-tier-0"
+"""The Tier 0 profile, claimed by a Tier 0 DCAT-AP companion catalogue."""
+
+DCAT_AP_3_0_1_PROFILE = "https://semiceu.github.io/DCAT-AP/releases/3.0.1/"
+"""DCAT-AP 3.0.1."""
+
+DCAT_AP_MEDIA_TYPE = f'application/ld+json; profile="{DCAT_AP_3_0_1_PROFILE}"'
+"""The media type of a DCAT-AP 3.0.1 JSON-LD representation."""
 
 
 def _absolute_iri(field_name: str, value: object) -> str:
@@ -236,7 +265,7 @@ class MCDSPCataloguePublication:
     ``https://data.example.org/mc-tier1/2025-1``, and whose ``conforms_to``
     states what the catalogue is: the Tier 1 profile for a Tier 1 catalogue of
     the directly downloadable datasets, the DSP specification IRI for a Tier 2
-    provider's catalogue of every dataset (see [``mc_server.profiles``][mc_server.profiles]).
+    provider's catalogue of every dataset (see [``mc_server.publications``][mc_server.publications]).
     The datasets are not named here: each catalogue admits the datasets of
     the store that its tier admits.
 
@@ -351,10 +380,15 @@ MCDSP_PUBLICATION_DECLARATION = EntryFamilyDeclaration(
 
 
 __all__ = [
+    "DCAT_AP_3_0_1_PROFILE",
+    "DCAT_AP_MEDIA_TYPE",
     "EU_FILE_TYPE_CSV",
     "EU_FILE_TYPE_JSON",
     "IANA_MEDIA_TYPE_CSV",
     "IANA_MEDIA_TYPE_JSON",
+    "MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION",
+    "MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE",
+    "MATERIALS_COMMONS_DSP_TIER1_PROFILE",
     "MCDSP_PUBLICATION_DECLARATION",
     "MCDSPCataloguePublication",
     "MCDSPDatasetPublication",

@@ -4,7 +4,7 @@ from typing import Any, Literal, NamedTuple
 
 from httk.serve.jsondata import JsonValue
 
-from mc_server.profiles import DSP_VERSION
+from mc_server.dsp import DSP_VERSION
 
 type ErrorKind = Literal["catalog", "negotiation", "transfer"]
 

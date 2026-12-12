@@ -26,8 +26,7 @@ import mc_server.tier2
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.catalogue import CatalogService
 from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError, ErrorKind, error_kind
-from mc_server.profiles import DCAT_AP_MEDIA_TYPE
-from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.publications import DCAT_AP_MEDIA_TYPE, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier1.validation import tier1_contract
 from mc_server.tier2 import Tier2Provider, create_tier2_app
 from mc_server.tier2.validation import mcdsp_contract

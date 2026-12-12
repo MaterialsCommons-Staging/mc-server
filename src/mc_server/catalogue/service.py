@@ -15,20 +15,18 @@ from httk.serve.http.accept import (
 from httk.serve.jsondata import JsonValue
 from httk.store import EntryStore
 
+from mc_server.dsp import DSP_SPECIFICATION_IRI
 from mc_server.dsp.errors import DspProtocolError
 from mc_server.dsp.messages import message_object, validate_common_message
-from mc_server.profiles import (
+from mc_server.publications import (
     DCAT_AP_3_0_1_PROFILE,
     DCAT_AP_MEDIA_TYPE,
-    DSP_SPECIFICATION_IRI,
-    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
-    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-)
-from mc_server.publications import (
     EU_FILE_TYPE_CSV,
     EU_FILE_TYPE_JSON,
     IANA_MEDIA_TYPE_CSV,
     IANA_MEDIA_TYPE_JSON,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
     MCDSPDatasetPublication,
     MCDSPPublicationEntry,
     MCDSPPublicationRecord,
@@ -269,8 +267,8 @@ class CatalogService:
     :param publications: Inline publication envelopes, for tests. Exactly one
         of ``publications`` and ``store`` is required.
     :param conforming_to: The profile the catalogue's access service claims:
-        [``MATERIALS_COMMONS_DSP_TIER1_PROFILE``][mc_server.profiles.MATERIALS_COMMONS_DSP_TIER1_PROFILE]
-        for the Tier 1 catalogue, [``DSP_SPECIFICATION_IRI``][mc_server.profiles.DSP_SPECIFICATION_IRI]
+        [``MATERIALS_COMMONS_DSP_TIER1_PROFILE``][mc_server.publications.MATERIALS_COMMONS_DSP_TIER1_PROFILE]
+        for the Tier 1 catalogue, [``DSP_SPECIFICATION_IRI``][mc_server.dsp.DSP_SPECIFICATION_IRI]
         for a Tier 2 provider's.
     :param page_size: Maximum number of datasets on one catalogue page.
     :raises TypeError: If ``store`` is not an entry store or a publication is malformed.

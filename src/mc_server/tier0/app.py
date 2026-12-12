@@ -28,7 +28,7 @@ from httk.serve.http.openapi import (
 from httk.store import EntryStore
 
 from mc_server.catalogue.service import CatalogService
-from mc_server.profiles import DCAT_AP_3_0_1_PROFILE, DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+from mc_server.publications import DCAT_AP_3_0_1_PROFILE, DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 
 
 def _absolute_iri(field_name: str, value: object) -> str:
@@ -205,8 +205,8 @@ def create_tier0_app(store: EntryStore) -> ServeApp:
     DCAT-AP form, read live, as Tier 0 requires: the same catalogue, with the
     same identifier and services. The store must hold exactly one Tier 0
     companion: a service publication conforming to both
-    [``MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE``][mc_server.profiles.MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE]
-    and [``DCAT_AP_3_0_1_PROFILE``][mc_server.profiles.DCAT_AP_3_0_1_PROFILE],
+    [``MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE``][mc_server.publications.MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE]
+    and [``DCAT_AP_3_0_1_PROFILE``][mc_server.publications.DCAT_AP_3_0_1_PROFILE],
     serving every dataset; mount the application at the path of its endpoint
     URL. The answers are those of
     [``create_dcat_ap_get_app``][mc_server.tier0.app.create_dcat_ap_get_app].

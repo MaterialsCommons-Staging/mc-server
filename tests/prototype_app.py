@@ -7,14 +7,14 @@ from httk.serve.http import ServeApp
 from startup_prototype import prototype_app
 
 from mc_server.catalogue import CatalogService
-from mc_server.profiles import (
+from mc_server.dsp import DSP_SPECIFICATION_IRI, DSP_VERSION
+from mc_server.publications import (
     DCAT_AP_3_0_1_PROFILE,
-    DSP_SPECIFICATION_IRI,
-    DSP_VERSION,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    MCDSPCataloguePublication,
+    MCDSPPublicationRecord,
 )
-from mc_server.publications import MCDSPCataloguePublication, MCDSPPublicationRecord
 
 TIER1 = (MATERIALS_COMMONS_DSP_TIER1_PROFILE,)
 """The claims of a Tier 1 catalogue's access service without DCAT-AP negotiation."""

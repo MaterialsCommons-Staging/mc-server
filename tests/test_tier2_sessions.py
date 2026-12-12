@@ -23,8 +23,12 @@ from startup_prototype import PARTNER_SERVICE
 from mc_server.anonymous_session import AnonymousSessions, SessionIdentity
 from mc_server.dsp.errors import DSP_CONTEXT, DspProtocolError
 from mc_server.limits import Limits
-from mc_server.profiles import DCAT_AP_MEDIA_TYPE
-from mc_server.publications import IANA_MEDIA_TYPE_CSV, MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.publications import (
+    DCAT_AP_MEDIA_TYPE,
+    IANA_MEDIA_TYPE_CSV,
+    MCDSPDatasetPublication,
+    MCDSPPublicationRecord,
+)
 from mc_server.tier2 import Tier2Provider, create_tier2_app
 from mc_server.tier2.api import _dsp_app
 from mc_server.tier2.connector.service import HTTP_ENDPOINT_TYPE

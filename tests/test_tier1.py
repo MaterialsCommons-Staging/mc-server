@@ -15,14 +15,16 @@ from mc_server.catalogue import CatalogService, CatalogueConfig
 from mc_server.catalogue.serializers import serialize_catalogue, serialize_data_service
 from mc_server.catalogue.service import build_catalogue, catalogue_fingerprint
 from mc_server.dsp.errors import DSP_CONTEXT
-from mc_server.profiles import (
+from mc_server.publications import (
     DCAT_AP_3_0_1_PROFILE,
     DCAT_AP_MEDIA_TYPE,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    MCDSP_PUBLICATION_DECLARATION,
+    MCDSPDatasetPublication,
+    MCDSPPublicationRecord,
 )
-from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier1 import create_tier1_app
 from mc_server.tier1.validation import tier1_contract
 from mc_server.tier2 import Tier2Provider, create_tier2_app

@@ -15,8 +15,13 @@ from starlette.testclient import TestClient
 from startup_prototype import DATASET1
 
 from mc_server.dsp.errors import DSP_CONTEXT
-from mc_server.profiles import DCAT_AP_3_0_1_PROFILE, DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
-from mc_server.publications import MCDSPDatasetPublication, MCDSPPublicationRecord
+from mc_server.publications import (
+    DCAT_AP_3_0_1_PROFILE,
+    DCAT_AP_MEDIA_TYPE,
+    MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
+    MCDSPDatasetPublication,
+    MCDSPPublicationRecord,
+)
 from mc_server.tier0 import create_dcat_ap_get_app, create_discovery_app
 from mc_server.tier1 import create_tier1_app
 from mc_server.tier2 import Tier2Provider, create_tier2_app

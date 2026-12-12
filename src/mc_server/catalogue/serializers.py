@@ -5,8 +5,9 @@ from typing import Final
 
 from httk.serve.jsondata import JsonValue
 
+from mc_server.dsp import DSP_VERSION
 from mc_server.dsp.messages import dsp_context
-from mc_server.profiles import DCAT_AP_3_0_1_PROFILE, DSP_VERSION, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+from mc_server.publications import DCAT_AP_3_0_1_PROFILE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 
 from .config import SPDX_SHA256
 from .models import (

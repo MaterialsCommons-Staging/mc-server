@@ -21,13 +21,15 @@ from startup_prototype import DATASET1
 from mc_server.anonymous_session import AnonymousSessions
 from mc_server.catalogue import CatalogService, CatalogueConfig
 from mc_server.dsp.errors import DSP_CONTEXT
-from mc_server.profiles import (
+from mc_server.publications import (
     DCAT_AP_3_0_1_PROFILE,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    MCDSP_PUBLICATION_DECLARATION,
+    MCDSPDatasetPublication,
+    MCDSPPublicationRecord,
 )
-from mc_server.publications import MCDSP_PUBLICATION_DECLARATION, MCDSPDatasetPublication, MCDSPPublicationRecord
 from mc_server.tier0 import create_tier0_app, create_tier0_discovery_app
 from mc_server.tier1 import create_tier1_app, create_tier1_discovery_app
 from mc_server.tier2 import Tier2Provider, create_tier2_app, create_tier2_discovery_app

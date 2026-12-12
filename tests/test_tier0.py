@@ -9,7 +9,7 @@ from prototype_app import create_prototype_app
 from starlette.testclient import TestClient
 
 from mc_server.catalogue import CatalogService
-from mc_server.profiles import DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
+from mc_server.publications import DCAT_AP_MEDIA_TYPE, MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE
 from mc_server.tier0 import DcatAPDiscoveryService, create_dcat_ap_get_app, create_discovery_app, tier0_contract
 
 

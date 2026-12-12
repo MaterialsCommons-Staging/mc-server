@@ -115,8 +115,8 @@ from httk.serve import ASGIAppMount, compose_asgi_apps
 from httk.serve.http import create_file_map_app
 from httk.store import Backend, SqlStore
 
-from mc_server.profiles import MATERIALS_COMMONS_DSP_TIER1_PROFILE
 from mc_server.publications import (
+    MATERIALS_COMMONS_DSP_TIER1_PROFILE,
     MCDSP_PUBLICATION_DECLARATION,
     MCDSPCataloguePublication,
     MCDSPDatasetPublication,
@@ -174,7 +174,8 @@ application, for tests or another ASGI server.
 
 Each tier reads what it serves from the store, by what the publications
 claim in their `conforms_to` (the IRIs are in
-[`mc_server.profiles`][mc_server.profiles]), and refuses to start unless it
+[`mc_server.publications`][mc_server.publications] and, for DSP,
+[`mc_server.dsp`][mc_server.dsp]), and refuses to start unless it
 finds exactly one of each:
 
 | Tier | Reads from the store | Build | Mount |
@@ -196,7 +197,7 @@ says which catalogue it is. Each application must be mounted at the path the
 store gives for it, since the catalogue builds its published URLs from it. A
 catalogue that offers the DCAT-AP representation through `Accept` says so in
 its service's `conforms_to`, with
-[`MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION`][mc_server.profiles.MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION]
+[`MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION`][mc_server.publications.MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION]
 and DCAT-AP 3.0.1, as both of the prototype's do. Tier 0 is the Tier 1
 catalogue in DCAT-AP form, so it needs the Tier 1 catalogue in the store even
 when Tier 1 itself is not served. Without Tier 0, publish no companion

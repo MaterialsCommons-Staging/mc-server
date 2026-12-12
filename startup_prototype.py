@@ -40,18 +40,15 @@ from mc_server.anonymous_session import (
     create_anonymous_session_app,
     create_anonymous_session_discovery_app,
 )
+from mc_server.dsp import DSP_SPECIFICATION_IRI, DSP_VERSION
 from mc_server.limits import Limits
-from mc_server.profiles import (
+from mc_server.publications import (
     DCAT_AP_3_0_1_PROFILE,
-    DSP_SPECIFICATION_IRI,
-    DSP_VERSION,
+    EU_FILE_TYPE_CSV,
+    IANA_MEDIA_TYPE_CSV,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
-)
-from mc_server.publications import (
-    EU_FILE_TYPE_CSV,
-    IANA_MEDIA_TYPE_CSV,
     MCDSP_PUBLICATION_DECLARATION,
     MCDSPCataloguePublication,
     MCDSPDatasetPublication,

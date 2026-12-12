@@ -13,8 +13,8 @@ from prototype_app import TIER2, catalogue_records, create_prototype_app, tier1_
 from starlette.testclient import TestClient
 
 from mc_server.anonymous_session import AnonymousSessions
+from mc_server.dsp import DSP_SPECIFICATION_IRI
 from mc_server.dsp.errors import DSP_CONTEXT
-from mc_server.profiles import DSP_SPECIFICATION_IRI
 from mc_server.publications import (
     MCDSP_PUBLICATION_DECLARATION,
     MCDSPDatasetPublication,

@@ -6,15 +6,18 @@ from dataclasses import dataclass
 from typing import Self
 from urllib.parse import urlsplit
 
-from mc_server.profiles import (
+from mc_server.dsp import DSP_SPECIFICATION_IRI, DSP_VERSION
+from mc_server.publications import (
     DCAT_AP_3_0_1_PROFILE,
-    DSP_SPECIFICATION_IRI,
-    DSP_VERSION,
     MATERIALS_COMMONS_DCAT_AP_CONTENT_NEGOTIATION,
     MATERIALS_COMMONS_DCAT_AP_TIER0_PROFILE,
     MATERIALS_COMMONS_DSP_TIER1_PROFILE,
+    MCDSPPublicationRecord,
+    _absolute_iri,
+    _publication_url,
+    https_url,
+    nonempty,
 )
-from mc_server.publications import MCDSPPublicationRecord, _absolute_iri, _publication_url, https_url, nonempty
 
 SPDX_SHA256 = "https://spdx.org/rdf/terms#checksumAlgorithm_sha256"
 """SPDX checksum-algorithm IRI of SHA-256."""
@@ -133,8 +136,8 @@ class CatalogueConfig:
         unset: the catalogue lists what it serves itself.
 
         :param publications: The publications of the store.
-        :param conforming_to: [``MATERIALS_COMMONS_DSP_TIER1_PROFILE``][mc_server.profiles.MATERIALS_COMMONS_DSP_TIER1_PROFILE]
-            for the Tier 1 catalogue, [``DSP_SPECIFICATION_IRI``][mc_server.profiles.DSP_SPECIFICATION_IRI]
+        :param conforming_to: [``MATERIALS_COMMONS_DSP_TIER1_PROFILE``][mc_server.publications.MATERIALS_COMMONS_DSP_TIER1_PROFILE]
+            for the Tier 1 catalogue, [``DSP_SPECIFICATION_IRI``][mc_server.dsp.DSP_SPECIFICATION_IRI]
             for a Tier 2 provider's.
         :param page_size: Maximum number of datasets on one catalogue page.
         :return: The catalogue's configuration.

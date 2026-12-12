@@ -9,8 +9,8 @@ from httk.serve.jsondata import JsonValue
 from httk.store import EntryStore
 
 from mc_server.catalogue import CatalogService
+from mc_server.dsp import DSP_SPECIFICATION_IRI
 from mc_server.limits import Limits, resolve_limits
-from mc_server.profiles import DSP_SPECIFICATION_IRI
 from mc_server.publications import MCDSPPublicationRecord
 
 from .authentication import ConsumerAuthenticator
